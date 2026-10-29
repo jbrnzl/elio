@@ -12,6 +12,8 @@ A frameless macOS web browser. No tabs, no address bar: the page fills the windo
 - **Local AI** (Apple Foundation Models, on-device): "Résumer cette page" and "Demander à Trame" in the intent layer answer from the current page and pages you already visited, with numbered sources. Nothing leaves the Mac.
 - **Offline mode**: when the network is down, a page that fails to load shows what your saved pages say about it instead of an error, and reloads by itself when the connection is back.
 
+- **Guided tour**: on first launch, a short tour has you do each gesture for real (new thread, intent layer, threads view, timeline, local AI) and checks it off. Replay it from the Help menu.
+
 ## Shortcuts
 
 | Shortcut | Action |

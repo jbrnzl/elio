@@ -40,6 +40,9 @@ struct TrameApp: App {
                 Button("Recharger") { store.activeSession?.webView.reload() }
                     .keyboardShortcut("r")
             }
+            CommandGroup(replacing: .help) {
+                Button("Visite guidée") { store.startOnboarding() }
+            }
         }
     }
 }

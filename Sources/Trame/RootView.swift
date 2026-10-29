@@ -72,6 +72,14 @@ struct RootView: View {
                 .transition(.scale(scale: 0.96, anchor: .top).combined(with: .opacity))
             }
 
+            if let step = store.onboardingStep, step != .welcome, step != .done {
+                OnboardingCard(step: step)
+                    .padding(store.showFrise ? .top : .bottom, store.showFrise ? 40 : 78)
+                    .padding(.trailing, store.showFrise ? 40 : 0)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: store.showFrise ? .topTrailing : .bottom)
+                    .zIndex(5)
+            }
+
             if store.coucheVisible {
                 Color.black.opacity(0.22)
                     .onTapGesture { store.closeCouche() }
@@ -82,6 +90,17 @@ struct RootView: View {
                     Spacer()
                 }
                 .transition(.scale(scale: 0.96, anchor: .top).combined(with: .opacity))
+            }
+
+            if store.onboardingStep == .welcome {
+                WelcomeView()
+                    .transition(.opacity)
+                    .zIndex(10)
+            }
+            if store.onboardingStep == .done {
+                OnboardingDoneView()
+                    .transition(.opacity.combined(with: .scale(scale: 1.03)))
+                    .zIndex(10)
             }
         }
         .ignoresSafeArea()

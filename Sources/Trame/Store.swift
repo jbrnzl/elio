@@ -22,6 +22,8 @@ final class Store {
     var answer: AnswerModel?
     var toast: Toast?
     var pointerNearBottom = true
+    var onboardingStep: OnboardingStep?
+    var onboardingCompleted = false
 
     @ObservationIgnored private var pathMonitor: NWPathMonitor?
     @ObservationIgnored private var pageTexts: [UUID: String] = [:]
@@ -52,9 +54,64 @@ final class Store {
         load()
         startNetworkMonitor()
         if let id = activeID { _ = session(for: id) }
-        if fils.isEmpty {
+        if !UserDefaults.standard.bool(forKey: Self.onboardingKey) {
+            onboardingStep = .welcome
+        } else if fils.isEmpty {
             coucheMode = .newFil
             coucheVisible = true
+        }
+    }
+
+    // MARK: Onboarding
+
+    private static let onboardingKey = "onboardingDone"
+    @ObservationIgnored private var pendingOnboardingEvents: [OnboardingEvent] = []
+
+    func startOnboarding() {
+        closeCouche()
+        closeAnswer()
+        showFils = false
+        showFrise = false
+        onboardingCompleted = false
+        pendingOnboardingEvents = []
+        withAnimation(.easeOut(duration: 0.3)) { onboardingStep = .welcome }
+    }
+
+    func beginOnboardingTasks() {
+        withAnimation(.spring(duration: 0.5, bounce: 0.15)) { onboardingStep = .newFil }
+    }
+
+    func finishOnboarding() {
+        UserDefaults.standard.set(true, forKey: Self.onboardingKey)
+        withAnimation(.easeOut(duration: 0.3)) { onboardingStep = nil }
+        onboardingCompleted = false
+        if fils.isEmpty { toggleCouche(.newFil) }
+    }
+
+    func onboard(_ event: OnboardingEvent) {
+        guard let step = onboardingStep else { return }
+        if onboardingCompleted {
+            pendingOnboardingEvents.append(event)
+            return
+        }
+        guard step.expects == event else { return }
+        withAnimation(.spring(duration: 0.35, bounce: 0.4)) { onboardingCompleted = true }
+        Task {
+            try? await Task.sleep(for: .milliseconds(650))
+            if step == .ask {
+                for _ in 0..<60 {
+                    guard let state = answer?.state, state == .thinking || state == .streaming else { break }
+                    try? await Task.sleep(for: .milliseconds(250))
+                }
+                try? await Task.sleep(for: .seconds(2))
+            }
+            withAnimation(.spring(duration: 0.45, bounce: 0.2)) {
+                onboardingCompleted = false
+                onboardingStep = step.next(aiAvailable: LocalAI.isAvailable)
+            }
+            let queued = pendingOnboardingEvents
+            pendingOnboardingEvents = []
+            queued.forEach(onboard)
         }
     }
 
@@ -83,6 +140,7 @@ final class Store {
         _ = session(for: fil.id)
         activeID = fil.id
         save()
+        onboard(.filCreated)
     }
 
     func openInBackgroundFil(_ url: URL) {
@@ -192,10 +250,13 @@ final class Store {
         flipping = false
         friseIndex = entryID.flatMap { id in history.firstIndex { $0.id == id } } ?? max(0, history.count - 1)
         withAnimation(.spring(duration: 0.45, bounce: 0.12)) { showFrise = true }
+        onboard(.friseOpened)
     }
 
     func closeFrise() {
+        guard showFrise else { return }
         withAnimation(.spring(duration: 0.4, bounce: 0.1)) { showFrise = false }
+        onboard(.friseClosed)
     }
 
     func stepFrise(_ delta: Int) {
@@ -327,6 +388,7 @@ final class Store {
         answer?.cancel()
         let model = AnswerModel(title: summarize ? "Résumé de cette page" : question)
         withAnimation(.spring(duration: 0.32, bounce: 0.2)) { answer = model }
+        onboard(.answerShown)
         Task {
             var sources: [Source] = []
             if let text = await pageText(of: s), !text.isEmpty, let url = s.webView.url {
@@ -357,20 +419,24 @@ final class Store {
     // MARK: Couche
 
     func toggleCouche(_ mode: CoucheMode = .normal) {
-        withAnimation(.spring(duration: 0.32, bounce: 0.2)) {
-            if coucheVisible && coucheMode == mode {
-                coucheVisible = false
-            } else {
-                coucheMode = mode
-                coucheQuery = ""
-                coucheSelection = 0
-                coucheVisible = true
-            }
+        guard onboardingStep != .welcome && onboardingStep != .done else { return }
+        if coucheVisible && coucheMode == mode {
+            closeCouche()
+            return
         }
+        withAnimation(.spring(duration: 0.32, bounce: 0.2)) {
+            coucheMode = mode
+            coucheQuery = ""
+            coucheSelection = 0
+            coucheVisible = true
+        }
+        onboard(.coucheOpened)
     }
 
     func closeCouche() {
+        guard coucheVisible else { return }
         withAnimation(.spring(duration: 0.28, bounce: 0.1)) { coucheVisible = false }
+        onboard(.coucheClosed)
     }
 
     func moveSelection(_ delta: Int) {
@@ -490,6 +556,7 @@ final class Store {
         guard !showFils else { return }
         closeCouche()
         showFrise = false
+        onboard(.filsOpened)
         Task {
             if let id = activeID { await snapshot(id) }
             flipping = true
@@ -503,6 +570,7 @@ final class Store {
 
     func closeFils(to id: UUID?) {
         guard showFils else { return }
+        onboard(.filsClosed)
         if let id { activate(id) }
         withAnimation(Self.springy) {
             showFils = false
