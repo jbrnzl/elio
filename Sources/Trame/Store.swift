@@ -134,13 +134,48 @@ final class Store {
     func newFil(_ input: String) {
         let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let url = Self.url(from: text) else { return }
-        var fil = Fil(title: Self.isAddress(text) ? (url.host() ?? text) : text.prefix(1).uppercased() + text.dropFirst())
-        fil.currentURL = url
+        addFil(title: Self.isAddress(text) ? (url.host() ?? text) : text.prefix(1).uppercased() + text.dropFirst(), url: url)
+        onboard(.filCreated)
+    }
+
+    private func addFil(title: String, url: URL) {
+        let fil = Fil(title: title, currentURL: url)
         fils.insert(fil, at: 0)
         _ = session(for: fil.id)
         activeID = fil.id
         save()
-        onboard(.filCreated)
+    }
+
+    func openExternal(_ url: URL) {
+        closeCouche()
+        closeAnswer()
+        showFrise = false
+        showFils = false
+        flipping = false
+        addFil(title: url.host() ?? url.lastPathComponent, url: url)
+        NSApp.activate()
+    }
+
+    // MARK: Default browser
+
+    var isDefaultBrowser: Bool {
+        guard let handler = NSWorkspace.shared.urlForApplication(toOpen: URL(string: "https://example.com")!) else { return false }
+        return Bundle(url: handler)?.bundleIdentifier == Bundle.main.bundleIdentifier
+    }
+
+    func makeDefaultBrowser() {
+        guard !isDefaultBrowser else {
+            showToast("Trame est déjà ton navigateur par défaut.")
+            return
+        }
+        Task {
+            do {
+                try await NSWorkspace.shared.setDefaultApplication(at: Bundle.main.bundleURL, toOpenURLsWithScheme: "http")
+                showToast(isDefaultBrowser ? "Trame est maintenant ton navigateur par défaut." : "Navigateur par défaut inchangé.")
+            } catch {
+                showToast("Navigateur par défaut inchangé : \(error.localizedDescription)")
+            }
+        }
     }
 
     func openInBackgroundFil(_ url: URL) {
@@ -476,6 +511,8 @@ final class Store {
             ask("Résume cette page", summarize: true)
         case .tour:
             startOnboarding()
+        case .defaultBrowser:
+            makeDefaultBrowser()
         }
     }
 
@@ -526,6 +563,12 @@ final class Store {
         if words.contains(where: { word in word.count >= 3 && helpWords.contains { $0.hasPrefix(word) || word.hasPrefix($0) } }) {
             rows.insert(CoucheRow(id: "tour", icon: "graduationcap", title: "Revoir la visite guidée",
                                   detail: "Les gestes et raccourcis à connaître", badge: "Aide", action: .tour), at: 0)
+        }
+        let browserWords = ["defaut", "navigateur", "default", "browser"]
+        if words.contains(where: { word in word.count >= 4 && browserWords.contains { $0.hasPrefix(word) || word.hasPrefix($0) } }) {
+            rows.insert(CoucheRow(id: "default-browser", icon: "safari", title: "Faire de Trame mon navigateur par défaut",
+                                  detail: isDefaultBrowser ? "C’est déjà le cas" : "macOS te demandera de confirmer",
+                                  badge: "Réglage", action: .defaultBrowser), at: 0)
         }
         rows.append(CoucheRow(id: "new", icon: "plus", title: "Nouveau fil « \(q) »", badge: "Créer", action: .newFil(q)))
         return rows

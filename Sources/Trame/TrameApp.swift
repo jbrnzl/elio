@@ -1,8 +1,26 @@
 import AppKit
 import SwiftUI
 
+@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var store: Store?
+    private var pendingURLs: [URL] = []
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard let store else {
+            pendingURLs += urls
+            return
+        }
+        urls.forEach(store.openExternal)
+    }
+
+    func attach(_ store: Store) {
+        self.store = store
+        pendingURLs.forEach(store.openExternal)
+        pendingURLs = []
+    }
 }
 
 @main
@@ -15,10 +33,14 @@ struct TrameApp: App {
             RootView()
                 .environment(store)
                 .frame(minWidth: 720, minHeight: 480)
+                .onAppear { delegate.attach(store) }
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1280, height: 820)
         .commands {
+            CommandGroup(after: .appInfo) {
+                Button("Définir comme navigateur par défaut…") { store.makeDefaultBrowser() }
+            }
             CommandGroup(replacing: .newItem) {
                 Button("Nouveau fil") { store.toggleCouche(.newFil) }
                     .keyboardShortcut("n")

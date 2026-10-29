@@ -14,6 +14,8 @@ A frameless macOS web browser. No tabs, no address bar: the page fills the windo
 
 - **Guided tour**: on first launch, a short tour has you do each gesture for real (new thread, intent layer, threads view, timeline, local AI) and checks it off. Replay it from the Help menu, or type « aide » in the intent layer.
 
+- **Default browser**: Trame registers as a web browser. Pick it from the Trame menu ("Définir comme navigateur par défaut…") or type « navigateur » in the intent layer; macOS asks you to confirm. Links opened from other apps land in a new thread.
+
 ## Shortcuts
 
 | Shortcut | Action |

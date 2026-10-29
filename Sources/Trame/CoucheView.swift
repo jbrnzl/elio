@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct CoucheView: View {
@@ -63,8 +64,23 @@ struct CoucheView: View {
         .contentShape(.rect(cornerRadius: 22))
         .onTapGesture { focused = true }
         .glassEffect(.regular, in: .rect(cornerRadius: 22))
-        .onAppear { focused = true }
+        .onAppear { requestFocus() }
+        .onChange(of: store.coucheMode) { requestFocus() }
         .onChange(of: store.coucheQuery) { store.coucheSelection = 0 }
+    }
+
+    // The web view keeps first responder while the layer animates in, so a single request can be dropped.
+    private func requestFocus() {
+        Task {
+            for _ in 0..<12 {
+                if let window = NSApp.keyWindow, !(window.firstResponder is NSTextView) {
+                    window.makeFirstResponder(nil)
+                }
+                focused = true
+                try? await Task.sleep(for: .milliseconds(40))
+                if focused, NSApp.keyWindow?.firstResponder is NSTextView { return }
+            }
+        }
     }
 
     private var sectionTitle: String? {

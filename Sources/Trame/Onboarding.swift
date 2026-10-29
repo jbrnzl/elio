@@ -279,9 +279,16 @@ struct OnboardingDoneView: View {
                     }
                 }
                 HStack {
-                    Text("Revoir la visite : menu Aide")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.tertiary)
+                    if store.isDefaultBrowser {
+                        Text("Revoir la visite : tape « aide » dans la couche")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.tertiary)
+                    } else {
+                        Button("Faire de Trame mon navigateur par défaut") { store.makeDefaultBrowser() }
+                            .buttonStyle(.plain)
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(.tint)
+                    }
                     Spacer()
                     Button { store.finishOnboarding() } label: {
                         Text("C’est parti")

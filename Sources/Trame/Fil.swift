@@ -37,6 +37,7 @@ enum CoucheAction {
     case ask(String)
     case summarize
     case tour
+    case defaultBrowser
 }
 
 struct Toast: Identifiable {
