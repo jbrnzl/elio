@@ -43,6 +43,16 @@ final class EventMonitor {
                     }
                     return true
                 }
+                if store.showFrise {
+                    switch code {
+                    case 123, 126: store.stepFrise(-1)
+                    case 124, 125: store.stepFrise(1)
+                    case 36: store.openFriseSelection()
+                    case 53: store.closeFrise()
+                    default: return false
+                    }
+                    return true
+                }
                 if store.showFils && code == 53 {
                     store.closeFils(to: store.activeID)
                     return true
@@ -52,6 +62,22 @@ final class EventMonitor {
             return consumed ? nil : event
         }) {
             tokens.append(keys)
+        }
+        if let scroll = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel, handler: { [weak store] event in
+            let delta = event.scrollingDeltaY
+            let step: CGFloat = event.hasPreciseScrollingDeltas ? 36 : 1
+            let consumed = MainActor.assumeIsolated { () -> Bool in
+                guard let store, store.showFrise, !store.coucheVisible else { return false }
+                store.scrollAccumulator += delta
+                while abs(store.scrollAccumulator) >= step {
+                    store.stepFrise(store.scrollAccumulator > 0 ? -1 : 1)
+                    store.scrollAccumulator -= store.scrollAccumulator > 0 ? step : -step
+                }
+                return true
+            }
+            return consumed ? nil : event
+        }) {
+            tokens.append(scroll)
         }
         if let pinch = NSEvent.addLocalMonitorForEvents(matching: .magnify, handler: { [weak store] event in
             let phase = event.phase

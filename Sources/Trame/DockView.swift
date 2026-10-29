@@ -31,6 +31,11 @@ struct DockView: View {
                 Button { store.openFils() } label: {
                     Image(systemName: "square.grid.2x2")
                 }
+                .help("Vue des fils")
+                Button { store.openFrise() } label: {
+                    Image(systemName: "clock")
+                }
+                .help("Frise du temps")
             } else {
                 Button { store.toggleCouche(.newFil) } label: {
                     Label("Nouveau fil", systemImage: "plus")

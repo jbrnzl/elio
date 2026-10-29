@@ -14,8 +14,15 @@ final class Store {
     var showFils = false
     var flipping = false
     var snapshots: [UUID: NSImage] = [:]
+    var history: [HistoryEntry] = []
+    var showFrise = false
+    var friseIndex = 0
 
     @ObservationIgnored private var sessions: [UUID: FilSession] = [:]
+    @ObservationIgnored private var historyImages: [UUID: NSImage] = [:]
+    @ObservationIgnored private var missingImages: Set<UUID> = []
+    @ObservationIgnored var scrollAccumulator: CGFloat = 0
+    private static let historyLimit = 400
     @ObservationIgnored private let configuration = WKWebViewConfiguration()
     @ObservationIgnored private let folder = URL.applicationSupportDirectory.appending(path: "Trame", directoryHint: .isDirectory)
     @ObservationIgnored var pinch: CGFloat = 0
@@ -30,7 +37,9 @@ final class Store {
     }()
 
     init() {
-        try? FileManager.default.createDirectory(at: folder.appending(path: "snapshots"), withIntermediateDirectories: true)
+        for dir in ["snapshots", "history"] {
+            try? FileManager.default.createDirectory(at: folder.appending(path: dir), withIntermediateDirectories: true)
+        }
         load()
         if let id = activeID { _ = session(for: id) }
         if fils.isEmpty {
@@ -84,6 +93,8 @@ final class Store {
 
     func delete(_ id: UUID) {
         fils.removeAll { $0.id == id }
+        for entry in history where entry.filID == id { forgetHistoryImage(entry.id) }
+        history.removeAll { $0.filID == id }
         sessions[id] = nil
         snapshots[id] = nil
         try? FileManager.default.removeItem(at: snapshotURL(id))
@@ -101,11 +112,83 @@ final class Store {
         fils[i].updatedAt = .now
         fils[i].visits.removeAll { $0.url == url }
         fils[i].visits.append(Visit(url: url, title: title, date: .now))
+        let entryID = logHistory(filID: s.filID, url: url, title: title)
         save()
         Task {
             try? await Task.sleep(for: .milliseconds(700))
-            await snapshot(s.filID)
+            await snapshot(s.filID, entry: entryID, expecting: url)
         }
+    }
+
+    private func logHistory(filID: UUID, url: URL, title: String) -> UUID {
+        if let last = history.last, last.filID == filID, last.url == url {
+            history[history.count - 1].title = title
+            return last.id
+        }
+        let entry = HistoryEntry(filID: filID, url: url, title: title, date: .now)
+        history.append(entry)
+        if history.count > Self.historyLimit {
+            let overflow = history.count - Self.historyLimit
+            for old in history.prefix(overflow) { forgetHistoryImage(old.id) }
+            history.removeFirst(overflow)
+        }
+        return entry.id
+    }
+
+    // MARK: Frise
+
+    func toggleFrise() {
+        if showFrise { closeFrise() } else { openFrise() }
+    }
+
+    func openFrise() {
+        closeCouche()
+        showFils = false
+        flipping = false
+        friseIndex = max(0, history.count - 1)
+        withAnimation(.spring(duration: 0.45, bounce: 0.12)) { showFrise = true }
+    }
+
+    func closeFrise() {
+        withAnimation(.spring(duration: 0.4, bounce: 0.1)) { showFrise = false }
+    }
+
+    func stepFrise(_ delta: Int) {
+        guard !history.isEmpty else { return }
+        friseIndex = min(max(friseIndex + delta, 0), history.count - 1)
+    }
+
+    func openHistory(_ entry: HistoryEntry) {
+        guard fils.contains(where: { $0.id == entry.filID }) else { return }
+        activate(entry.filID)
+        let s = session(for: entry.filID)
+        if s.webView.url != entry.url { s.load(entry.url) }
+        closeFrise()
+    }
+
+    func openFriseSelection() {
+        guard history.indices.contains(friseIndex) else { return }
+        openHistory(history[friseIndex])
+    }
+
+    func filTitle(_ id: UUID) -> String? {
+        fils.first { $0.id == id }?.title
+    }
+
+    func historyImage(_ id: UUID) -> NSImage? {
+        if let image = historyImages[id] { return image }
+        guard !missingImages.contains(id) else { return nil }
+        guard let image = NSImage(contentsOf: historyURL(id)) else {
+            missingImages.insert(id)
+            return nil
+        }
+        historyImages[id] = image
+        return image
+    }
+
+    private func forgetHistoryImage(_ id: UUID) {
+        historyImages[id] = nil
+        try? FileManager.default.removeItem(at: historyURL(id))
     }
 
     // MARK: Couche
@@ -156,6 +239,8 @@ final class Store {
             if showFils { closeFils(to: id) } else { activate(id) }
         case .fils:
             openFils()
+        case .frise:
+            openFrise()
         }
     }
 
@@ -175,6 +260,9 @@ final class Store {
             }
             rows += fils.filter { $0.id != activeID }.prefix(3).map(filRow)
             rows.append(CoucheRow(id: "fils", icon: "square.grid.2x2", title: "Voir tous mes fils", badge: "⇧⌘F", action: .fils))
+            if !history.isEmpty {
+                rows.append(CoucheRow(id: "frise", icon: "clock", title: "Rembobiner ma journée", badge: "⌘Y", action: .frise))
+            }
             return rows
         }
         rows.append(CoucheRow(id: "direct", icon: address ? "arrow.right" : "magnifyingglass",
@@ -225,6 +313,7 @@ final class Store {
     func openFils() {
         guard !showFils else { return }
         closeCouche()
+        showFrise = false
         Task {
             if let id = activeID { await snapshot(id) }
             flipping = true
@@ -251,29 +340,41 @@ final class Store {
 
     // MARK: Snapshots
 
-    func snapshot(_ id: UUID) async {
+    func snapshot(_ id: UUID, entry: UUID? = nil, expecting url: URL? = nil) async {
         guard let s = sessions[id], s.webView.window != nil,
               let image = try? await s.webView.takeSnapshot(configuration: nil) else { return }
         snapshots[id] = image
-        writeSnapshot(image, id)
+        writeJPEG(image, to: snapshotURL(id), width: 1000)
+        if let entry, s.webView.url == url,
+           let data = writeJPEG(image, to: historyURL(entry), width: 900),
+           let small = NSImage(data: data) {
+            historyImages[entry] = small
+            missingImages.remove(entry)
+        }
     }
 
     private func snapshotURL(_ id: UUID) -> URL {
         folder.appending(path: "snapshots/\(id.uuidString).jpg")
     }
 
-    private func writeSnapshot(_ image: NSImage, _ id: UUID) {
-        guard image.size.width > 0 else { return }
-        let width = 1000.0
+    private func historyURL(_ id: UUID) -> URL {
+        folder.appending(path: "history/\(id.uuidString).jpg")
+    }
+
+    @discardableResult
+    private func writeJPEG(_ image: NSImage, to url: URL, width: CGFloat) -> Data? {
+        guard image.size.width > 0 else { return nil }
         let height = (image.size.height * width / image.size.width).rounded()
         guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(width), pixelsHigh: Int(height),
                                          bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
-                                         colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return }
+                                         colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return nil }
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
         image.draw(in: NSRect(x: 0, y: 0, width: width, height: height))
         NSGraphicsContext.restoreGraphicsState()
-        try? rep.representation(using: .jpeg, properties: [.compressionFactor: 0.8])?.write(to: snapshotURL(id))
+        let data = rep.representation(using: .jpeg, properties: [.compressionFactor: 0.8])
+        try? data?.write(to: url)
+        return data
     }
 
     // MARK: Persistence
@@ -281,6 +382,7 @@ final class Store {
     private struct Saved: Codable {
         var fils: [Fil]
         var activeID: UUID?
+        var history: [HistoryEntry]?
     }
 
     private var dataURL: URL { folder.appending(path: "fils.json") }
@@ -290,13 +392,16 @@ final class Store {
               let saved = try? JSONDecoder().decode(Saved.self, from: data) else { return }
         fils = saved.fils
         activeID = saved.activeID ?? saved.fils.first?.id
+        history = saved.history ?? fils
+            .flatMap { fil in fil.visits.map { HistoryEntry(filID: fil.id, url: $0.url, title: $0.title, date: $0.date) } }
+            .sorted { $0.date < $1.date }
         for fil in fils {
             if let image = NSImage(contentsOf: snapshotURL(fil.id)) { snapshots[fil.id] = image }
         }
     }
 
     private func save() {
-        guard let data = try? JSONEncoder().encode(Saved(fils: fils, activeID: activeID)) else { return }
+        guard let data = try? JSONEncoder().encode(Saved(fils: fils, activeID: activeID, history: history)) else { return }
         try? data.write(to: dataURL, options: .atomic)
     }
 

@@ -30,6 +30,8 @@ struct TrameApp: App {
                     .keyboardShortcut("l")
                 Button("Vue des fils") { store.toggleFils() }
                     .keyboardShortcut("f", modifiers: [.command, .shift])
+                Button("Frise du temps") { store.toggleFrise() }
+                    .keyboardShortcut("y")
                 Divider()
                 Button("Précédent") { store.activeSession?.webView.goBack() }
                     .keyboardShortcut("[")

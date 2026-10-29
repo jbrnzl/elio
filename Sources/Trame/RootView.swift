@@ -12,9 +12,9 @@ struct RootView: View {
             if let session = store.activeSession {
                 WebContainer(webView: session.webView)
                     .id(session.filID)
-                    .opacity(store.showFils ? 0 : 1)
-                    .allowsHitTesting(!store.showFils)
-            } else if !store.showFils {
+                    .opacity(store.showFils || store.showFrise ? 0 : 1)
+                    .allowsHitTesting(!store.showFils && !store.showFrise)
+            } else if !store.showFils && !store.showFrise {
                 EmptyStart()
             }
 
@@ -33,10 +33,15 @@ struct RootView: View {
                     .transition(.opacity)
             }
 
-            VStack {
-                Spacer()
-                DockView()
-                    .padding(.bottom, 14)
+            if store.showFrise {
+                FriseView()
+                    .transition(.opacity)
+            } else {
+                VStack {
+                    Spacer()
+                    DockView()
+                        .padding(.bottom, 14)
+                }
             }
 
             if store.coucheVisible {

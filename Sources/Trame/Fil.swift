@@ -15,6 +15,14 @@ struct Fil: Codable, Hashable, Identifiable {
     var updatedAt = Date()
 }
 
+struct HistoryEntry: Codable, Hashable, Identifiable {
+    var id = UUID()
+    var filID: UUID
+    var url: URL
+    var title: String
+    var date: Date
+}
+
 enum CoucheMode {
     case normal, newFil
 }
@@ -25,6 +33,7 @@ enum CoucheAction {
     case visit(Visit, UUID)
     case fil(UUID)
     case fils
+    case frise
 }
 
 struct CoucheRow: Identifiable {
