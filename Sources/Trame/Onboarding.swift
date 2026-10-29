@@ -187,15 +187,29 @@ struct LogoAnimation: View {
         let unit = size / 140
         ZStack {
             RoundedRectangle(cornerRadius: size * 0.225, style: .continuous)
-                .fill(LinearGradient(colors: [Color(red: 0.20, green: 0.20, blue: 0.19), Color(red: 0.12, green: 0.12, blue: 0.115)],
+                .fill(LinearGradient(colors: [Color(red: 0.11, green: 0.13, blue: 0.26), Color(red: 0.03, green: 0.04, blue: 0.09)],
                                      startPoint: .top, endPoint: .bottom))
-                .shadow(color: .black.opacity(0.25), radius: 20, y: 12)
+                .overlay {
+                    RadialGradient(colors: [Color(red: 0.23, green: 0.29, blue: 0.69).opacity(0.55), .clear],
+                                   center: UnitPoint(x: 0.3, y: 0.25), startRadius: 0, endRadius: size * 0.7)
+                        .clipShape(.rect(cornerRadius: size * 0.225, style: .continuous))
+                }
+                .overlay {
+                    RoundedRectangle(cornerRadius: size * 0.225, style: .continuous)
+                        .strokeBorder(LinearGradient(colors: [.white.opacity(0.3), .white.opacity(0.02)], startPoint: .top, endPoint: .center), lineWidth: 1.5)
+                }
+                .shadow(color: .black.opacity(0.3), radius: 22, y: 14)
             OpenFrameShape()
                 .trim(from: 0, to: drawn ? 1 : 0)
-                .stroke(.white, style: StrokeStyle(lineWidth: 10 * unit, lineCap: .round, lineJoin: .round))
+                .stroke(LinearGradient(colors: [Color(red: 0.79, green: 0.84, blue: 1.0), Color(red: 0.29, green: 0.39, blue: 1.0), Color(red: 0.09, green: 0.13, blue: 0.56)],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing),
+                        style: StrokeStyle(lineWidth: 10 * unit, lineCap: .round, lineJoin: .round))
+                .shadow(color: .black.opacity(0.5), radius: 8 * unit / 2, y: 3 * unit)
             Circle()
-                .fill(Color(red: 0.96, green: 0.52, blue: 0.37))
+                .fill(RadialGradient(colors: [Color(red: 1.0, green: 0.83, blue: 0.75), Color(red: 0.96, green: 0.52, blue: 0.37), Color(red: 0.66, green: 0.22, blue: 0.10)],
+                                     center: UnitPoint(x: 0.32, y: 0.3), startRadius: 0, endRadius: 8 * unit))
                 .frame(width: 14 * unit, height: 14 * unit)
+                .shadow(color: Color(red: 0.96, green: 0.52, blue: 0.37).opacity(0.7), radius: 6 * unit)
                 .scaleEffect(dot ? 1 : 0.01)
         }
         .frame(width: size, height: size)
