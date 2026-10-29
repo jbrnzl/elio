@@ -66,5 +66,9 @@ struct TrameApp: App {
                 Button("Visite guidée") { store.startOnboarding() }
             }
         }
+
+        Settings {
+            SettingsView()
+        }
     }
 }

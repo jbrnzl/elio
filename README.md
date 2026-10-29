@@ -16,6 +16,8 @@ A frameless macOS web browser. No tabs, no address bar: the page fills the windo
 
 - **Default browser**: Trame registers as a web browser. Pick it from the Trame menu ("Définir comme navigateur par défaut…") or type « navigateur » in the intent layer; macOS asks you to confirm. Links opened from other apps land in a new thread.
 
+- **Search engine**: DuckDuckGo by default. Switch to Google, Qwant, Ecosia, Brave Search, Startpage, Bing or Kagi by typing « moteur » in the intent layer, or in Settings (`⌘,`), which also accepts a custom address with `%s`.
+
 ## Shortcuts
 
 | Shortcut | Action |

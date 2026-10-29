@@ -38,6 +38,7 @@ enum CoucheAction {
     case summarize
     case tour
     case defaultBrowser
+    case searchEngine(String)
 }
 
 struct Toast: Identifiable {

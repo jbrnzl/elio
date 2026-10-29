@@ -409,8 +409,7 @@ final class Store {
     }
 
     func offlineIntent(_ url: URL) -> (heading: String, question: String, host: String?, isSearch: Bool) {
-        if url.host()?.contains("duckduckgo") == true,
-           let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "q" })?.value {
+        if let query = SearchEngine.query(in: url) {
             return ("Tu voulais chercher « \(query) »", query, nil, true)
         }
         let host = url.host() ?? url.absoluteString
@@ -513,6 +512,9 @@ final class Store {
             startOnboarding()
         case .defaultBrowser:
             makeDefaultBrowser()
+        case .searchEngine(let id):
+            SearchEngine.select(id)
+            showToast("Tes recherches passent maintenant par \(SearchEngine.current.name).")
         }
     }
 
@@ -522,7 +524,7 @@ final class Store {
         if coucheMode == .newFil {
             guard !q.isEmpty else { return [] }
             return [CoucheRow(id: "new", icon: "plus", title: "Nouveau fil « \(q) »",
-                              detail: address ? "Ouvre \(q)" : "Commence par une recherche DuckDuckGo", badge: "Créer", action: .newFil(q))]
+                              detail: address ? "Ouvre \(q)" : "Commence par une recherche \(SearchEngine.current.name)", badge: "Créer", action: .newFil(q))]
         }
         var rows: [CoucheRow] = []
         let canAsk = LocalAI.isAvailable && activeSession?.url != nil
@@ -543,7 +545,8 @@ final class Store {
         }
         rows.append(CoucheRow(id: "direct", icon: address ? "arrow.right" : "magnifyingglass",
                               title: address ? "Ouvrir \(q)" : "Chercher « \(q) »",
-                              detail: activeFil.map { "Dans le fil « \($0.title) »" }, badge: "Direct", action: .open(q)))
+                              detail: [address ? nil : "Avec \(SearchEngine.current.name)", activeFil.map { "dans le fil « \($0.title) »" }]
+                                .compactMap { $0 }.joined(separator: " · "), badge: "Direct", action: .open(q)))
         if canAsk && !address {
             let askRow = CoucheRow(id: "ask", icon: "sparkles", title: "Demander à Trame « \(q) »",
                                    detail: "Répond avec cette page et tes pages déjà vues", badge: "Local", action: .ask(q))
@@ -563,6 +566,16 @@ final class Store {
         if words.contains(where: { word in word.count >= 3 && helpWords.contains { $0.hasPrefix(word) || word.hasPrefix($0) } }) {
             rows.insert(CoucheRow(id: "tour", icon: "graduationcap", title: "Revoir la visite guidée",
                                   detail: "Les gestes et raccourcis à connaître", badge: "Aide", action: .tour), at: 0)
+        }
+        let engineWords = ["moteur", "recherche", "engine"]
+        if words.contains(where: { word in word.count >= 4 && engineWords.contains { $0.hasPrefix(word) || word.hasPrefix($0) } }) {
+            let currentID = SearchEngine.current.id
+            let engineRows = SearchEngine.all.map { engine in
+                CoucheRow(id: "engine-\(engine.id)", icon: "magnifyingglass.circle", title: "Chercher avec \(engine.name)",
+                          detail: engine.id == currentID ? "Moteur actuel" : nil,
+                          badge: engine.id == currentID ? "Actuel" : "Moteur", action: .searchEngine(engine.id))
+            }
+            rows.insert(contentsOf: engineRows, at: 0)
         }
         let browserWords = ["defaut", "navigateur", "default", "browser"]
         if words.contains(where: { word in word.count >= 4 && browserWords.contains { $0.hasPrefix(word) || word.hasPrefix($0) } }) {
@@ -715,8 +728,6 @@ final class Store {
         if isAddress(text) {
             return URL(string: text.contains("://") ? text : (text.hasPrefix("localhost") ? "http://" : "https://") + text)
         }
-        var components = URLComponents(string: "https://duckduckgo.com/")!
-        components.queryItems = [URLQueryItem(name: "q", value: text)]
-        return components.url
+        return SearchEngine.current.url(for: text)
     }
 }
