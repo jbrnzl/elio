@@ -474,6 +474,8 @@ final class Store {
             ask(question)
         case .summarize:
             ask("Résume cette page", summarize: true)
+        case .tour:
+            startOnboarding()
         }
     }
 
@@ -520,6 +522,11 @@ final class Store {
             }
         }
         rows += fils.filter { $0.id != activeID && matches($0.title) }.map(filRow)
+        let helpWords = ["aide", "visite", "tuto", "raccourci", "onboarding", "help", "guide"]
+        if words.contains(where: { word in word.count >= 3 && helpWords.contains { $0.hasPrefix(word) || word.hasPrefix($0) } }) {
+            rows.insert(CoucheRow(id: "tour", icon: "graduationcap", title: "Revoir la visite guidée",
+                                  detail: "Les gestes et raccourcis à connaître", badge: "Aide", action: .tour), at: 0)
+        }
         rows.append(CoucheRow(id: "new", icon: "plus", title: "Nouveau fil « \(q) »", badge: "Créer", action: .newFil(q)))
         return rows
     }

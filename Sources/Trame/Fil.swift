@@ -36,6 +36,7 @@ enum CoucheAction {
     case frise
     case ask(String)
     case summarize
+    case tour
 }
 
 struct Toast: Identifiable {
