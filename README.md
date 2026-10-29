@@ -9,6 +9,8 @@ A frameless macOS web browser. No tabs, no address bar: the page fills the windo
 - **Threads** (`fils`) replace tabs. Each thread keeps its own web view and history, and is saved between launches.
 - **Threads view** (`⇧⌘F`, or pinch on the trackpad): the page shrinks into its card among your other threads.
 - **Timeline** (`⌘Y`): every page you visited, stacked in depth with a snapshot. Scroll, arrow keys or the slider go back in time; click the front page to reopen it in its thread.
+- **Local AI** (Apple Foundation Models, on-device): "Résumer cette page" and "Demander à Trame" in the intent layer answer from the current page and pages you already visited, with numbered sources. Nothing leaves the Mac.
+- **Offline mode**: when the network is down, a page that fails to load shows what your saved pages say about it instead of an error, and reloads by itself when the connection is back.
 
 ## Shortcuts
 
@@ -31,4 +33,6 @@ Requires macOS 26 and Xcode 26.
 open build/Trame.app
 ```
 
-Data lives in `~/Library/Application Support/Trame`.
+Data lives in `~/Library/Application Support/Trame` (threads, snapshots, and the text of visited pages).
+
+The local AI needs Apple Intelligence enabled. To try offline mode without cutting the network, launch with `open --env TRAME_FORCE_OFFLINE=1 build/Trame.app` and open an unreachable address such as `duckduckgo.invalid/?q=test`.

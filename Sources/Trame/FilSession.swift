@@ -11,7 +11,9 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
     var isLoading = false
     var canGoBack = false
     var canGoForward = false
+    var offlineURL: URL?
     @ObservationIgnored var onFinish: ((FilSession) -> Void)?
+    @ObservationIgnored var isOnline: () -> Bool = { true }
     @ObservationIgnored private var observations: [NSKeyValueObservation] = []
 
     init(filID: UUID, configuration: WKWebViewConfiguration) {
@@ -43,9 +45,35 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
         canGoForward = webView.canGoForward
     }
 
+    func retryOffline() {
+        if let offlineURL { load(offlineURL) }
+    }
+
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        offlineURL = nil
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         sync()
         onFinish?(self)
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) {
+        handleFailure(error)
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) {
+        handleFailure(error)
+    }
+
+    private func handleFailure(_ error: any Error) {
+        let error = error as NSError
+        guard error.domain == NSURLErrorDomain else { return }
+        let offline = [NSURLErrorNotConnectedToInternet, NSURLErrorNetworkConnectionLost, NSURLErrorDataNotAllowed]
+        let maybeOffline = [NSURLErrorCannotFindHost, NSURLErrorCannotConnectToHost, NSURLErrorTimedOut, NSURLErrorDNSLookupFailed]
+        guard offline.contains(error.code) || (maybeOffline.contains(error.code) && !isOnline()) else { return }
+        offlineURL = (error.userInfo[NSURLErrorFailingURLErrorKey] as? URL) ?? webView.url
+        sync()
     }
 
     func webView(

@@ -18,6 +18,11 @@ struct RootView: View {
                 EmptyStart()
             }
 
+            if let session = store.activeSession, session.offlineURL != nil, !store.showFils, !store.showFrise {
+                OfflineView(session: session)
+                    .transition(.opacity)
+            }
+
             if store.flipping, let id = store.activeID, let image = store.snapshots[id] {
                 Image(nsImage: image)
                     .resizable()
@@ -42,6 +47,15 @@ struct RootView: View {
                     DockView()
                         .padding(.bottom, 14)
                 }
+            }
+
+            if let answer = store.answer, !store.coucheVisible, !store.showFrise {
+                VStack {
+                    AnswerPanel(model: answer)
+                        .padding(.top, 84)
+                    Spacer()
+                }
+                .transition(.scale(scale: 0.96, anchor: .top).combined(with: .opacity))
             }
 
             if store.coucheVisible {

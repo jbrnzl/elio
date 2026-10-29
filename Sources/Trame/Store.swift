@@ -1,4 +1,5 @@
 import AppKit
+import Network
 import SwiftUI
 import WebKit
 
@@ -17,6 +18,12 @@ final class Store {
     var history: [HistoryEntry] = []
     var showFrise = false
     var friseIndex = 0
+    var isOnline = true
+    var answer: AnswerModel?
+
+    @ObservationIgnored private var pathMonitor: NWPathMonitor?
+    @ObservationIgnored private var pageTexts: [UUID: String] = [:]
+    @ObservationIgnored private let forceOffline = ProcessInfo.processInfo.environment["TRAME_FORCE_OFFLINE"] != nil
 
     @ObservationIgnored private var sessions: [UUID: FilSession] = [:]
     @ObservationIgnored private var historyImages: [UUID: NSImage] = [:]
@@ -37,10 +44,11 @@ final class Store {
     }()
 
     init() {
-        for dir in ["snapshots", "history"] {
+        for dir in ["snapshots", "history", "text"] {
             try? FileManager.default.createDirectory(at: folder.appending(path: dir), withIntermediateDirectories: true)
         }
         load()
+        startNetworkMonitor()
         if let id = activeID { _ = session(for: id) }
         if fils.isEmpty {
             coucheMode = .newFil
@@ -55,6 +63,7 @@ final class Store {
         if let s = sessions[id] { return s }
         let s = FilSession(filID: id, configuration: configuration)
         s.onFinish = { [weak self] s in self?.didFinish(s) }
+        s.isOnline = { [weak self] in self?.isOnline ?? true }
         sessions[id] = s
         if let url = fils.first(where: { $0.id == id })?.currentURL { s.load(url) }
         return s
@@ -115,6 +124,11 @@ final class Store {
         let entryID = logHistory(filID: s.filID, url: url, title: title)
         save()
         Task {
+            guard let text = await pageText(of: s), !text.isEmpty, s.webView.url == url else { return }
+            pageTexts[entryID] = text
+            try? text.write(to: textURL(entryID), atomically: true, encoding: .utf8)
+        }
+        Task {
             try? await Task.sleep(for: .milliseconds(700))
             await snapshot(s.filID, entry: entryID, expecting: url)
         }
@@ -141,11 +155,12 @@ final class Store {
         if showFrise { closeFrise() } else { openFrise() }
     }
 
-    func openFrise() {
+    func openFrise(at entryID: UUID? = nil) {
         closeCouche()
+        closeAnswer()
         showFils = false
         flipping = false
-        friseIndex = max(0, history.count - 1)
+        friseIndex = entryID.flatMap { id in history.firstIndex { $0.id == id } } ?? max(0, history.count - 1)
         withAnimation(.spring(duration: 0.45, bounce: 0.12)) { showFrise = true }
     }
 
@@ -188,7 +203,125 @@ final class Store {
 
     private func forgetHistoryImage(_ id: UUID) {
         historyImages[id] = nil
+        pageTexts[id] = nil
         try? FileManager.default.removeItem(at: historyURL(id))
+        try? FileManager.default.removeItem(at: textURL(id))
+    }
+
+    // MARK: Local AI
+
+    private func startNetworkMonitor() {
+        let monitor = NWPathMonitor()
+        monitor.pathUpdateHandler = { [weak self] path in
+            let online = path.status == .satisfied
+            Task { @MainActor in self?.setOnline(online) }
+        }
+        monitor.start(queue: DispatchQueue(label: "trame.network"))
+        pathMonitor = monitor
+        isOnline = !forceOffline
+    }
+
+    private func setOnline(_ online: Bool) {
+        let online = online && !forceOffline
+        let cameBack = online && !isOnline
+        isOnline = online
+        guard cameBack else { return }
+        for session in sessions.values { session.retryOffline() }
+    }
+
+    func pageText(of s: FilSession) async -> String? {
+        let js = """
+        (() => {
+          const root = document.querySelector('article') || document.querySelector('main') || document.body;
+          return root ? root.innerText.replace(/\\n{3,}/g, '\\n\\n').slice(0, 12000) : '';
+        })()
+        """
+        return await withCheckedContinuation { continuation in
+            s.webView.evaluateJavaScript(js, in: nil, in: .defaultClient) { result in
+                continuation.resume(returning: try? result.get() as? String)
+            }
+        }
+    }
+
+    private func textURL(_ id: UUID) -> URL {
+        folder.appending(path: "text/\(id.uuidString).txt")
+    }
+
+    private func savedText(_ id: UUID) -> String? {
+        if let text = pageTexts[id] { return text }
+        guard let text = try? String(contentsOf: textURL(id), encoding: .utf8) else { return nil }
+        pageTexts[id] = text
+        return text
+    }
+
+    static func words(_ text: String) -> [String] {
+        fold(text).split { !$0.isLetter && !$0.isNumber }.map(String.init).filter { $0.count >= 4 }
+    }
+
+    static func excerpt(_ text: String, words: [String], length: Int = 1800) -> String {
+        let match = words.lazy.compactMap { text.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive]) }.first
+        guard let match else { return String(text.prefix(length)) }
+        let offset = max(0, text.distance(from: text.startIndex, to: match.lowerBound) - length / 3)
+        return String(text[text.index(text.startIndex, offsetBy: offset)...].prefix(length))
+    }
+
+    func sources(for question: String, host: String? = nil, excluding: URL? = nil, limit: Int = 3) -> [Source] {
+        let words = Self.words(question)
+        var seen = Set<URL>()
+        var scored: [(entry: HistoryEntry, text: String, score: Int)] = []
+        for entry in history.reversed() where entry.url != excluding && !seen.contains(entry.url) {
+            seen.insert(entry.url)
+            guard let text = savedText(entry.id) else { continue }
+            let haystack = Self.fold(entry.title + " " + entry.title + " " + text)
+            var score = words.reduce(0) { $0 + haystack.components(separatedBy: $1).count - 1 }
+            if let host, entry.url.host() == host { score += 100 }
+            if score > 0 { scored.append((entry, text, score)) }
+        }
+        return scored.sorted { $0.score > $1.score }.prefix(limit).enumerated().map { index, item in
+            Source(number: index + 1, entry: item.entry, excerpt: Self.excerpt(item.text, words: words))
+        }
+    }
+
+    func offlineIntent(_ url: URL) -> (heading: String, question: String, host: String?, isSearch: Bool) {
+        if url.host()?.contains("duckduckgo") == true,
+           let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "q" })?.value {
+            return ("Tu voulais chercher « \(query) »", query, nil, true)
+        }
+        let host = url.host() ?? url.absoluteString
+        let title = history.last { $0.url == url }?.title ?? host
+        return ("Tu voulais ouvrir \(host)", "Que disait la page « \(title) » lors de ma dernière visite ?", url.host(), false)
+    }
+
+    func ask(_ question: String, summarize: Bool = false) {
+        guard let s = activeSession else { return }
+        answer?.cancel()
+        let model = AnswerModel(title: summarize ? "Résumé de cette page" : question)
+        withAnimation(.spring(duration: 0.32, bounce: 0.2)) { answer = model }
+        Task {
+            var sources: [Source] = []
+            if let text = await pageText(of: s), !text.isEmpty, let url = s.webView.url {
+                let entry = history.last { $0.url == url }
+                    ?? HistoryEntry(filID: s.filID, url: url, title: s.webView.title ?? url.host() ?? "", date: .now)
+                let length = summarize ? 5000 : 2400
+                sources.append(Source(number: 1, entry: entry, excerpt: Self.excerpt(text, words: Self.words(question), length: length)))
+            }
+            if !summarize {
+                for var other in self.sources(for: question, excluding: s.webView.url, limit: 2) {
+                    other.number = sources.count + 1
+                    sources.append(other)
+                }
+            }
+            if summarize && sources.isEmpty {
+                model.fail("Je n’arrive pas à lire le texte de cette page.")
+                return
+            }
+            model.run(question: summarize ? "Résume la page [1] en 3 points courts." : question, sources: sources)
+        }
+    }
+
+    func closeAnswer() {
+        answer?.cancel()
+        withAnimation(.spring(duration: 0.28, bounce: 0.1)) { answer = nil }
     }
 
     // MARK: Couche
@@ -241,6 +374,10 @@ final class Store {
             openFils()
         case .frise:
             openFrise()
+        case .ask(let question):
+            ask(question)
+        case .summarize:
+            ask("Résume cette page", summarize: true)
         }
     }
 
@@ -253,7 +390,11 @@ final class Store {
                               detail: address ? "Ouvre \(q)" : "Commence par une recherche DuckDuckGo", badge: "Créer", action: .newFil(q))]
         }
         var rows: [CoucheRow] = []
+        let canAsk = LocalAI.isAvailable && activeSession?.url != nil
         if q.isEmpty {
+            if canAsk {
+                rows.append(CoucheRow(id: "summary", icon: "sparkles", title: "Résumer cette page", detail: "Sur ton Mac, sans connexion", badge: "Local", action: .summarize))
+            }
             if let fil = activeFil {
                 let current = activeSession?.url
                 rows += fil.visits.reversed().filter { $0.url != current }.prefix(5).map { visitRow($0, in: fil) }
@@ -268,6 +409,11 @@ final class Store {
         rows.append(CoucheRow(id: "direct", icon: address ? "arrow.right" : "magnifyingglass",
                               title: address ? "Ouvrir \(q)" : "Chercher « \(q) »",
                               detail: activeFil.map { "Dans le fil « \($0.title) »" }, badge: "Direct", action: .open(q)))
+        if canAsk && !address {
+            let askRow = CoucheRow(id: "ask", icon: "sparkles", title: "Demander à Trame « \(q) »",
+                                   detail: "Répond avec cette page et tes pages déjà vues", badge: "Local", action: .ask(q))
+            rows.insert(askRow, at: q.hasSuffix("?") ? 0 : 1)
+        }
         let words = Self.fold(q).split(separator: " ").map(String.init)
         let matches = { (text: String) in words.allSatisfy(Self.fold(text).contains) }
         var found = 0

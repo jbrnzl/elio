@@ -43,6 +43,10 @@ final class EventMonitor {
                     }
                     return true
                 }
+                if store.answer != nil && code == 53 {
+                    store.closeAnswer()
+                    return true
+                }
                 if store.showFrise {
                     switch code {
                     case 123, 126: store.stepFrise(-1)

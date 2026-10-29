@@ -34,6 +34,8 @@ enum CoucheAction {
     case fil(UUID)
     case fils
     case frise
+    case ask(String)
+    case summarize
 }
 
 struct CoucheRow: Identifiable {
