@@ -12,7 +12,7 @@ struct RootView: View {
             if let session = store.activeSession {
                 WebContainer(webView: session.webView)
                     .id(session.filID)
-                    .opacity(store.showFils || store.showFrise ? 0 : 1)
+                    .opacity(store.showFils || store.showFrise || store.flipping ? 0 : 1)
                     .allowsHitTesting(!store.showFils && !store.showFrise)
             } else if !store.showFils && !store.showFrise {
                 EmptyStart()

@@ -574,7 +574,7 @@ final class Store {
         if let id { activate(id) }
         withAnimation(Self.springy) {
             showFils = false
-            flipping = id != nil
+            flipping = id.flatMap { snapshots[$0] } != nil
         }
         Task {
             try? await Task.sleep(for: .milliseconds(560))
