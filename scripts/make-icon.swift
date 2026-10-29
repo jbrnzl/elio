@@ -66,7 +66,9 @@ func mark(unit: CGFloat, center: CGPoint) -> CGPath {
     return path
 }
 
-func render(_ palette: Palette, pixels: Int) -> CGImage {
+// framed: draws its own squircle, rim and drop shadow (previews only).
+// Not framed: full-bleed square, the shape macOS 26 expects so it applies its own mask instead of a gray plate.
+func render(_ palette: Palette, pixels: Int, framed: Bool = false) -> CGImage {
     let scale = CGFloat(pixels) / 1024
     let ctx = CGContext(data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0, space: sRGB,
                         bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
@@ -74,16 +76,20 @@ func render(_ palette: Palette, pixels: Int) -> CGImage {
     ctx.translateBy(x: 0, y: CGFloat(pixels))
     ctx.scaleBy(x: scale, y: -scale)
 
-    let body = CGRect(x: 100, y: 92, width: 824, height: 824)
-    let shape = squircle(body)
-    let center = CGPoint(x: 512, y: 500)
+    let body = framed ? CGRect(x: 100, y: 92, width: 824, height: 824) : CGRect(x: 0, y: 0, width: 1024, height: 1024)
+    let shape = framed ? squircle(body) : CGPath(rect: body, transform: nil)
+    let k = body.width / 824
+    func at(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: body.minX + (x - 100) * k, y: body.minY + (y - 92) * k) }
+    let center = at(512, 500)
 
-    ctx.saveGState()
-    ctx.setShadow(offset: CGSize(width: 0, height: -14 * scale), blur: 34 * scale, color: c(0x000000, 0.45))
-    ctx.addPath(shape)
-    ctx.setFillColor(palette.bgBottom)
-    ctx.fillPath()
-    ctx.restoreGState()
+    if framed {
+        ctx.saveGState()
+        ctx.setShadow(offset: CGSize(width: 0, height: -14 * scale), blur: 34 * scale, color: c(0x000000, 0.45))
+        ctx.addPath(shape)
+        ctx.setFillColor(palette.bgBottom)
+        ctx.fillPath()
+        ctx.restoreGState()
+    }
 
     ctx.saveGState()
     ctx.addPath(shape)
@@ -91,14 +97,14 @@ func render(_ palette: Palette, pixels: Int) -> CGImage {
     ctx.drawLinearGradient(gradient([palette.bgTop, palette.bgBottom], [0, 1]),
                            start: CGPoint(x: 512, y: body.minY), end: CGPoint(x: 512, y: body.maxY), options: [])
     ctx.drawRadialGradient(gradient([palette.glow, palette.glow.copy(alpha: 0)!], [0, 1]),
-                           startCenter: CGPoint(x: 380, y: 300), startRadius: 0,
-                           endCenter: CGPoint(x: 380, y: 300), endRadius: 560, options: [])
+                           startCenter: at(380, 300), startRadius: 0,
+                           endCenter: at(380, 300), endRadius: 560 * k, options: [])
 
-    let width: CGFloat = 94
-    let frame = mark(unit: 6.1, center: center)
+    let width: CGFloat = 94 * k
+    let frame = mark(unit: 6.1 * k, center: center)
 
     ctx.saveGState()
-    ctx.setShadow(offset: CGSize(width: 0, height: -24 * scale), blur: 44 * scale, color: c(0x000000, 0.6))
+    ctx.setShadow(offset: CGSize(width: 0, height: -24 * scale * k), blur: 44 * scale * k, color: c(0x000000, 0.6))
     ctx.addPath(frame)
     ctx.setLineWidth(width)
     ctx.setLineCap(.round)
@@ -125,10 +131,10 @@ func render(_ palette: Palette, pixels: Int) -> CGImage {
     }
     ctx.restoreGState()
 
-    let radius: CGFloat = 50
+    let radius: CGFloat = 50 * k
     let dotRect = CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2)
     ctx.saveGState()
-    ctx.setShadow(offset: .zero, blur: 60 * scale, color: palette.dotMid.copy(alpha: 0.75))
+    ctx.setShadow(offset: .zero, blur: 60 * scale * k, color: palette.dotMid.copy(alpha: 0.75))
     ctx.setFillColor(palette.dotMid)
     ctx.fillEllipse(in: dotRect)
     ctx.restoreGState()
@@ -141,12 +147,14 @@ func render(_ palette: Palette, pixels: Int) -> CGImage {
                            options: [.drawsAfterEndLocation])
     ctx.restoreGState()
 
-    ctx.addPath(shape)
-    ctx.setLineWidth(6)
-    ctx.replacePathWithStrokedPath()
-    ctx.clip()
-    ctx.drawLinearGradient(gradient([c(0xFFFFFF, 0.30), c(0xFFFFFF, 0), c(0xFFFFFF, 0.07)], [0, 0.45, 1]),
-                           start: CGPoint(x: 512, y: body.minY), end: CGPoint(x: 512, y: body.maxY), options: [])
+    if framed {
+        ctx.addPath(shape)
+        ctx.setLineWidth(6)
+        ctx.replacePathWithStrokedPath()
+        ctx.clip()
+        ctx.drawLinearGradient(gradient([c(0xFFFFFF, 0.30), c(0xFFFFFF, 0), c(0xFFFFFF, 0.07)], [0, 0.45, 1]),
+                               start: CGPoint(x: 512, y: body.minY), end: CGPoint(x: 512, y: body.maxY), options: [])
+    }
     ctx.restoreGState()
     return ctx.makeImage()!
 }
@@ -166,10 +174,10 @@ if arguments.first == "--preview", arguments.count > 1 {
     ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
     for (i, palette) in palettes.enumerated() {
         let x = CGFloat(i * cell)
-        ctx.draw(render(palette, pixels: 512), in: CGRect(x: x + 24, y: 224, width: 512, height: 512))
-        ctx.draw(render(palette, pixels: 128), in: CGRect(x: x + 150, y: 70, width: 128, height: 128))
-        ctx.draw(render(palette, pixels: 64), in: CGRect(x: x + 300, y: 102, width: 64, height: 64))
-        ctx.draw(render(palette, pixels: 32), in: CGRect(x: x + 388, y: 118, width: 32, height: 32))
+        ctx.draw(render(palette, pixels: 512, framed: true), in: CGRect(x: x + 24, y: 224, width: 512, height: 512))
+        ctx.draw(render(palette, pixels: 128, framed: true), in: CGRect(x: x + 150, y: 70, width: 128, height: 128))
+        ctx.draw(render(palette, pixels: 64, framed: true), in: CGRect(x: x + 300, y: 102, width: 64, height: 64))
+        ctx.draw(render(palette, pixels: 32, framed: true), in: CGRect(x: x + 388, y: 118, width: 32, height: 32))
     }
     try png(ctx.makeImage()!).write(to: URL(fileURLWithPath: arguments[1]))
     print("OK → \(arguments[1]) (\(palettes.map(\.name).joined(separator: ", ")))")
