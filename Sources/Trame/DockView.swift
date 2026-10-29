@@ -1,5 +1,30 @@
 import SwiftUI
 
+struct ToastView: View {
+    @Environment(Store.self) private var store
+    let toast: Toast
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text(toast.text)
+                .lineLimit(1)
+            if let title = toast.actionTitle, let action = toast.action {
+                Button(title) {
+                    action()
+                    store.toast = nil
+                }
+                .buttonStyle(.plain)
+                .fontWeight(.semibold)
+                .foregroundStyle(.tint)
+            }
+        }
+        .font(.system(size: 13))
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .glassEffect(.regular, in: .capsule)
+    }
+}
+
 struct DockView: View {
     @Environment(Store.self) private var store
 

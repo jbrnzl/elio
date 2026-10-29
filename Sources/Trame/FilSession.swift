@@ -14,6 +14,8 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
     var offlineURL: URL?
     @ObservationIgnored var onFinish: ((FilSession) -> Void)?
     @ObservationIgnored var isOnline: () -> Bool = { true }
+    @ObservationIgnored var onOpenInNewFil: ((URL) -> Void)?
+    @ObservationIgnored private var popups: [NSWindow] = []
     @ObservationIgnored private var observations: [NSKeyValueObservation] = []
 
     init(filID: UUID, configuration: WKWebViewConfiguration) {
@@ -82,9 +84,46 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
         for navigationAction: WKNavigationAction,
         windowFeatures: WKWindowFeatures
     ) -> WKWebView? {
-        if navigationAction.targetFrame == nil {
-            webView.load(navigationAction.request)
+        if navigationAction.modifierFlags.contains(.command), let url = navigationAction.request.url {
+            onOpenInNewFil?(url)
+            return nil
         }
+        if windowFeatures.width != nil || windowFeatures.height != nil {
+            return openPopup(configuration, windowFeatures)
+        }
+        webView.load(navigationAction.request)
         return nil
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
+        if navigationAction.navigationType == .linkActivated,
+           navigationAction.modifierFlags.contains(.command),
+           let url = navigationAction.request.url {
+            onOpenInNewFil?(url)
+            return .cancel
+        }
+        return .allow
+    }
+
+    func webViewDidClose(_ webView: WKWebView) {
+        popups.removeAll { window in
+            guard window.contentView === webView else { return false }
+            window.close()
+            return true
+        }
+    }
+
+    // Sign-in popups (OAuth) need a real window that keeps its link to the opener page.
+    private func openPopup(_ configuration: WKWebViewConfiguration, _ features: WKWindowFeatures) -> WKWebView {
+        let size = NSSize(width: features.width?.doubleValue ?? 520, height: features.height?.doubleValue ?? 640)
+        let popup = WKWebView(frame: NSRect(origin: .zero, size: size), configuration: configuration)
+        popup.uiDelegate = self
+        let window = NSWindow(contentRect: popup.frame, styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+        window.contentView = popup
+        window.isReleasedWhenClosed = false
+        window.center()
+        window.makeKeyAndOrderFront(nil)
+        popups.append(window)
+        return popup
     }
 }

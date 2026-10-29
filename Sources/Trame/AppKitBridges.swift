@@ -83,6 +83,15 @@ final class EventMonitor {
         }) {
             tokens.append(scroll)
         }
+        if let pointer = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged], handler: { [weak store] event in
+            let near = event.locationInWindow.y < 110
+            MainActor.assumeIsolated {
+                if let store, store.pointerNearBottom != near { store.pointerNearBottom = near }
+            }
+            return event
+        }) {
+            tokens.append(pointer)
+        }
         if let pinch = NSEvent.addLocalMonitorForEvents(matching: .magnify, handler: { [weak store] event in
             let phase = event.phase
             let delta = event.magnification

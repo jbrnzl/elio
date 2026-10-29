@@ -42,11 +42,25 @@ struct RootView: View {
                 FriseView()
                     .transition(.opacity)
             } else {
-                VStack {
+                VStack(spacing: 10) {
                     Spacer()
-                    DockView()
-                        .padding(.bottom, 14)
+                    if let toast = store.toast {
+                        ToastView(toast: toast)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
+                    ZStack(alignment: .bottom) {
+                        Capsule()
+                            .fill(.secondary.opacity(0.35))
+                            .frame(width: 40, height: 5)
+                            .padding(.bottom, 6)
+                            .opacity(store.dockShown ? 0 : 1)
+                        DockView()
+                            .padding(.bottom, 14)
+                            .offset(y: store.dockShown ? 0 : 70)
+                            .opacity(store.dockShown ? 1 : 0)
+                    }
                 }
+                .animation(.spring(duration: 0.4, bounce: 0.2), value: store.dockShown)
             }
 
             if let answer = store.answer, !store.coucheVisible, !store.showFrise {
@@ -71,12 +85,15 @@ struct RootView: View {
             }
         }
         .ignoresSafeArea()
-        .overlay(alignment: .top) {
+        .overlay(alignment: .topLeading) {
             WindowDragArea()
-                .frame(height: 28)
+                .frame(width: 140, height: 30)
                 .ignoresSafeArea()
         }
-        .onAppear { monitor.install(store) }
+        .onAppear {
+            monitor.install(store)
+            NSApp.windows.forEach { $0.acceptsMouseMovedEvents = true }
+        }
     }
 }
 

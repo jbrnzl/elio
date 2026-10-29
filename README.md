@@ -4,7 +4,7 @@ A frameless macOS web browser. No tabs, no address bar: the page fills the windo
 
 ## v0.1
 
-- **Frameless page**: the web view fills the window; a small glass dock at the bottom shows the current thread.
+- **Frameless page**: the web view fills the window; a small glass dock at the bottom shows the current thread and hides while you read (move the pointer to the bottom to bring it back). Drag the window from its top-left corner.
 - **Intent layer** (`⌘K` / `⌘L`): one field to open an address, search, find a page you already visited in any thread, or start a new thread. It never opens empty: without typing, it suggests pages from the current thread.
 - **Threads** (`fils`) replace tabs. Each thread keeps its own web view and history, and is saved between launches.
 - **Threads view** (`⇧⌘F`, or pinch on the trackpad): the page shrinks into its card among your other threads.
@@ -21,6 +21,7 @@ A frameless macOS web browser. No tabs, no address bar: the page fills the windo
 | `⇧⌘F` / pinch | Threads view |
 | `⌘[` / `⌘]` / two-finger swipe | Back / forward |
 | `⌘Y` | Timeline |
+| `⌘`-click a link | Open it in a new thread, in the background |
 | `⌘R` | Reload |
 | `Esc` | Close the layer or the threads view |
 
@@ -32,6 +33,8 @@ Requires macOS 26 and Xcode 26.
 ./build-app.sh
 open build/Trame.app
 ```
+
+The app icon is drawn by `scripts/make-icon.swift` (`swift scripts/make-icon.swift` regenerates `Resources/AppIcon.icns`).
 
 Data lives in `~/Library/Application Support/Trame` (threads, snapshots, and the text of visited pages).
 

@@ -20,6 +20,8 @@ final class Store {
     var friseIndex = 0
     var isOnline = true
     var answer: AnswerModel?
+    var toast: Toast?
+    var pointerNearBottom = true
 
     @ObservationIgnored private var pathMonitor: NWPathMonitor?
     @ObservationIgnored private var pageTexts: [UUID: String] = [:]
@@ -64,6 +66,7 @@ final class Store {
         let s = FilSession(filID: id, configuration: configuration)
         s.onFinish = { [weak self] s in self?.didFinish(s) }
         s.isOnline = { [weak self] in self?.isOnline ?? true }
+        s.onOpenInNewFil = { [weak self] url in self?.openInBackgroundFil(url) }
         sessions[id] = s
         if let url = fils.first(where: { $0.id == id })?.currentURL { s.load(url) }
         return s
@@ -80,6 +83,33 @@ final class Store {
         _ = session(for: fil.id)
         activeID = fil.id
         save()
+    }
+
+    func openInBackgroundFil(_ url: URL) {
+        let fil = Fil(title: url.host() ?? url.absoluteString, currentURL: url)
+        let index = fils.firstIndex { $0.id == activeID }.map { $0 + 1 } ?? 0
+        fils.insert(fil, at: index)
+        _ = session(for: fil.id)
+        save()
+        showToast("Ouvert dans un nouveau fil : \(fil.title)", actionTitle: "Y aller") { [weak self] in
+            self?.activate(fil.id)
+        }
+    }
+
+    func showToast(_ text: String, actionTitle: String? = nil, action: (@MainActor () -> Void)? = nil) {
+        let toast = Toast(text: text, actionTitle: actionTitle, action: action)
+        withAnimation(.spring(duration: 0.35, bounce: 0.25)) { self.toast = toast }
+        Task {
+            try? await Task.sleep(for: .seconds(4))
+            if self.toast?.id == toast.id {
+                withAnimation(.easeOut(duration: 0.25)) { self.toast = nil }
+            }
+        }
+    }
+
+    var dockShown: Bool {
+        guard let session = activeSession, !showFils else { return true }
+        return pointerNearBottom || session.isLoading || session.offlineURL != nil || toast != nil
     }
 
     func open(_ input: String) {

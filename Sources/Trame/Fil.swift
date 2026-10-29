@@ -38,6 +38,13 @@ enum CoucheAction {
     case summarize
 }
 
+struct Toast: Identifiable {
+    let id = UUID()
+    let text: String
+    var actionTitle: String?
+    var action: (@MainActor () -> Void)?
+}
+
 struct CoucheRow: Identifiable {
     let id: String
     let icon: String
