@@ -1,0 +1,59 @@
+import SwiftUI
+
+struct DockView: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if store.showFils {
+                Button { store.toggleCouche(.newFil) } label: {
+                    Label("Nouveau fil", systemImage: "plus")
+                }
+                Text("\(Store.count(store.fils.count, "fil")) · pince ou échap pour revenir")
+                    .foregroundStyle(.secondary)
+            } else if let session = store.activeSession {
+                Button { session.webView.goBack() } label: {
+                    Image(systemName: "chevron.left")
+                }
+                .disabled(!session.canGoBack)
+                Button { store.toggleCouche() } label: {
+                    HStack(spacing: 8) {
+                        Text(store.activeFil?.title ?? "")
+                            .fontWeight(.semibold)
+                        if let host = session.url?.host() {
+                            Text(host)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .lineLimit(1)
+                    .padding(.horizontal, 4)
+                }
+                Button { store.openFils() } label: {
+                    Image(systemName: "square.grid.2x2")
+                }
+            } else {
+                Button { store.toggleCouche(.newFil) } label: {
+                    Label("Nouveau fil", systemImage: "plus")
+                }
+            }
+        }
+        .font(.system(size: 13))
+        .buttonStyle(.plain)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 9)
+        .overlay(alignment: .bottomLeading) {
+            if let session = store.activeSession, session.isLoading, !store.showFils {
+                GeometryReader { geo in
+                    Capsule()
+                        .fill(.tint)
+                        .frame(width: max(12, geo.size.width * session.progress), height: 2)
+                        .animation(.easeOut(duration: 0.2), value: session.progress)
+                }
+                .frame(height: 2)
+                .padding(.horizontal, 14)
+                .padding(.bottom, 2)
+            }
+        }
+        .glassEffect(.regular.interactive(), in: .capsule)
+    }
+}

@@ -1,0 +1,113 @@
+import SwiftUI
+
+struct CoucheView: View {
+    @Environment(Store.self) private var store
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        @Bindable var store = store
+        let rows = store.coucheRows
+        let newFil = store.coucheMode == .newFil
+
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 12) {
+                Image(systemName: newFil ? "plus.circle" : "sparkle")
+                    .font(.system(size: 17))
+                    .foregroundStyle(.secondary)
+                TextField(newFil ? "Sur quoi porte ce nouveau fil ?" : "Que veux-tu faire ?", text: $store.coucheQuery)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 19))
+                    .focused($focused)
+                    .onSubmit { store.runSelected() }
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 16)
+
+            if !rows.isEmpty {
+                Divider()
+                if let section = sectionTitle {
+                    Text(section)
+                        .font(.system(size: 11, weight: .medium, design: .monospaced))
+                        .textCase(.uppercase)
+                        .foregroundStyle(.tertiary)
+                        .padding(.horizontal, 18)
+                        .padding(.top, 12)
+                        .padding(.bottom, 4)
+                }
+                VStack(spacing: 2) {
+                    ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                        CoucheRowView(row: row, selected: index == store.coucheSelection)
+                            .onTapGesture { store.run(row.action) }
+                            .onHover { if $0 { store.coucheSelection = index } }
+                    }
+                }
+                .padding(6)
+            }
+
+            Divider()
+            HStack(spacing: 16) {
+                Text("↑↓ choisir")
+                Text("↩ valider")
+                Text("échap fermer")
+                Spacer()
+                if let fil = store.activeFil, !newFil {
+                    Text("Fil « \(fil.title) »").lineLimit(1)
+                }
+            }
+            .font(.system(size: 11.5))
+            .foregroundStyle(.tertiary)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 10)
+        }
+        .frame(width: 620)
+        .contentShape(.rect(cornerRadius: 22))
+        .onTapGesture { focused = true }
+        .glassEffect(.regular, in: .rect(cornerRadius: 22))
+        .onAppear { focused = true }
+        .onChange(of: store.coucheQuery) { store.coucheSelection = 0 }
+    }
+
+    private var sectionTitle: String? {
+        guard store.coucheMode == .normal else { return nil }
+        if !store.coucheQuery.trimmingCharacters(in: .whitespaces).isEmpty { return "Résultats" }
+        let hasVisits = store.coucheRows.contains { $0.id.hasPrefix("v-") }
+        return hasVisits ? store.activeFil.map { "Retrouver dans « \($0.title) »" } : "Suggestions"
+    }
+}
+
+struct CoucheRowView: View {
+    let row: CoucheRow
+    let selected: Bool
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: row.icon)
+                .frame(width: 20)
+                .foregroundStyle(selected ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(row.title)
+                    .lineLimit(1)
+                if let detail = row.detail {
+                    Text(detail)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+            Spacer(minLength: 8)
+            if let badge = row.badge {
+                Text(badge)
+                    .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(.quaternary, in: .rect(cornerRadius: 6))
+            }
+        }
+        .font(.system(size: 14))
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(selected ? AnyShapeStyle(.tint.opacity(0.14)) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 11))
+        .contentShape(.rect)
+    }
+}
