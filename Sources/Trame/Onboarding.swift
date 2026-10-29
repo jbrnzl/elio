@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 enum OnboardingEvent {
@@ -159,63 +160,30 @@ struct OnboardingCard: View {
     }
 }
 
-// The app mark, on the same 140-unit grid as scripts/make-icon.swift.
-struct OpenFrameShape: Shape {
-    func path(in rect: CGRect) -> Path {
-        let unit = min(rect.width, rect.height) / 140
-        let origin = CGPoint(x: rect.midX - 70 * unit, y: rect.midY - 70 * unit)
-        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: origin.x + x * unit, y: origin.y + y * unit) }
-        var path = Path()
-        path.move(to: p(36, 80))
-        path.addLine(to: p(36, 54))
-        path.addArc(center: p(56, 54), radius: 20 * unit, startAngle: .degrees(180), endAngle: .degrees(270), clockwise: false)
-        path.addLine(to: p(82, 34))
-        path.move(to: p(104, 60))
-        path.addLine(to: p(104, 86))
-        path.addArc(center: p(84, 86), radius: 20 * unit, startAngle: .degrees(0), endAngle: .degrees(90), clockwise: false)
-        path.addLine(to: p(58, 106))
-        return path
-    }
-}
-
-struct LogoAnimation: View {
+struct AppIconReveal: View {
     let size: CGFloat
-    @State private var drawn = false
-    @State private var dot = false
+    @State private var shown = false
+
+    // The icon as macOS draws it in the Dock, mask and rim included.
+    private let icon = NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath)
 
     var body: some View {
-        let unit = size / 140
         ZStack {
-            RoundedRectangle(cornerRadius: size * 0.225, style: .continuous)
-                .fill(LinearGradient(colors: [Color(red: 0.11, green: 0.13, blue: 0.26), Color(red: 0.03, green: 0.04, blue: 0.09)],
-                                     startPoint: .top, endPoint: .bottom))
-                .overlay {
-                    RadialGradient(colors: [Color(red: 0.23, green: 0.29, blue: 0.69).opacity(0.55), .clear],
-                                   center: UnitPoint(x: 0.3, y: 0.25), startRadius: 0, endRadius: size * 0.7)
-                        .clipShape(.rect(cornerRadius: size * 0.225, style: .continuous))
-                }
-                .overlay {
-                    RoundedRectangle(cornerRadius: size * 0.225, style: .continuous)
-                        .strokeBorder(LinearGradient(colors: [.white.opacity(0.3), .white.opacity(0.02)], startPoint: .top, endPoint: .center), lineWidth: 1.5)
-                }
-                .shadow(color: .black.opacity(0.3), radius: 22, y: 14)
-            OpenFrameShape()
-                .trim(from: 0, to: drawn ? 1 : 0)
-                .stroke(LinearGradient(colors: [Color(red: 0.79, green: 0.84, blue: 1.0), Color(red: 0.29, green: 0.39, blue: 1.0), Color(red: 0.09, green: 0.13, blue: 0.56)],
-                                       startPoint: .topLeading, endPoint: .bottomTrailing),
-                        style: StrokeStyle(lineWidth: 10 * unit, lineCap: .round, lineJoin: .round))
-                .shadow(color: .black.opacity(0.5), radius: 8 * unit / 2, y: 3 * unit)
             Circle()
-                .fill(RadialGradient(colors: [Color(red: 1.0, green: 0.83, blue: 0.75), Color(red: 0.96, green: 0.52, blue: 0.37), Color(red: 0.66, green: 0.22, blue: 0.10)],
-                                     center: UnitPoint(x: 0.32, y: 0.3), startRadius: 0, endRadius: 8 * unit))
-                .frame(width: 14 * unit, height: 14 * unit)
-                .shadow(color: Color(red: 0.96, green: 0.52, blue: 0.37).opacity(0.7), radius: 6 * unit)
-                .scaleEffect(dot ? 1 : 0.01)
+                .fill(RadialGradient(colors: [Color(red: 0.29, green: 0.39, blue: 1.0).opacity(0.35), .clear],
+                                     center: .center, startRadius: 0, endRadius: size * 0.75))
+                .frame(width: size * 1.6, height: size * 1.6)
+                .opacity(shown ? 1 : 0)
+            Image(nsImage: icon)
+                .resizable()
+                .interpolation(.high)
+                .frame(width: size, height: size)
+                .scaleEffect(shown ? 1 : 0.82)
+                .blur(radius: shown ? 0 : 12)
+                .opacity(shown ? 1 : 0)
         }
-        .frame(width: size, height: size)
         .onAppear {
-            withAnimation(.easeInOut(duration: 1.1).delay(0.25)) { drawn = true }
-            withAnimation(.spring(duration: 0.5, bounce: 0.5).delay(1.25)) { dot = true }
+            withAnimation(.spring(duration: 0.9, bounce: 0.3).delay(0.15)) { shown = true }
         }
     }
 }
@@ -226,8 +194,8 @@ struct WelcomeView: View {
     var body: some View {
         ZStack {
             Color(nsColor: .windowBackgroundColor)
-            VStack(spacing: 28) {
-                LogoAnimation(size: 200)
+            VStack(spacing: 14) {
+                AppIconReveal(size: 236)
                 VStack(spacing: 10) {
                     Text("Trame")
                         .font(.system(size: 60, weight: .semibold, design: .serif))
