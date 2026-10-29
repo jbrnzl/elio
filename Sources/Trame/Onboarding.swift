@@ -159,49 +159,50 @@ struct OnboardingCard: View {
     }
 }
 
-struct WeaveAnimation: View {
-    @State private var start = Date.now
+// The app mark, on the same 140-unit grid as scripts/make-icon.swift.
+struct OpenFrameShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        let unit = min(rect.width, rect.height) / 140
+        let origin = CGPoint(x: rect.midX - 70 * unit, y: rect.midY - 70 * unit)
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: origin.x + x * unit, y: origin.y + y * unit) }
+        var path = Path()
+        path.move(to: p(36, 80))
+        path.addLine(to: p(36, 54))
+        path.addArc(center: p(56, 54), radius: 20 * unit, startAngle: .degrees(180), endAngle: .degrees(270), clockwise: false)
+        path.addLine(to: p(82, 34))
+        path.move(to: p(104, 60))
+        path.addLine(to: p(104, 86))
+        path.addArc(center: p(84, 86), radius: 20 * unit, startAngle: .degrees(0), endAngle: .degrees(90), clockwise: false)
+        path.addLine(to: p(58, 106))
+        return path
+    }
+}
+
+struct LogoAnimation: View {
+    let size: CGFloat
+    @State private var drawn = false
+    @State private var dot = false
 
     var body: some View {
-        TimelineView(.animation) { context in
-            let t = min(1, context.date.timeIntervalSince(start) / 2.2)
-            Canvas { g, size in
-                let count = 6
-                let strand: CGFloat = 20
-                let spacing = min(size.width, size.height) / CGFloat(count + 1)
-                let origin = CGPoint(x: (size.width - spacing * CGFloat(count - 1)) / 2, y: (size.height - spacing * CGFloat(count - 1)) / 2)
-                let span = spacing * CGFloat(count - 1) + spacing
-                let weft = Color(red: 0.58, green: 0.65, blue: 1.0)
-                let warp = Color(red: 0.21, green: 0.28, blue: 0.80)
-
-                func grow(_ index: Int) -> CGFloat {
-                    let local = max(0, min(1, t * 1.6 - Double(index) * 0.1))
-                    return CGFloat(1 - pow(1 - local, 3))
-                }
-                let x0 = origin.x - spacing / 2
-                let y0 = origin.y - spacing / 2
-
-                for i in 0..<count {
-                    let y = origin.y + CGFloat(i) * spacing
-                    let rect = CGRect(x: x0, y: y - strand / 2, width: span * grow(i), height: strand)
-                    g.fill(Path(roundedRect: rect, cornerRadius: strand / 2), with: .color(weft))
-                }
-                for j in 0..<count {
-                    let x = origin.x + CGFloat(j) * spacing
-                    let rect = CGRect(x: x - strand / 2, y: y0, width: strand, height: span * grow(j))
-                    g.fill(Path(roundedRect: rect, cornerRadius: strand / 2), with: .color(warp))
-                }
-                for i in 0..<count {
-                    let y = origin.y + CGFloat(i) * spacing
-                    for j in 0..<count where (i + j) % 2 == 0 {
-                        let x = origin.x + CGFloat(j) * spacing
-                        guard x0 + span * grow(i) > x + strand, y0 + span * grow(j) > y + strand else { continue }
-                        g.fill(Path(CGRect(x: x - strand / 2 - 3, y: y - strand / 2, width: strand + 6, height: strand)), with: .color(weft))
-                    }
-                }
-            }
+        let unit = size / 140
+        ZStack {
+            RoundedRectangle(cornerRadius: size * 0.225, style: .continuous)
+                .fill(LinearGradient(colors: [Color(red: 0.20, green: 0.20, blue: 0.19), Color(red: 0.12, green: 0.12, blue: 0.115)],
+                                     startPoint: .top, endPoint: .bottom))
+                .shadow(color: .black.opacity(0.25), radius: 20, y: 12)
+            OpenFrameShape()
+                .trim(from: 0, to: drawn ? 1 : 0)
+                .stroke(.white, style: StrokeStyle(lineWidth: 10 * unit, lineCap: .round, lineJoin: .round))
+            Circle()
+                .fill(Color(red: 0.96, green: 0.52, blue: 0.37))
+                .frame(width: 14 * unit, height: 14 * unit)
+                .scaleEffect(dot ? 1 : 0.01)
         }
-        .onAppear { start = .now }
+        .frame(width: size, height: size)
+        .onAppear {
+            withAnimation(.easeInOut(duration: 1.1).delay(0.25)) { drawn = true }
+            withAnimation(.spring(duration: 0.5, bounce: 0.5).delay(1.25)) { dot = true }
+        }
     }
 }
 
@@ -212,8 +213,7 @@ struct WelcomeView: View {
         ZStack {
             Color(nsColor: .windowBackgroundColor)
             VStack(spacing: 28) {
-                WeaveAnimation()
-                    .frame(width: 260, height: 260)
+                LogoAnimation(size: 200)
                 VStack(spacing: 10) {
                     Text("Trame")
                         .font(.system(size: 60, weight: .semibold, design: .serif))

@@ -1,53 +1,39 @@
-// Renders the woven app icon to Resources/AppIcon.icns. Run: swift scripts/make-icon.swift
+// Renders the "open frame" app icon to Resources/AppIcon.icns. Run: swift scripts/make-icon.swift
 import AppKit
 
 let size: CGFloat = 1024
-let strand: CGFloat = 104
-let positions: [CGFloat] = [-285, -95, 95, 285].map { size / 2 + $0 }
-let start: CGFloat = 90
-let end = size - 90
-let weft = NSColor(srgbRed: 0.60, green: 0.67, blue: 1.0, alpha: 1)
-let warp = NSColor(srgbRed: 0.95, green: 0.93, blue: 0.88, alpha: 1)
+// The mark is designed on a 140-unit grid, centered on (70, 70).
+let unit = size / 140 * 1.12
+let origin = size / 2 - 70 * unit
 
-func horizontal(_ y: CGFloat, _ x0: CGFloat, _ x1: CGFloat, rounded: Bool) -> NSBezierPath {
-    let r = rounded ? strand / 2 : 0
-    return NSBezierPath(roundedRect: NSRect(x: x0, y: y - strand / 2, width: x1 - x0, height: strand), xRadius: r, yRadius: r)
+func p(_ x: CGFloat, _ y: CGFloat) -> NSPoint {
+    NSPoint(x: origin + x * unit, y: origin + y * unit)
 }
 
-func vertical(_ x: CGFloat) -> NSBezierPath {
-    NSBezierPath(roundedRect: NSRect(x: x - strand / 2, y: start, width: strand, height: end - start), xRadius: strand / 2, yRadius: strand / 2)
-}
-
-let image = NSImage(size: NSSize(width: size, height: size), flipped: false) { rect in
+let image = NSImage(size: NSSize(width: size, height: size), flipped: true) { rect in
     NSGradient(colors: [
-        NSColor(srgbRed: 0.09, green: 0.10, blue: 0.25, alpha: 1),
-        NSColor(srgbRed: 0.21, green: 0.28, blue: 0.80, alpha: 1),
-    ])!.draw(in: rect, angle: 60)
+        NSColor(srgbRed: 0.20, green: 0.20, blue: 0.19, alpha: 1),
+        NSColor(srgbRed: 0.12, green: 0.12, blue: 0.115, alpha: 1),
+    ])!.draw(in: rect, angle: 90)
 
-    let shadow = NSShadow()
-    shadow.shadowColor = NSColor.black.withAlphaComponent(0.35)
-    shadow.shadowOffset = NSSize(width: 0, height: -10)
-    shadow.shadowBlurRadius = 24
-    shadow.set()
+    let frame = NSBezierPath()
+    frame.move(to: p(36, 80))
+    frame.line(to: p(36, 54))
+    frame.appendArc(withCenter: p(56, 54), radius: 20 * unit, startAngle: 180, endAngle: 270, clockwise: false)
+    frame.line(to: p(82, 34))
+    frame.move(to: p(104, 60))
+    frame.line(to: p(104, 86))
+    frame.appendArc(withCenter: p(84, 86), radius: 20 * unit, startAngle: 0, endAngle: 90, clockwise: false)
+    frame.line(to: p(58, 106))
+    frame.lineWidth = 10 * unit
+    frame.lineCapStyle = .round
+    frame.lineJoinStyle = .round
+    NSColor.white.setStroke()
+    frame.stroke()
 
-    weft.setFill()
-    for y in positions { horizontal(y, start, end, rounded: true).fill() }
-    warp.setFill()
-    for x in positions { vertical(x).fill() }
-    weft.setFill()
-    for (i, y) in positions.enumerated() {
-        for (j, x) in positions.enumerated() where (i + j) % 2 == 0 {
-            NSGraphicsContext.saveGraphicsState()
-            vertical(x).addClip()
-            shadow.set()
-            horizontal(y, x - strand / 2 - 16, x + strand / 2 + 16, rounded: false).fill()
-            NSGraphicsContext.restoreGraphicsState()
-            NSGraphicsContext.saveGraphicsState()
-            NSShadow().set()
-            horizontal(y, x - strand / 2 - 34, x + strand / 2 + 34, rounded: false).fill()
-            NSGraphicsContext.restoreGraphicsState()
-        }
-    }
+    let dot = 7 * unit
+    NSColor(srgbRed: 0.96, green: 0.52, blue: 0.37, alpha: 1).setFill()
+    NSBezierPath(ovalIn: NSRect(x: p(70, 70).x - dot, y: p(70, 70).y - dot, width: dot * 2, height: dot * 2)).fill()
     return true
 }
 

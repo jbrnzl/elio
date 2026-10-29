@@ -40,7 +40,7 @@ Requires macOS 26 and Xcode 26.
 open build/Trame.app
 ```
 
-The app icon is drawn by `scripts/make-icon.swift` (`swift scripts/make-icon.swift` regenerates `Resources/AppIcon.icns`).
+The app icon (an open frame) is drawn by `scripts/make-icon.swift` (`swift scripts/make-icon.swift` regenerates `Resources/AppIcon.icns`).
 
 Data lives in `~/Library/Application Support/Trame` (threads, snapshots, and the text of visited pages).
 
