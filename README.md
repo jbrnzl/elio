@@ -56,7 +56,7 @@ open "build/Trame Bêta.app"
 
 Local builds are **Trame Bêta** (amber icon, bundle `fr.johann.trame.beta`): they never update themselves and keep their data in `~/Library/Application Support/Trame Bêta`, copied from the installed release's on first launch, so they can run next to the release. Website logins are not copied. `swift scripts/make-icon.swift --beta` redraws the beta icon.
 
-The app icon (an open frame) is drawn by `scripts/make-icon.swift` (`swift scripts/make-icon.swift [indigo|corail|graphite]` regenerates `Resources/AppIcon.icns`; `--preview out.png` compares the palettes).
+The app icon (« Orbite », a holographic planet and its ring) is drawn by `scripts/make-icon.swift`: `swift scripts/make-icon.swift` regenerates `Resources/AppIcon.icns`, `--beta` the beta icon, and `--preview out.png` shows both.
 
 Data lives in `~/Library/Application Support/Trame` (threads, snapshots, and the text of visited pages).
 
