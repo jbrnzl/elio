@@ -236,8 +236,9 @@ extension Store {
         showToast("Zoom \(Int((webView.pageZoom * 100).rounded())) %")
     }
 
-    func copyURL() {
-        guard let url = activeSession?.webView.url else { return }
+    func copyURL(_ id: UUID? = nil) {
+        guard let id = id ?? activeID, let fil = fils.first(where: { $0.id == id }),
+              let url = sessions[id]?.webView.url ?? fil.currentURL ?? fil.homeURL else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(url.absoluteString, forType: .string)
         showToast("Adresse copiée")

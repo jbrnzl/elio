@@ -62,6 +62,8 @@ private struct FilCard: View {
         .buttonStyle(.plain)
         .onHover { h in withAnimation(.spring(duration: 0.35, bounce: 0.35)) { hover = h } }
         .contextMenu {
+            Button("Copier l’adresse") { store.copyURL(fil.id) }
+            Divider()
             Button("Supprimer le fil", role: .destructive) { store.delete(fil.id) }
         }
     }

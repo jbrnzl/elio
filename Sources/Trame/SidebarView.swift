@@ -223,6 +223,8 @@ private struct ItemMenu: View {
     let fil: Fil
 
     var body: some View {
+        Button("Copier l’adresse") { store.copyURL(fil.id) }
+        Divider()
         if fil.kind == .pin {
             Button("Revenir à l’adresse épinglée") { store.resetPin(fil.id) }
             Button(fil.isFavorite ? "Retirer des favoris" : "Ajouter aux favoris") { store.toggleFavorite(fil.id) }
