@@ -60,6 +60,7 @@ final class Store {
     @ObservationIgnored private var historyImages: [UUID: NSImage] = [:]
     @ObservationIgnored private var missingImages: Set<UUID> = []
     @ObservationIgnored var scrollAccumulator: CGFloat = 0
+    @ObservationIgnored var spaceSwipe: CGFloat? = 0
     private static let historyLimit = 400
     @ObservationIgnored private let folder = AppFolder.url
     @ObservationIgnored var pinch: CGFloat = 0

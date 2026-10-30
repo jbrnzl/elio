@@ -209,7 +209,9 @@ final class EventMonitor {
             let delta = event.scrollingDeltaY
             let step: CGFloat = event.hasPreciseScrollingDeltas ? 36 : 1
             let consumed = MainActor.assumeIsolated { () -> Bool in
-                guard let store, store.showFrise, !store.coucheVisible else { return false }
+                guard let store else { return false }
+                if !store.showFrise { return store.swipeSpaces(with: event) }
+                guard !store.coucheVisible else { return false }
                 store.scrollAccumulator += delta
                 while abs(store.scrollAccumulator) >= step {
                     store.stepFrise(store.scrollAccumulator > 0 ? -1 : 1)

@@ -79,6 +79,23 @@ extension Store {
         save()
     }
 
+    // A two-finger swipe over the sidebar flips to the next or previous space, once per gesture.
+    func swipeSpaces(with event: NSEvent) -> Bool {
+        guard event.hasPreciseScrollingDeltas, event.momentumPhase.isEmpty, sidebarVisible, !coucheVisible,
+              event.locationInWindow.x < 260 else { return false }
+        if event.phase == .began { spaceSwipe = 0 }
+        guard let travelled = spaceSwipe, abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) || travelled != 0 else {
+            return spaceSwipe == nil
+        }
+        let fingers = event.isDirectionInvertedFromDevice ? event.scrollingDeltaX : -event.scrollingDeltaX
+        spaceSwipe = travelled + fingers
+        if let total = spaceSwipe, abs(total) > 40 {
+            stepSpace(total < 0 ? 1 : -1)
+            spaceSwipe = nil
+        }
+        return true
+    }
+
     func selectSpace(at index: Int) {
         guard spaces.indices.contains(index) else { return }
         switchSpace(to: spaces[index].id)
