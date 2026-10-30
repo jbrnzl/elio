@@ -41,11 +41,13 @@ struct DockView: View {
                 }
                 .disabled(!session.canGoBack)
                 .help("Page précédente")
+                .buttonStyle(IconButtonStyle())
                 Button { session.webView.goForward() } label: {
                     Image(systemName: "chevron.right")
                 }
                 .disabled(!session.canGoForward)
                 .help("Page suivante")
+                .buttonStyle(IconButtonStyle())
                 Button { store.toggleCouche() } label: {
                     HStack(spacing: 8) {
                         Text(store.activeFil?.title ?? "")
@@ -62,14 +64,17 @@ struct DockView: View {
                     Image(systemName: "link")
                 }
                 .help("Copier le lien de la page (⇧⌘C)")
+                .buttonStyle(IconButtonStyle())
                 Button { store.openFils() } label: {
                     Image(systemName: "square.grid.2x2")
                 }
                 .help("Vue des fils")
+                .buttonStyle(IconButtonStyle())
                 Button { store.openFrise() } label: {
                     Image(systemName: "clock")
                 }
                 .help("Frise du temps")
+                .buttonStyle(IconButtonStyle())
             } else {
                 Button { store.toggleCouche(.newFil) } label: {
                     Label("Nouveau fil", systemImage: "plus")
@@ -78,8 +83,8 @@ struct DockView: View {
         }
         .font(.system(size: 13))
         .buttonStyle(.plain)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 9)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
         .overlay(alignment: .bottomLeading) {
             if let session = store.activeSession, session.isLoading, !store.showFils {
                 GeometryReader { geo in

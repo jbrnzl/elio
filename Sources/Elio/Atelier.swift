@@ -45,3 +45,26 @@ struct Badge: View {
             .background(.primary.opacity(0.05), in: .rect(cornerRadius: 5))
     }
 }
+
+// Small icon buttons get a comfortable hit area and a soft hover, like the space switcher.
+struct IconButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        IconButtonBody(configuration: configuration)
+    }
+}
+
+private struct IconButtonBody: View {
+    let configuration: ButtonStyleConfiguration
+    @Environment(\.isEnabled) private var enabled
+    @State private var hover = false
+
+    var body: some View {
+        configuration.label
+            .frame(width: 28, height: 24)
+            .contentShape(.rect)
+            .background(.primary.opacity(configuration.isPressed ? 0.12 : hover && enabled ? 0.07 : 0),
+                        in: .rect(cornerRadius: 7, style: .continuous))
+            .onHover { hover = $0 }
+            .animation(.easeOut(duration: 0.12), value: hover)
+    }
+}

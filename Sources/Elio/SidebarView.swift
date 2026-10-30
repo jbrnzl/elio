@@ -52,7 +52,7 @@ struct SidebarView: View {
             .scrollIndicators(.never)
             spacesBar
         }
-        .padding(.top, 7)
+        .padding(.top, 2)
         .padding(.bottom, 8)
         .frame(width: 264)
         .frame(maxHeight: .infinity)
@@ -64,8 +64,8 @@ struct SidebarView: View {
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 14) {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 2) {
                 Button { store.sidebarPinned.toggle() } label: {
                     Image(systemName: "sidebar.left")
                         .foregroundStyle(store.sidebarPinned ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
@@ -86,12 +86,12 @@ struct SidebarView: View {
                     .disabled(session == nil)
                     .help("Copier le lien de la page (⇧⌘C)")
             }
-            .buttonStyle(.plain)
+            .buttonStyle(IconButtonStyle())
             .font(.system(size: 13, weight: .medium))
             .foregroundStyle(.secondary)
-            .frame(height: 18)
+            .frame(height: 24)
             // Leaves room for the window's close, minimize and zoom buttons on the same row.
-            .padding(.leading, 78)
+            .padding(.leading, 70)
             .background(WindowDragArea().padding(.top, -7))
 
             HStack(spacing: 8) {
