@@ -300,6 +300,8 @@ struct OrbiteLight: View {
             let breath = 1 + 0.035 * sin(t * 2 * .pi / 3.2)
             let spin = Angle.degrees(t * 360 / 7)
             let moonAngle = t * 2 * .pi / 5.5
+            // 1 in front of the planet, 0 behind it; the moon dims and shrinks smoothly on the far side.
+            let depth = (sin(moonAngle) + 1) / 2
             ZStack {
                 Circle()
                     .fill(RadialGradient(colors: [violet.opacity(0.45), lavender.opacity(0.12), .clear], center: .center, startRadius: 0, endRadius: 240))
@@ -313,27 +315,38 @@ struct OrbiteLight: View {
                     .blur(radius: scheme == .dark ? 7 : 3)
                     .opacity(scheme == .dark ? 0.85 : 1)
                     .rotationEffect(.degrees(-20))
+                if depth < 0.5 { moon(moonAngle, depth: depth) }
                 Circle()
                     .fill(RadialGradient(colors: scheme == .dark ? [.white, Color(red: 0.93, green: 0.90, blue: 1), lavender, violet] : [.white, lavender, violet, deep],
                                          center: UnitPoint(x: 0.44, y: 0.38), startRadius: 0, endRadius: 70))
                     .frame(width: 112, height: 112)
                     .shadow(color: violet.opacity(0.7), radius: 30)
                     .scaleEffect(breath)
+                // The near half of the ring catches the light, fading to nothing at both ends.
                 Ellipse()
-                    .trim(from: 0.02, to: 0.48)
-                    .stroke(LinearGradient(colors: scheme == .dark ? [.white.opacity(0.1), .white.opacity(0.9), .white.opacity(0.1)] : [deep.opacity(0.15), deep.opacity(0.85), deep.opacity(0.15)],
+                    .trim(from: 0, to: 0.5)
+                    .stroke(LinearGradient(stops: [.init(color: highlight.opacity(0), location: 0),
+                                                    .init(color: highlight.opacity(0.85), location: 0.5),
+                                                    .init(color: highlight.opacity(0), location: 1)],
                                            startPoint: .leading, endPoint: .trailing),
-                            lineWidth: 2.4)
+                            style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
                     .frame(width: 236, height: 64)
                     .rotationEffect(.degrees(-20))
-                Circle()
-                    .fill(scheme == .dark ? .white : deep)
-                    .frame(width: 11, height: 11)
-                    .shadow(color: lavender, radius: 8)
-                    .offset(x: 118 * cos(moonAngle), y: 32 * sin(moonAngle))
-                    .rotationEffect(.degrees(-20))
-                    .opacity(sin(moonAngle) > -0.2 ? 1 : 0.35)
+                if depth >= 0.5 { moon(moonAngle, depth: depth) }
             }
         }
+    }
+
+    private var highlight: Color { scheme == .dark ? .white : deep }
+
+    private func moon(_ angle: Double, depth: Double) -> some View {
+        Circle()
+            .fill(highlight)
+            .frame(width: 11, height: 11)
+            .shadow(color: lavender, radius: 8)
+            .scaleEffect(0.75 + 0.25 * depth)
+            .opacity(0.45 + 0.55 * depth)
+            .offset(x: 118 * cos(angle), y: 32 * sin(angle))
+            .rotationEffect(.degrees(-20))
     }
 }
