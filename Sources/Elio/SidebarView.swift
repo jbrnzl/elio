@@ -157,7 +157,7 @@ struct SidebarView: View {
             .help("Nouvel espace")
             Spacer(minLength: 0)
             Button { store.feedback = .bug } label: {
-                Image(systemName: "bubble.left")
+                Image(systemName: "ladybug")
                     .font(.system(size: 13))
                     .foregroundStyle(.tertiary)
             }
@@ -405,11 +405,14 @@ private struct ItemRow: View {
         let active = store.activeID == fil.id
         let asleep = !store.awake.contains(fil.id)
         HStack(spacing: 8) {
+            // A tab that is not loaded fades: grey icon, lighter title.
             FaviconView(url: fil.homeURL ?? fil.currentURL, title: fil.title)
+                .grayscale(asleep && !active ? 1 : 0)
+                .opacity(asleep && !active ? 0.45 : 1)
             Text(fil.title)
                 .lineLimit(1)
                 .fontWeight(active ? .medium : .regular)
-                .foregroundStyle(asleep && !active ? .secondary : .primary)
+                .foregroundStyle(asleep && !active ? .tertiary : .primary)
             Spacer(minLength: 4)
             if hover {
                 Button { store.archive(fil.id) } label: {

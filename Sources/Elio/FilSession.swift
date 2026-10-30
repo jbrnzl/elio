@@ -15,6 +15,7 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
     @ObservationIgnored var onFinish: ((FilSession) -> Void)?
     @ObservationIgnored var isOnline: () -> Bool = { true }
     @ObservationIgnored var onOpenInNewFil: ((URL) -> Void)?
+    @ObservationIgnored var onCrash: ((FilSession) -> Void)?
     @ObservationIgnored weak var downloads: DownloadManager?
     @ObservationIgnored private var popups: [NSWindow] = []
     @ObservationIgnored private var observations: [NSKeyValueObservation] = []
@@ -56,6 +57,10 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     func retryOffline() {
         if let offlineURL { load(offlineURL) }
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        onCrash?(self)
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {

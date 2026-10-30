@@ -23,6 +23,8 @@ final class Store {
     var answer: AnswerModel?
     var toast: Toast?
     var feedback: FeedbackKind?
+    @ObservationIgnored var feedbackContext: FeedbackContext?
+    @ObservationIgnored private var crashedHosts: Set<String> = []
     var pointerNearBottom = true
     var onboardingStep: OnboardingStep?
     var onboardingCompleted = false
@@ -181,6 +183,7 @@ final class Store {
         s.onFinish = { [weak self] s in self?.didFinish(s) }
         s.isOnline = { [weak self] in self?.isOnline ?? true }
         s.onOpenInNewFil = { [weak self] url in self?.openInBackgroundFil(url) }
+        s.onCrash = { [weak self] s in self?.pageCrashed(s) }
         sessions[id] = s
         if let url = fils.first(where: { $0.id == id })?.currentURL { s.load(url) }
         return s
@@ -247,14 +250,47 @@ final class Store {
     }
 
     // Said once, a few seconds after a launch with no tour running, so everyone learns the feedback bubble exists.
-    func announceFeedback() {
-        guard !UserDefaults.standard.bool(forKey: "feedbackAnnounced") else { return }
+    func report(_ prompt: String, diagnostic: String) {
+        feedbackContext = FeedbackContext(prompt: prompt, diagnostic: diagnostic)
+        feedback = .bug
+    }
+
+    // After a crash, offers to tell what happened; otherwise says once that the feedback ladybug exists.
+    func checkLaunch() {
+        let crash = Diagnostics.crashSinceLastLaunch()
+        let announced = UserDefaults.standard.bool(forKey: "feedbackAnnounced")
+        guard crash != nil || !announced else { return }
         Task {
-            try? await Task.sleep(for: .seconds(4))
+            try? await Task.sleep(for: .seconds(3))
             guard onboardingStep == nil else { return }
+            if let crash {
+                showToast("Elio s’est fermé tout seul la dernière fois. Tu me racontes ?", actionTitle: "Signaler", for: .seconds(12)) { [weak self] in
+                    self?.report("Elio s’est fermé tout seul. Que faisais-tu juste avant ?", diagnostic: crash)
+                }
+                return
+            }
             UserDefaults.standard.set(true, forKey: "feedbackAnnounced")
-            showToast("Un bug, une idée ? Écris-moi depuis la bulle en bas de la barre latérale.", actionTitle: "Essayer",
-                      for: .seconds(10)) { [weak self] in self?.feedback = .idea }
+            showToast("Un bug, une idée ? Écris-moi depuis la coccinelle en bas de la barre latérale.", actionTitle: "Essayer",
+                      for: .seconds(10)) { [weak self] in self?.feedback = .bug }
+        }
+    }
+
+    // A page whose web process died: shown, it is reloaded and the crash offered for reporting once per site;
+    // hidden (often macOS reclaiming memory), it simply reloads the next time it is opened.
+    private func pageCrashed(_ session: FilSession) {
+        guard session.filID == activeID else {
+            sessions[session.filID] = nil
+            awake.remove(session.filID)
+            return
+        }
+        session.webView.reload()
+        let host = session.url?.host() ?? "?"
+        guard crashedHosts.insert(host).inserted else { return }
+        let memory = ByteCountFormatter.string(fromByteCount: Int64(ProcessInfo.processInfo.physicalMemory), countStyle: .memory)
+        showToast("Cette page s’est arrêtée, je l’ai rechargée.", actionTitle: "Signaler", for: .seconds(8)) { [weak self] in
+            guard let self else { return }
+            report("La page s’est arrêtée. Que faisais-tu dessus ?",
+                   diagnostic: "Page arrêtée (processus web terminé)\nSite : \(host)\nPages chargées : \(awake.count)\nMémoire du Mac : \(memory)")
         }
     }
 

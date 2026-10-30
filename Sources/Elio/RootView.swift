@@ -208,12 +208,14 @@ struct RootView: View {
             }
         }
         .background(OpeningTrigger(store: store))
-        .sheet(item: Bindable(store).feedback) { FeedbackView(kind: $0).environment(store) }
+        .sheet(item: Bindable(store).feedback, onDismiss: { store.feedbackContext = nil }) {
+            FeedbackView(kind: $0, context: store.feedbackContext).environment(store)
+        }
         .onChange(of: store.activeID) { LoginAssistant.shared.dismiss() }
         .onAppear {
             monitor.install(store)
             NSApp.windows.forEach { $0.acceptsMouseMovedEvents = true }
-            store.announceFeedback()
+            store.checkLaunch()
         }
     }
 }
