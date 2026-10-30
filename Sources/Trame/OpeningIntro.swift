@@ -25,6 +25,7 @@ enum OpeningIntro {
         mainWindow = main
         guard overlay == nil else { return }
         guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, let screen = main.screen ?? NSScreen.main else {
+            main.alphaValue = 1
             store.introRevealed = true
             return
         }
@@ -146,11 +147,15 @@ struct OpeningTrigger: NSViewRepresentable {
     func makeNSView(context: Context) -> Probe {
         let probe = Probe()
         probe.onWindow = { window in
-            if store.onboardingStep == .welcome && !store.introRevealed {
-                OpeningIntro.begin(main: window, store: store)
-            } else {
-                OpeningIntro.remember(window)
-                store.introRevealed = true
+            if AppMover.isPrompting { window.alphaValue = 0 }
+            AppMover.whenSettled {
+                if store.onboardingStep == .welcome && !store.introRevealed {
+                    OpeningIntro.begin(main: window, store: store)
+                } else {
+                    window.alphaValue = 1
+                    OpeningIntro.remember(window)
+                    store.introRevealed = true
+                }
             }
         }
         return probe

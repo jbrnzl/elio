@@ -13,6 +13,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         userDriverDelegate: nil
     )
 
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        AppMover.offerIfNeeded()
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         AppIconSwitcher.start()
     }
