@@ -48,19 +48,40 @@ struct Badge: View {
 
 // Small icon buttons get a comfortable hit area and a soft hover, like the space switcher.
 struct IconButtonStyle: ButtonStyle {
+    var width: CGFloat = 28
+    var height: CGFloat = 24
+
     func makeBody(configuration: Configuration) -> some View {
-        IconButtonBody(configuration: configuration)
+        IconButtonBody(configuration: configuration, width: width, height: height)
+    }
+}
+
+// Full-width sidebar rows that act as buttons light up on hover like the fil rows.
+struct RowButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { RowButtonBody(configuration: configuration) }
+}
+
+private struct RowButtonBody: View {
+    let configuration: ButtonStyleConfiguration
+    @State private var hover = false
+
+    var body: some View {
+        configuration.label
+            .raised(configuration.isPressed, hover: hover)
+            .onHover { hover = $0 }
     }
 }
 
 private struct IconButtonBody: View {
     let configuration: ButtonStyleConfiguration
+    let width: CGFloat
+    let height: CGFloat
     @Environment(\.isEnabled) private var enabled
     @State private var hover = false
 
     var body: some View {
         configuration.label
-            .frame(width: 28, height: 24)
+            .frame(width: width, height: height)
             .contentShape(.rect)
             .background(.primary.opacity(configuration.isPressed ? 0.12 : hover && enabled ? 0.07 : 0),
                         in: .rect(cornerRadius: 7, style: .continuous))

@@ -52,6 +52,24 @@ struct WindowControls: NSViewRepresentable {
     }
 }
 
+// Where macOS puts the close, minimize and zoom buttons, so Elio's own buttons can line up with them.
+struct WindowButtonsFrame: NSViewRepresentable {
+    let onChange: (_ centerFromTop: CGFloat, _ trailing: CGFloat) -> Void
+
+    func makeNSView(context: Context) -> NSView { NSView() }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        DispatchQueue.main.async {
+            guard let window = nsView.window, let content = window.contentView,
+                  let close = window.standardWindowButton(.closeButton), let zoom = window.standardWindowButton(.zoomButton),
+                  let closeFrame = close.superview?.convert(close.frame, to: content),
+                  let zoomFrame = zoom.superview?.convert(zoom.frame, to: content) else { return }
+            let center = content.isFlipped ? closeFrame.midY : content.bounds.height - closeFrame.midY
+            onChange(center, zoomFrame.maxX)
+        }
+    }
+}
+
 struct WindowDragArea: NSViewRepresentable {
     final class DragView: NSView {
         override func mouseDown(with event: NSEvent) {

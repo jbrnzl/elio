@@ -4,6 +4,7 @@ import SwiftUI
 struct SidebarView: View {
     @Environment(Store.self) private var store
     @Namespace private var spacesNS
+    @State private var lights = (center: CGFloat(14), trailing: CGFloat(70))
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -45,16 +46,18 @@ struct SidebarView: View {
                             .frame(height: 30)
                             .contentShape(.rect)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(RowButtonStyle())
                 }
                 .padding(.horizontal, 6)
             }
             .scrollIndicators(.never)
             spacesBar
         }
-        .padding(.top, 2)
         .padding(.bottom, 8)
         .frame(width: 264)
+        .background(WindowButtonsFrame { center, trailing in
+            if lights != (center, trailing) { lights = (center, trailing) }
+        })
         .frame(maxHeight: .infinity)
         // Pinned, it sits on the window's own material; only the hover version floats over the page.
         .glassEffect(store.sidebarPinned ? .identity : .regular.tint(store.activeSpace?.color?.color.opacity(0.22)),
@@ -90,8 +93,9 @@ struct SidebarView: View {
             .font(.system(size: 13, weight: .medium))
             .foregroundStyle(.secondary)
             .frame(height: 24)
-            // Leaves room for the window's close, minimize and zoom buttons on the same row.
-            .padding(.leading, 70)
+            // Starts right after the window's close, minimize and zoom buttons, centered on them.
+            .padding(.leading, lights.trailing + 6)
+            .padding(.top, max(0, lights.center - 12))
             .background(WindowDragArea().padding(.top, -7))
 
             HStack(spacing: 8) {
@@ -163,10 +167,9 @@ struct SidebarView: View {
             Button { store.newSpace() } label: {
                 Image(systemName: "plus")
                     .font(.system(size: 12))
-                    .foregroundStyle(.tertiary)
-                    .frame(width: 30, height: 28)
+                    .foregroundStyle(.secondary)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(IconButtonStyle(width: 30, height: 28))
             .help("Nouvel espace")
         }
         .frame(maxWidth: .infinity)
@@ -237,7 +240,7 @@ private struct FolderSection: View {
                 .frame(height: 30)
                 .contentShape(.rect)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(RowButtonStyle())
             .contextMenu {
                 Button("Renommer le dossier…") {
                     if let name = promptText("Renommer le dossier", value: folder.name) { store.renameFolder(folder.id, to: name) }
@@ -271,15 +274,14 @@ private struct ItemRow: View {
                     Image(systemName: "xmark")
                         .font(.system(size: 9, weight: .semibold))
                         .foregroundStyle(.secondary)
-                        .frame(width: 18, height: 18)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(IconButtonStyle(width: 24, height: 24))
                 .help(fil.kind == .pin ? "Mettre en veille" : "Fermer le fil")
             }
         }
         .font(.system(size: 13))
         .padding(.leading, 8 + indent)
-        .padding(.trailing, 6)
+        .padding(.trailing, 3)
         .frame(height: 30)
         .raised(active, hover: hover)
         .contentShape(.rect)
