@@ -28,6 +28,30 @@ struct SidebarMaterial: NSViewRepresentable {
     func updateNSView(_ nsView: NSVisualEffectView, context: Context) {}
 }
 
+// The close, minimize and zoom buttons fade out with the sidebar, so they never sit on top of a page.
+struct WindowControls: NSViewRepresentable {
+    let visible: Bool
+
+    func makeNSView(context: Context) -> NSView { NSView() }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        let visible = visible
+        DispatchQueue.main.async {
+            guard let window = nsView.window else { return }
+            for kind in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+                guard let button = window.standardWindowButton(kind), visible == button.isHidden || button.alphaValue != (visible ? 1 : 0) else { continue }
+                if visible { button.isHidden = false }
+                NSAnimationContext.runAnimationGroup { context in
+                    context.duration = 0.2
+                    button.animator().alphaValue = visible ? 1 : 0
+                } completionHandler: {
+                    MainActor.assumeIsolated { if !visible { button.isHidden = true } }
+                }
+            }
+        }
+    }
+}
+
 struct WindowDragArea: NSViewRepresentable {
     final class DragView: NSView {
         override func mouseDown(with event: NSEvent) {
@@ -166,6 +190,9 @@ final class EventMonitor {
                     store.pointerNearBottom = near
                     if near { store.onboard(.dockRevealed) }
                 }
+                let height = event.window?.contentView?.bounds.height ?? 0
+                let nearControls = location.x < 80 && location.y > height - 24
+                if store.pointerNearWindowControls != nearControls { store.pointerNearWindowControls = nearControls }
                 if location.x < 6 && !store.pointerAtLeftEdge {
                     store.pointerAtLeftEdge = true
                     store.onboard(.sidebarRevealed)

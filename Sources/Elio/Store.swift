@@ -37,6 +37,7 @@ final class Store {
         }
     }
     var pointerAtLeftEdge = false
+    var pointerNearWindowControls = false
     var sidebarHovered = false
     var findVisible = false
     var findQuery = ""

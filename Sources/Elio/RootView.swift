@@ -8,6 +8,12 @@ struct RootView: View {
     // Pinned sidebar: the window turns into sidebar material and the page sits on it as a rounded card.
     private var docked: Bool { store.sidebarPinned && !store.showFils && !store.showFrise }
 
+    // The window's own buttons and drag corner only show with the sidebar or when the pointer asks for them.
+    private var windowChromeVisible: Bool {
+        store.sidebarVisible || store.pointerNearWindowControls || store.showFils || store.showFrise
+            || store.onboardingStep == .welcome || store.onboardingStep == .done
+    }
+
     // Floating panels center on the page, not on the window, while the sidebar is pinned beside it.
     private var pageInset: CGFloat { store.sidebarPinned && store.sidebarVisible && !store.showFrise ? 264 : 0 }
 
@@ -175,10 +181,14 @@ struct RootView: View {
         .ignoresSafeArea()
         .animation(.spring(duration: 0.3, bounce: 0.12), value: store.sidebarVisible)
         .overlay(alignment: .topLeading) {
-            WindowDragArea()
-                .frame(width: 140, height: 30)
-                .ignoresSafeArea()
+            if windowChromeVisible {
+                // Over a page, only as tall as the buttons, so the site's own menu below stays clickable.
+                WindowDragArea()
+                    .frame(width: store.sidebarVisible ? 140 : 80, height: store.sidebarVisible ? 30 : 24)
+                    .ignoresSafeArea()
+            }
         }
+        .background(WindowControls(visible: windowChromeVisible))
         .overlay(alignment: .top) {
             if docked {
                 WindowDragArea()
