@@ -11,10 +11,10 @@ struct SidebarView: View {
             header
             ScrollViewReader { proxy in
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 1) {
+                    VStack(alignment: .leading, spacing: 6) {
                         if !store.favorites.isEmpty {
                             favoritesGrid
-                                .padding(.bottom, 8)
+                                .padding(.bottom, 2)
                         }
                         ForEach(store.sidebarEntries) { entry in
                             switch entry {
@@ -39,8 +39,7 @@ struct SidebarView: View {
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, 8)
-                            .padding(.top, 14)
-                            .padding(.bottom, 4)
+                            .padding(.top, 8)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .background(.primary.opacity(drag.dragged != nil && drag.hovered == .threads ? 0.07 : 0), in: .rect(cornerRadius: 7))
                             .dropZone(.threads, drag: drag)
@@ -321,7 +320,7 @@ private struct FolderSection: View {
 
     var body: some View {
         let receiving = drag.hovered == .folder(folder.id) && { if case .fil = drag.dragged { true } else { false } }()
-        VStack(alignment: .leading, spacing: 1) {
+        VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 Image(systemName: folder.isOpen ? "folder" : "folder.fill")
                     .font(.system(size: 13))
@@ -448,10 +447,9 @@ private struct ItemRow: View {
         let active = store.activeID == fil.id
         let asleep = !store.awake.contains(fil.id)
         HStack(spacing: 8) {
-            // A tab that is not loaded fades: grey icon, lighter title.
+            // A tab that is not loaded fades its title; its icon stays recognisable.
             FaviconView(url: fil.homeURL ?? fil.currentURL, title: fil.title)
-                .grayscale(asleep && !active ? 1 : 0)
-                .opacity(asleep && !active ? 0.45 : 1)
+                .opacity(asleep && !active ? 0.75 : 1)
             Text(fil.title)
                 .lineLimit(1)
                 .fontWeight(active ? .medium : .regular)
