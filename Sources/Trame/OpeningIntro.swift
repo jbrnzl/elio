@@ -212,7 +212,6 @@ private struct IntroScene: View {
 
     private let title = ["Bienvenue", "dans", "Trame"]
     private let violet = Color(red: 0.55, green: 0.42, blue: 0.98)
-    private let lavender = Color(red: 0.86, green: 0.81, blue: 1)
 
     var body: some View {
         GeometryReader { geo in
@@ -225,7 +224,8 @@ private struct IntroScene: View {
                     .contentShape(.rect)
                     .onTapGesture { model.reveal() }
 
-                orb
+                OrbiteLight()
+                    .environment(\.colorScheme, .dark)
                     .frame(width: 220, height: 220)
                     .scaleEffect(model.revealing ? 0.6 : model.born ? 1 : 0.01)
                     .opacity(model.revealing ? 0 : model.born ? 1 : 0)
@@ -256,49 +256,6 @@ private struct IntroScene: View {
         .ignoresSafeArea()
     }
 
-    // The Orbite light: a breathing glass planet, a tilted ring of colour turning slowly, a moon on its way round.
-    private var orb: some View {
-        TimelineView(.animation) { context in
-            let t = context.date.timeIntervalSinceReferenceDate
-            let breath = 1 + 0.035 * sin(t * 2 * .pi / 3.2)
-            let spin = Angle.degrees(t * 360 / 7)
-            let moonAngle = t * 2 * .pi / 5.5
-            ZStack {
-                Circle()
-                    .fill(RadialGradient(colors: [violet.opacity(0.45), lavender.opacity(0.12), .clear], center: .center, startRadius: 0, endRadius: 240))
-                    .frame(width: 480, height: 480)
-                    .scaleEffect(breath)
-                Ellipse()
-                    .stroke(AngularGradient(colors: [lavender, Color(red: 1, green: 0.62, blue: 0.82), Color(red: 0.56, green: 0.72, blue: 1),
-                                                     Color(red: 0.48, green: 0.88, blue: 0.77), lavender], center: .center, angle: spin),
-                            lineWidth: 10)
-                    .frame(width: 236, height: 64)
-                    .blur(radius: 7)
-                    .opacity(0.85)
-                    .rotationEffect(.degrees(-20))
-                Circle()
-                    .fill(RadialGradient(colors: [.white, Color(red: 0.93, green: 0.90, blue: 1), lavender, violet],
-                                         center: UnitPoint(x: 0.44, y: 0.38), startRadius: 0, endRadius: 70))
-                    .frame(width: 112, height: 112)
-                    .shadow(color: violet.opacity(0.7), radius: 30)
-                    .scaleEffect(breath)
-                Ellipse()
-                    .trim(from: 0.02, to: 0.48)
-                    .stroke(LinearGradient(colors: [.white.opacity(0.1), .white.opacity(0.9), .white.opacity(0.1)], startPoint: .leading, endPoint: .trailing),
-                            lineWidth: 2.4)
-                    .frame(width: 236, height: 64)
-                    .rotationEffect(.degrees(-20))
-                Circle()
-                    .fill(.white)
-                    .frame(width: 11, height: 11)
-                    .shadow(color: lavender, radius: 8)
-                    .offset(x: 118 * cos(moonAngle), y: 32 * sin(moonAngle))
-                    .rotationEffect(.degrees(-20))
-                    .opacity(sin(moonAngle) > -0.2 ? 1 : 0.35)
-            }
-        }
-    }
-
     private func words(_ list: [String], shown: Bool) -> some View {
         HStack(spacing: 0) {
             ForEach(list.indices, id: \.self) { i in
@@ -322,5 +279,56 @@ private struct IntroScene: View {
             .frame(width: rect.width, height: rect.height)
             .position(x: rect.midX, y: rect.midY)
             .opacity(model.sheetGone ? 0 : model.sheetOn ? 1 : 0)
+    }
+}
+
+// The Orbite light: a breathing glass planet, a tilted ring of colour turning slowly, a moon on its way round.
+struct OrbiteLight: View {
+    @Environment(\.colorScheme) private var scheme
+    private let violet = Color(red: 0.55, green: 0.42, blue: 0.98)
+    private let lavender = Color(red: 0.86, green: 0.81, blue: 1)
+    private let deep = Color(red: 0.38, green: 0.25, blue: 0.86)
+
+    var body: some View {
+        TimelineView(.animation) { context in
+            let t = context.date.timeIntervalSinceReferenceDate
+            let breath = 1 + 0.035 * sin(t * 2 * .pi / 3.2)
+            let spin = Angle.degrees(t * 360 / 7)
+            let moonAngle = t * 2 * .pi / 5.5
+            ZStack {
+                Circle()
+                    .fill(RadialGradient(colors: [violet.opacity(0.45), lavender.opacity(0.12), .clear], center: .center, startRadius: 0, endRadius: 240))
+                    .frame(width: 480, height: 480)
+                    .scaleEffect(breath)
+                Ellipse()
+                    .stroke(AngularGradient(colors: [lavender, Color(red: 1, green: 0.62, blue: 0.82), Color(red: 0.56, green: 0.72, blue: 1),
+                                                     Color(red: 0.48, green: 0.88, blue: 0.77), lavender], center: .center, angle: spin),
+                            lineWidth: scheme == .dark ? 10 : 7)
+                    .frame(width: 236, height: 64)
+                    .blur(radius: scheme == .dark ? 7 : 3)
+                    .opacity(scheme == .dark ? 0.85 : 1)
+                    .rotationEffect(.degrees(-20))
+                Circle()
+                    .fill(RadialGradient(colors: scheme == .dark ? [.white, Color(red: 0.93, green: 0.90, blue: 1), lavender, violet] : [.white, lavender, violet, deep],
+                                         center: UnitPoint(x: 0.44, y: 0.38), startRadius: 0, endRadius: 70))
+                    .frame(width: 112, height: 112)
+                    .shadow(color: violet.opacity(0.7), radius: 30)
+                    .scaleEffect(breath)
+                Ellipse()
+                    .trim(from: 0.02, to: 0.48)
+                    .stroke(LinearGradient(colors: scheme == .dark ? [.white.opacity(0.1), .white.opacity(0.9), .white.opacity(0.1)] : [deep.opacity(0.15), deep.opacity(0.85), deep.opacity(0.15)],
+                                           startPoint: .leading, endPoint: .trailing),
+                            lineWidth: 2.4)
+                    .frame(width: 236, height: 64)
+                    .rotationEffect(.degrees(-20))
+                Circle()
+                    .fill(scheme == .dark ? .white : deep)
+                    .frame(width: 11, height: 11)
+                    .shadow(color: lavender, radius: 8)
+                    .offset(x: 118 * cos(moonAngle), y: 32 * sin(moonAngle))
+                    .rotationEffect(.degrees(-20))
+                    .opacity(sin(moonAngle) > -0.2 ? 1 : 0.35)
+            }
+        }
     }
 }

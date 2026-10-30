@@ -40,11 +40,11 @@ enum OnboardingStep: Int, CaseIterable {
         case .dock: "Descends la souris tout en bas"
         case .sidebar: "Pousse la souris contre le bord gauche"
         case .couche: "Ouvre ⌘K"
-        case .closeCouche: "Ferme-la avec Échap"
+        case .closeCouche: "Referme ⌘K"
         case .fils: "Affiche tous tes fils"
-        case .backFromFils: "Reviens à ta page"
+        case .backFromFils: "Referme la vue des fils"
         case .frise: "Ouvre la frise"
-        case .closeFrise: "Rouvre une page"
+        case .closeFrise: "Referme la frise"
         case .ask: "Fais résumer la page"
         }
     }
@@ -56,11 +56,11 @@ enum OnboardingStep: Int, CaseIterable {
         case .dock: "La barre du bas apparaît : retour, nom de la page, vue des fils et frise. Elle se cache dès que tu remontes."
         case .sidebar: "La barre latérale glisse : tes espaces, tes épingles et tes fils. ⌘S la garde ouverte."
         case .couche: "C’est là que tu tapes une adresse, une recherche ou le nom d’une page déjà vue."
-        case .closeCouche: "Échap ferme tout ce qui s’affiche par-dessus la page : ⌘K, la recherche dans la page, les réponses."
+        case .closeCouche: "Refais le même raccourci : la barre se ferme et tu retrouves ta page."
         case .fils: "Tes sujets en cours, côte à côte, avec un aperçu de chacun."
-        case .backFromFils: "Clique un fil pour l’ouvrir, ou appuie sur Échap pour revenir là où tu étais."
+        case .backFromFils: "Refais ⇧⌘F pour revenir à ta page, ou clique un fil pour l’ouvrir."
         case .frise: "Toutes les pages vues aujourd’hui, empilées. Fais défiler pour remonter dans la journée."
-        case .closeFrise: "Clique la page du dessus pour y retourner, ou appuie sur Échap pour quitter la frise."
+        case .closeFrise: "Refais ⌘Y pour revenir au présent, ou clique la page du dessus pour la rouvrir."
         case .ask: "Dans ⌘K, choisis « Résumer cette page ». Le résumé est fait sur ton Mac, rien n’est envoyé en ligne."
         }
     }
@@ -70,10 +70,9 @@ enum OnboardingStep: Int, CaseIterable {
         case .welcome, .done, .dock: []
         case .newFil: ["⌘", "N"]
         case .sidebar: ["⌘", "S"]
-        case .couche, .ask: ["⌘", "K"]
-        case .closeCouche, .backFromFils, .closeFrise: ["échap"]
-        case .fils: ["⇧", "⌘", "F"]
-        case .frise: ["⌘", "Y"]
+        case .couche, .closeCouche, .ask: ["⌘", "K"]
+        case .fils, .backFromFils: ["⇧", "⌘", "F"]
+        case .frise, .closeFrise: ["⌘", "Y"]
         }
     }
 
@@ -214,7 +213,7 @@ struct OnboardingDoneView: View {
                     }
                     GridRow {
                         GestureTile(symbol: "rectangle.bottomthird.inset.filled", title: "Barre du bas", detail: "Souris tout en bas de la fenêtre")
-                        GestureTile(keys: ["échap"], title: "Fermer", detail: "Ce qui s’affiche par-dessus la page")
+                        GestureTile(symbol: "arrow.uturn.backward", title: "Refermer", detail: "Refais le raccourci qui a ouvert")
                     }
                 }
                 if !store.isDefaultBrowser {

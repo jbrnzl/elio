@@ -43,20 +43,13 @@ struct WelcomePage: View {
 
     private let words = ["Bienvenue", "dans", "Trame"]
 
-    private var icon: NSImage {
-        AppIconSwitcher.image(for: .current) ?? NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath)
-    }
-
     var body: some View {
         ZStack {
             Aurora(intensity: titleShown ? 0.45 : 0)
                 .animation(.easeInOut(duration: 1.6), value: titleShown)
             VStack(spacing: 0) {
-                Image(nsImage: icon)
-                    .resizable()
-                    .interpolation(.high)
-                    .frame(width: 176, height: 176)
-                    .shadow(color: .black.opacity(0.18), radius: 26, y: 18)
+                OrbiteLight()
+                    .frame(width: 220, height: 200)
                     .scaleEffect(titleShown ? 1 : 0.94)
                     .opacity(titleShown ? 1 : 0)
                     .animation(.spring(duration: 1.0, bounce: 0.2), value: titleShown)
