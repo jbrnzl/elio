@@ -55,7 +55,11 @@ struct SidebarView: View {
         .padding(.bottom, 8)
         .frame(width: 264)
         .frame(maxHeight: .infinity)
-        .glassEffect(.regular, in: UnevenRoundedRectangle(bottomTrailingRadius: 18, topTrailingRadius: 18))
+        // Pinned, it is a column next to the page; rounded corners would show the window behind them.
+        .glassEffect(.regular, in: UnevenRoundedRectangle(
+            bottomTrailingRadius: store.sidebarPinned ? 0 : 18,
+            topTrailingRadius: store.sidebarPinned ? 0 : 18
+        ))
         .ignoresSafeArea()
         .onHover { store.sidebarHovered = $0 }
     }
