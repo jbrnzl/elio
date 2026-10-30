@@ -63,7 +63,7 @@ struct SearchEngine: Identifiable, Hashable {
     }
 }
 
-struct SettingsView: View {
+struct GeneralSettings: View {
     @AppStorage(SearchEngine.defaultsKey) private var engineID = "duckduckgo"
     @AppStorage(SearchEngine.customKey) private var customTemplate = ""
 

@@ -221,6 +221,28 @@ enum BrowserImport {
         return HTTPCookie(properties: properties)
     }
 
+    // MARK: Passwords
+
+    struct SavedLogin {
+        let server: String
+        let account: String
+        let password: String
+    }
+
+    // Chromium keeps saved passwords encrypted with the same keychain key as its cookies.
+    static func passwords(from source: BrowserSource) -> [SavedLogin] {
+        guard case .chromium(let service, let account) = source.engine,
+              let db = SQLiteCopy(source.profile.appending(path: "Login Data")),
+              let secret = keychainPassword(service: service, account: account), let key = derivedKey(secret) else { return [] }
+        return db.rows("SELECT origin_url, username_value, password_value FROM logins WHERE blacklisted_by_user = 0") { row -> SavedLogin? in
+            guard let origin = row.text(0).flatMap(URL.init(string:)), let server = origin.host(),
+                  let encrypted = row.blob(2), encrypted.count > 3,
+                  let plain = decrypt(encrypted.dropFirst(3), key: key),
+                  let password = String(data: plain, encoding: .utf8), !password.isEmpty else { return nil }
+            return SavedLogin(server: server, account: row.text(1) ?? "", password: password)
+        }.compactMap { $0 }
+    }
+
     private static func keychainPassword(service: String, account: String) -> Data? {
         let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
                                     kSecAttrAccount as String: account, kSecReturnData as String: true]

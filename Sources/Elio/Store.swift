@@ -156,6 +156,7 @@ final class Store {
         configuration.preferences.isElementFullscreenEnabled = true
         // Without Safari's token, sites like Google take Elio for an unknown browser and serve their basic pages.
         configuration.applicationNameForUserAgent = "Version/\(ProcessInfo.processInfo.operatingSystemVersion.majorVersion).0 Safari/605.1.15"
+        LoginAssistant.shared.install(in: configuration.userContentController)
         configurations[profile] = configuration
         return configuration
     }

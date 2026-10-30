@@ -90,6 +90,16 @@ struct RootView: View {
                 .animation(.spring(duration: 0.4, bounce: 0.2), value: store.dockShown)
             }
 
+            let logins = LoginAssistant.shared
+            if logins.offer != nil || logins.saveOffer != nil, !store.showFils, !store.showFrise, !store.coucheVisible {
+                LoginOfferPill(assistant: logins)
+                    .padding(.top, docked ? 22 : 14)
+                    .padding(.leading, pageInset)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .zIndex(3)
+            }
+
             if let ready = UpdateState.shared.ready, store.onboardingStep == nil, !store.showFrise {
                 UpdatePill(ready: ready)
                     .padding(.bottom, 16)
@@ -178,6 +188,7 @@ struct RootView: View {
             }
         }
         .background(OpeningTrigger(store: store))
+        .onChange(of: store.activeID) { LoginAssistant.shared.dismiss() }
         .onAppear {
             monitor.install(store)
             NSApp.windows.forEach { $0.acceptsMouseMovedEvents = true }

@@ -189,12 +189,15 @@ extension Store {
             }
         }
         let cookies = await Task.detached { BrowserImport.cookies(from: source) }.value
+        let logins = await Task.detached { BrowserImport.passwords(from: source) }.value
+        for login in logins { PasswordVault.save(server: login.server, account: login.account, password: login.password) }
         let store = WKWebsiteDataStore.default().httpCookieStore
         for cookie in cookies { await store.setCookie(cookie) }
         let sites = Set(cookies.map { $0.domain.trimmingCharacters(in: CharacterSet(charactersIn: ".")) }).count
         var parts: [String] = []
         if added.pins > 0 { parts.append(Self.count(added.pins, "favori")) }
         if sites > 0 { parts.append("tes connexions à \(Self.count(sites, "site"))") }
+        if !logins.isEmpty { parts.append(logins.count == 1 ? "1 mot de passe" : "\(logins.count) mots de passe") }
         showToast(parts.isEmpty ? "Rien de nouveau à importer depuis \(source.name)." : "Importé depuis \(source.name) : " + parts.joined(separator: " et ") + ".")
     }
 }
