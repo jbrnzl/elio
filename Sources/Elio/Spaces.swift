@@ -182,73 +182,51 @@ extension Store {
         save()
     }
 
-    // MARK: Sidebar drag and drop
+    // MARK: Sidebar reordering
 
-    enum Dragged { case fil(UUID), folder(UUID), space(UUID) }
-
-    static func dragPayload(_ dragged: Dragged) -> String {
-        switch dragged {
-        case .fil(let id): "elio-fil:\(id.uuidString)"
-        case .folder(let id): "elio-folder:\(id.uuidString)"
-        case .space(let id): "elio-space:\(id.uuidString)"
-        }
-    }
-
-    static func dragged(_ payload: String) -> Dragged? {
-        let parts = payload.split(separator: ":", maxSplits: 1).map(String.init)
-        guard parts.count == 2, let id = UUID(uuidString: parts[1]) else { return nil }
-        switch parts[0] {
-        case "elio-fil": return .fil(id)
-        case "elio-folder": return .folder(id)
-        case "elio-space": return .space(id)
-        default: return nil
-        }
-    }
-
-    // Dropped on a row, a fil lands just above it and takes that row's kind: favorite, pin, pin in a folder or thread.
-    func moveFil(_ id: UUID, before target: UUID) {
+    // Next to a row, a fil takes that row's kind: favorite, pin, pin in a folder or thread.
+    func moveFil(_ id: UUID, nextTo target: UUID, after: Bool) {
         guard id != target, let t = fils.first(where: { $0.id == target }) else { return }
-        withAnimation(.snappy(duration: 0.25)) {
+        withAnimation(.snappy(duration: 0.22)) {
             if t.isFavorite {
                 reshape(id) { $0.isFavorite = true }
             } else if t.kind == .pin {
                 reshape(id) { $0.spaceID = t.spaceID; $0.folderID = t.folderID }
-                if t.folderID == nil, let s = spaces.firstIndex(where: { $0.id == t.spaceID }) {
-                    spaces[s].layout.insert(id, at: spaces[s].layout.firstIndex(of: target) ?? spaces[s].layout.endIndex)
+                if t.folderID == nil, let s = spaces.firstIndex(where: { $0.id == t.spaceID }),
+                   let at = spaces[s].layout.firstIndex(of: target) {
+                    spaces[s].layout.insert(id, at: after ? at + 1 : at)
                 }
             } else {
                 reshape(id, kind: .thread) { $0.spaceID = t.spaceID }
             }
-            place(id, before: target)
+            place(id, nextTo: target, after: after)
         }
         save()
     }
 
-    func drop(_ items: [String], before target: Fil) -> Bool {
-        switch items.first.flatMap(Store.dragged) {
-        case .fil(let id):
-            moveFil(id, before: target.id)
-        case .folder(let id) where target.kind == .pin && target.folderID == nil && !target.isFavorite:
-            moveFolder(id, before: target.id)
-        default:
-            return false
-        }
-        return true
-    }
-
     func moveFil(_ id: UUID, intoFolder folderID: UUID) {
         guard let folder = folders.first(where: { $0.id == folderID }) else { return }
-        withAnimation(.snappy(duration: 0.25)) {
+        withAnimation(.snappy(duration: 0.22)) {
             reshape(id) { $0.spaceID = folder.spaceID; $0.folderID = folderID }
             if let i = folders.firstIndex(where: { $0.id == folderID }) { folders[i].isOpen = true }
-            place(id, before: nil)
+            place(id, nextTo: nil, after: true)
+        }
+        save()
+    }
+
+    func moveFil(_ id: UUID, outOfFolder folderID: UUID) {
+        guard let folder = folders.first(where: { $0.id == folderID }),
+              let s = spaces.firstIndex(where: { $0.id == folder.spaceID }) else { return }
+        withAnimation(.snappy(duration: 0.22)) {
+            reshape(id) { $0.spaceID = folder.spaceID }
+            spaces[s].layout.insert(id, at: spaces[s].layout.firstIndex(of: folderID) ?? spaces[s].layout.endIndex)
         }
         save()
     }
 
     func moveFilToPins(_ id: UUID) {
         guard let s = spaces.firstIndex(where: { $0.id == activeSpaceID }) else { return }
-        withAnimation(.snappy(duration: 0.25)) {
+        withAnimation(.snappy(duration: 0.22)) {
             reshape(id) { $0.spaceID = self.activeSpaceID }
             spaces[s].layout.append(id)
         }
@@ -256,19 +234,20 @@ extension Store {
     }
 
     func moveFilToThreads(_ id: UUID) {
-        withAnimation(.snappy(duration: 0.25)) {
+        withAnimation(.snappy(duration: 0.22)) {
             reshape(id, kind: .thread) { $0.spaceID = self.activeSpaceID }
-            place(id, before: threads.first { $0.id != id }?.id)
+            place(id, nextTo: threads.first { $0.id != id }?.id, after: false)
         }
         save()
     }
 
-    func moveFolder(_ id: UUID, before target: UUID) {
+    func moveFolder(_ id: UUID, nextTo target: UUID, after: Bool) {
         guard id != target, let s = spaces.firstIndex(where: { $0.id == activeSpaceID }),
               spaces[s].layout.contains(target), let from = spaces[s].layout.firstIndex(of: id) else { return }
-        withAnimation(.snappy(duration: 0.25)) {
+        withAnimation(.snappy(duration: 0.22)) {
             spaces[s].layout.remove(at: from)
-            spaces[s].layout.insert(id, at: spaces[s].layout.firstIndex(of: target) ?? spaces[s].layout.endIndex)
+            let at = spaces[s].layout.firstIndex(of: target) ?? spaces[s].layout.endIndex
+            spaces[s].layout.insert(id, at: after ? at + 1 : at)
         }
         save()
     }
@@ -277,23 +256,22 @@ extension Store {
     private func reshape(_ id: UUID, kind: Fil.Kind = .pin, _ change: (inout Fil) -> Void) {
         guard let i = fils.firstIndex(where: { $0.id == id }) else { return }
         for s in spaces.indices { spaces[s].layout.removeAll { $0 == id } }
-        let space = fils[i].spaceID
         fils[i].kind = kind
         fils[i].isFavorite = false
         fils[i].folderID = nil
         fils[i].archived = false
         if kind == .pin { fils[i].homeURL = fils[i].homeURL ?? sessions[id]?.webView.url ?? fils[i].currentURL }
         change(&fils[i])
-        if fils[i].spaceID != space && !fils[i].isFavorite {
-            sessions[id] = nil
-            awake.remove(id)
-        }
     }
 
-    private func place(_ id: UUID, before target: UUID?) {
+    private func place(_ id: UUID, nextTo target: UUID?, after: Bool) {
         guard let i = fils.firstIndex(where: { $0.id == id }) else { return }
         let fil = fils.remove(at: i)
-        fils.insert(fil, at: target.flatMap { t in fils.firstIndex { $0.id == t } } ?? fils.endIndex)
+        guard let at = target.flatMap({ t in fils.firstIndex { $0.id == t } }) else {
+            fils.insert(fil, at: after ? fils.endIndex : 0)
+            return
+        }
+        fils.insert(fil, at: after ? at + 1 : at)
     }
 
     // MARK: Pins

@@ -4,8 +4,7 @@ import SwiftUI
 struct SidebarView: View {
     @Environment(Store.self) private var store
     @Namespace private var spacesNS
-    @State private var threadsTargeted = false
-    @State private var pinsTargeted = false
+    @State private var drag = SidebarDrag()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -25,18 +24,15 @@ struct SidebarView: View {
                         }
                     }
                     if store.sidebarEntries.isEmpty {
-                        Text("Aucune épingle dans cet espace. ⌘D épingle la page affichée, ou glisse un fil ici.")
+                        Text("Glisse un onglet ici pour l’épingler")
                             .font(.system(size: 12))
                             .foregroundStyle(.tertiary)
+                            .lineLimit(1)
                             .padding(.horizontal, 8)
-                            .padding(.vertical, 6)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(.primary.opacity(pinsTargeted ? 0.06 : 0), in: .rect(cornerRadius: 7))
-                            .dropDestination(for: String.self) { items, _ in
-                                guard case .fil(let id) = items.first.flatMap(Store.dragged) else { return false }
-                                store.moveFilToPins(id)
-                                return true
-                            } isTargeted: { pinsTargeted = $0 }
+                            .frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
+                            .help("⌘D épingle la page affichée")
+                            .background(.primary.opacity(drag.dragged != nil && drag.hovered == .pins ? 0.07 : 0), in: .rect(cornerRadius: 7))
+                            .dropZone(.pins, drag: drag)
                     }
                     Text("Fils")
                         .font(.system(size: 11, weight: .semibold))
@@ -45,13 +41,8 @@ struct SidebarView: View {
                         .padding(.top, 14)
                         .padding(.bottom, 4)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(.rect)
-                        .dropDestination(for: String.self) { items, _ in
-                            guard case .fil(let id) = items.first.flatMap(Store.dragged) else { return false }
-                            store.moveFilToThreads(id)
-                            return true
-                        } isTargeted: { threadsTargeted = $0 }
-                        .overlay(alignment: .bottom) { DropLine(visible: threadsTargeted) }
+                        .background(.primary.opacity(drag.dragged != nil && drag.hovered == .threads ? 0.07 : 0), in: .rect(cornerRadius: 7))
+                        .dropZone(.threads, drag: drag)
                     ForEach(store.threads) { ItemRow(fil: $0) }
                     Button { store.toggleCouche(.newFil) } label: {
                         Label("Nouveau fil", systemImage: "plus")
@@ -67,8 +58,11 @@ struct SidebarView: View {
                 .padding(.horizontal, 6)
             }
             .scrollIndicators(.never)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(SidebarDrag.space)) } action: { drag.listFrame = $0 }
             spacesBar
         }
+        .coordinateSpace(.named(SidebarDrag.space))
+        .environment(drag)
         .padding(.bottom, 8)
         .frame(width: 264)
         .frame(maxHeight: .infinity)
@@ -127,20 +121,16 @@ struct SidebarView: View {
     private var favoritesGrid: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
             ForEach(store.favorites) { fil in
-                Button { store.select(fil.id) } label: {
-                    FaviconView(url: fil.homeURL ?? fil.currentURL, title: fil.title, size: 22)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 44)
-                        .background(.primary.opacity(store.activeID == fil.id ? 0 : 0.045), in: .rect(cornerRadius: 9))
-                        .raised(store.activeID == fil.id, radius: 9)
-                }
-                .buttonStyle(.plain)
-                .help(fil.title)
-                .contextMenu { ItemMenu(fil: fil) }
-                .draggable(Store.dragPayload(.fil(fil.id))) {
-                    FaviconView(url: fil.homeURL ?? fil.currentURL, title: fil.title, size: 22).padding(8)
-                }
-                .dropDestination(for: String.self) { items, _ in store.drop(items, before: fil) }
+                FaviconView(url: fil.homeURL ?? fil.currentURL, title: fil.title, size: 22)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 44)
+                    .background(.primary.opacity(store.activeID == fil.id ? 0 : 0.045), in: .rect(cornerRadius: 9))
+                    .raised(store.activeID == fil.id, radius: 9)
+                    .contentShape(.rect)
+                    .onTapGesture { store.select(fil.id) }
+                    .help(fil.title)
+                    .contextMenu { ItemMenu(fil: fil) }
+                    .reorderable(.fil(fil.id), drag: drag, store: store)
             }
         }
         .padding(.horizontal, 2)
@@ -167,18 +157,23 @@ struct SidebarView: View {
 }
 
 private struct SpaceButton: View {
+    static let dragPrefix = "elio-space:"
     @Environment(Store.self) private var store
+    @Environment(SidebarDrag.self) private var drag
     let space: Space
     let active: Bool
     let ns: Namespace.ID
     @State private var hover = false
 
+    // A tab carried over a space icon lights it up: letting go there moves the tab to that space.
+    private var highlighted: Bool { hover || (drag.dragged != nil && drag.hovered == .space(space.id)) }
+
     var body: some View {
         Button { store.switchSpace(to: space.id) } label: {
             Text(space.emoji ?? String(space.name.prefix(1)))
                 .font(.system(size: 14))
-                .grayscale(active || hover ? 0 : 1)
-                .opacity(active ? 1 : hover ? 0.9 : 0.45)
+                .grayscale(active || highlighted ? 0 : 1)
+                .opacity(active ? 1 : highlighted ? 0.9 : 0.45)
                 .frame(width: 30, height: 28)
                 .background {
                     if active {
@@ -187,9 +182,9 @@ private struct SpaceButton: View {
                             .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).fill((space.color?.color ?? .clear).opacity(0.3)))
                             .shadow(color: .black.opacity(0.1), radius: 1.5, y: 1)
                             .matchedGeometryEffect(id: "activeSpace", in: ns)
-                    } else if hover {
+                    } else if highlighted {
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(.primary.opacity(0.05))
+                            .fill(.primary.opacity(hover ? 0.05 : 0.1))
                     }
                 }
                 .contentShape(.rect)
@@ -198,13 +193,12 @@ private struct SpaceButton: View {
         .onHover { hover = $0 }
         .animation(.easeOut(duration: 0.15), value: hover)
         .contextMenu { SpaceMenu(space: space) }
-        .draggable(Store.dragPayload(.space(space.id)))
+        .dropZone(.space(space.id), drag: drag)
+        .draggable(Self.dragPrefix + space.id.uuidString)
         .dropDestination(for: String.self) { items, _ in
-            switch items.first.flatMap(Store.dragged) {
-            case .space(let id): store.moveSpace(id, to: space.id)
-            case .fil(let id): store.move(id, toSpace: space.id)
-            default: return false
-            }
+            guard let item = items.first, item.hasPrefix(Self.dragPrefix),
+                  let id = UUID(uuidString: String(item.dropFirst(Self.dragPrefix.count))) else { return false }
+            store.moveSpace(id, to: space.id)
             return true
         }
     }
@@ -293,53 +287,48 @@ struct SpaceMenu: View {
 
 private struct FolderSection: View {
     @Environment(Store.self) private var store
+    @Environment(SidebarDrag.self) private var drag
     let folder: Folder
     let pins: [Fil]
-    @State private var dropTarget = false
+    @State private var hover = false
 
     var body: some View {
+        let receiving = drag.hovered == .folder(folder.id) && { if case .fil = drag.dragged { true } else { false } }()
         VStack(alignment: .leading, spacing: 1) {
-            Button { store.toggleFolder(folder.id) } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 9, weight: .semibold))
-                        .rotationEffect(.degrees(folder.isOpen ? 90 : 0))
-                        .frame(width: 16)
-                    Image(systemName: folder.isOpen ? "folder" : "folder.fill")
-                        .font(.system(size: 12))
-                    Text(folder.name)
-                        .lineLimit(1)
-                    Spacer()
-                    Text("\(pins.count)")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.tertiary)
-                }
-                .font(.system(size: 13))
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 8)
-                .frame(height: 30)
-                .contentShape(.rect)
+            HStack(spacing: 8) {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 9, weight: .semibold))
+                    .rotationEffect(.degrees(folder.isOpen ? 90 : 0))
+                    .frame(width: 16)
+                Image(systemName: folder.isOpen ? "folder" : "folder.fill")
+                    .font(.system(size: 12))
+                Text(folder.name)
+                    .lineLimit(1)
+                Spacer()
+                Text("\(pins.count)")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.tertiary)
             }
-            .buttonStyle(RowButtonStyle())
-            .background(.primary.opacity(dropTarget ? 0.08 : 0), in: .rect(cornerRadius: 7))
+            .font(.system(size: 13))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 8)
+            .frame(height: 30)
+            .background(.primary.opacity(receiving ? 0.1 : 0), in: .rect(cornerRadius: 7))
+            .raised(false, hover: hover)
+            .contentShape(.rect)
+            .onTapGesture { store.toggleFolder(folder.id) }
+            .onHover { hover = $0 }
             .contextMenu {
                 Button("Renommer le dossier…") {
                     if let name = promptText("Renommer le dossier", value: folder.name) { store.renameFolder(folder.id, to: name) }
                 }
             }
-            .draggable(Store.dragPayload(.folder(folder.id)))
-            .dropDestination(for: String.self) { items, _ in
-                switch items.first.flatMap(Store.dragged) {
-                case .fil(let id): store.moveFil(id, intoFolder: folder.id)
-                case .folder(let id): store.moveFolder(id, before: folder.id)
-                default: return false
-                }
-                return true
-            } isTargeted: { dropTarget = $0 }
+            .reorderable(.folder(folder.id), drag: drag, store: store)
             if folder.isOpen {
                 ForEach(pins) { ItemRow(fil: $0, indent: 16) }
             }
         }
+        .zIndex(pins.contains { drag.dragged == .fil($0.id) } || drag.dragged == .folder(folder.id) ? 10 : 0)
     }
 }
 
@@ -347,8 +336,8 @@ private struct ItemRow: View {
     @Environment(Store.self) private var store
     let fil: Fil
     var indent: CGFloat = 0
+    @Environment(SidebarDrag.self) private var drag
     @State private var hover = false
-    @State private var dropTarget = false
 
     var body: some View {
         let active = store.activeID == fil.id
@@ -383,30 +372,7 @@ private struct ItemRow: View {
         }
         .onDisappear { store.pointer(false, onFil: fil.id) }
         .contextMenu { ItemMenu(fil: fil) }
-        .draggable(Store.dragPayload(.fil(fil.id))) {
-            Label { Text(fil.title).lineLimit(1) } icon: { FaviconView(url: fil.homeURL ?? fil.currentURL, title: fil.title) }
-                .font(.system(size: 13))
-                .padding(.horizontal, 10)
-                .frame(height: 30)
-        }
-        .dropDestination(for: String.self) { items, _ in
-            store.drop(items, before: fil)
-        } isTargeted: { dropTarget = $0 }
-        .overlay(alignment: .top) { DropLine(visible: dropTarget) }
-    }
-}
-
-struct DropLine: View {
-    let visible: Bool
-
-    var body: some View {
-        Capsule()
-            .fill(Color.accentColor)
-            .frame(height: 2)
-            .padding(.horizontal, 6)
-            .offset(y: -1.5)
-            .opacity(visible ? 1 : 0)
-            .allowsHitTesting(false)
+        .reorderable(.fil(fil.id), drag: drag, store: store)
     }
 }
 
