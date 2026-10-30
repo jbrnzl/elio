@@ -1,11 +1,12 @@
 import AVFoundation
 import AppKit
 
-// The opening sound, synthesized on the fly: an airy swell while the orbit draws, then a soft two-note bell.
+// The opening sound, synthesized on the fly: a warm pad swells, a Dmaj9 arpeggio blooms over it, all in a large hall.
 @MainActor
 enum Chime {
     private static let engine = AVAudioEngine()
     private static let player = AVAudioPlayerNode()
+    private static let reverb = AVAudioUnitReverb()
 
     static var isAllowed: Bool {
         UserDefaults.standard.object(forKey: "com.apple.sound.uiaudio.enabled") as? Int != 0
@@ -13,9 +14,13 @@ enum Chime {
 
     static func playOpening() {
         guard isAllowed, let buffer = render() else { return }
-        if engine.attachedNodes.contains(player) == false {
+        if !engine.attachedNodes.contains(player) {
+            reverb.loadFactoryPreset(.largeHall2)
+            reverb.wetDryMix = 38
             engine.attach(player)
-            engine.connect(player, to: engine.mainMixerNode, format: buffer.format)
+            engine.attach(reverb)
+            engine.connect(player, to: reverb, format: buffer.format)
+            engine.connect(reverb, to: engine.mainMixerNode, format: buffer.format)
         }
         do {
             if !engine.isRunning { try engine.start() }
@@ -26,43 +31,48 @@ enum Chime {
         player.play()
     }
 
-    private static func render() -> AVAudioPCMBuffer? {
+    static func render() -> AVAudioPCMBuffer? {
         let rate = 44_100.0
-        let duration = 2.6
+        let duration = 4.6
         let frames = AVAudioFrameCount(rate * duration)
         guard let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2),
               let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames),
               let left = buffer.floatChannelData?[0], let right = buffer.floatChannelData?[1] else { return nil }
         buffer.frameLength = frames
 
-        var generator = SystemRandomNumberGenerator()
-        var lowL: Float = 0, lowR: Float = 0
-        // Bell partials: E5 then B5, each with a quiet octave shimmer.
-        let bells: [(start: Double, freq: Double, gain: Double)] = [
-            (0.62, 659.25, 0.20), (0.62, 1318.5, 0.05),
-            (0.78, 987.77, 0.16), (0.78, 1975.5, 0.04),
-            (0.78, 2637.0, 0.015),
+        // D3, A3, F#4 under everything; D4 A4 E5 F#5 C#6 rising when the planet appears.
+        let pad: [Double] = [146.83, 220.0, 369.99]
+        let arpeggio: [(start: Double, freq: Double, gain: Double, pan: Double)] = [
+            (1.15, 293.66, 0.16, -0.25), (1.27, 440.0, 0.14, 0.2), (1.39, 659.26, 0.12, -0.1),
+            (1.51, 739.99, 0.10, 0.3), (1.66, 1108.73, 0.07, -0.3),
         ]
 
         for i in 0..<Int(frames) {
             let t = Double(i) / rate
+            var l = 0.0, r = 0.0
 
-            // Swell: filtered noise that rises over the first second, then breathes out.
-            let swellEnvelope = t < 0.9 ? pow(t / 0.9, 2) : exp(-(t - 0.9) * 5)
-            let cutoff = Float(0.02 + 0.10 * min(t / 0.9, 1))
-            lowL += cutoff * (Float.random(in: -1...1, using: &generator) - lowL)
-            lowR += cutoff * (Float.random(in: -1...1, using: &generator) - lowR)
-            let swell = Float(swellEnvelope * 0.09)
-
-            var bell = 0.0
-            for partial in bells where t >= partial.start {
-                let local = t - partial.start
-                let attack = min(local / 0.006, 1)
-                bell += sin(2 * .pi * partial.freq * local) * partial.gain * attack * exp(-local * 2.4)
+            let swell = t < 1.4 ? pow(sin(.pi / 2 * t / 1.4), 2) : exp(-(t - 1.4) * 1.1)
+            for f in pad {
+                let tone = sin(2 * .pi * f * t) + 0.18 * sin(2 * .pi * 2 * f * t)
+                l += tone * 0.035 * swell * (1 + 0.15 * sin(2 * .pi * 0.7 * t))
+                r += (sin(2 * .pi * f * 1.003 * t) + 0.18 * sin(2 * .pi * 2 * f * 1.003 * t)) * 0.035 * swell
             }
 
-            left[i] = lowL * swell + Float(bell)
-            right[i] = lowR * swell + Float(bell * 0.96)
+            for note in arpeggio where t >= note.start {
+                let local = t - note.start
+                let envelope = min(local / 0.012, 1) * exp(-local * 1.5)
+                // A soft electric-piano body: fundamental, a touch of octave and fifth fading faster; the right side is detuned a hair.
+                func body(_ f: Double) -> Double {
+                    sin(2 * .pi * f * local)
+                        + 0.22 * sin(2 * .pi * 2 * f * local) * exp(-local * 3)
+                        + 0.06 * sin(2 * .pi * 3 * f * local) * exp(-local * 5)
+                }
+                l += body(note.freq) * note.gain * envelope * (1 - note.pan) * 0.7
+                r += body(note.freq * 1.002) * note.gain * envelope * (1 + note.pan) * 0.7
+            }
+
+            left[i] = Float(tanh(l * 1.2) * 0.8)
+            right[i] = Float(tanh(r * 1.2) * 0.8)
         }
         return buffer
     }

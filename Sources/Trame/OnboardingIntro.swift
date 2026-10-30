@@ -37,6 +37,7 @@ struct IntroScaffold<Content: View>: View {
     var body: some View {
         ZStack(alignment: .bottom) {
             Color(nsColor: .windowBackgroundColor)
+            Aurora(intensity: 0.3)
             VStack(alignment: .leading, spacing: 28) {
                 VStack(alignment: .leading, spacing: 10) {
                     Text(title)
@@ -129,100 +130,6 @@ struct WelcomeView: View {
             return
         }
         withAnimation(.smooth(duration: 0.45)) { page = pages[i + 1] }
-    }
-}
-
-private struct WelcomePage: View {
-    @Environment(Store.self) private var store
-    let next: () -> Void
-    @State private var ring: CGFloat = 0
-    @State private var planet = false
-    @State private var moon = false
-    @State private var iconShown = false
-    @State private var drawingFaded = false
-    @State private var shown = false
-    @State private var float = false
-
-    private var icon: NSImage {
-        AppIconSwitcher.image(for: .current) ?? NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath)
-    }
-
-    var body: some View {
-        ZStack {
-            RadialGradient(colors: [Color.primary.opacity(0.0), Color.primary.opacity(0.05)],
-                           center: .init(x: 0.5, y: 0.38), startRadius: 80, endRadius: 700)
-            VStack(spacing: 0) {
-                ZStack {
-                    Image(nsImage: icon)
-                        .resizable()
-                        .interpolation(.high)
-                        .frame(width: 176, height: 176)
-                        .shadow(color: .black.opacity(iconShown ? 0.18 : 0), radius: 24, y: 16)
-                        .scaleEffect(iconShown ? 1 : 0.92)
-                        .opacity(iconShown ? 1 : 0)
-                    OrbitDrawing(size: 176, ring: ring, planet: planet, moon: moon)
-                        .scaleEffect(iconShown ? 1 : 2.2)
-                        .opacity(drawingFaded ? 0 : 1)
-                }
-                .offset(y: float ? -5 : 5)
-                Text("Bienvenue dans Trame")
-                    .font(.system(size: 44, weight: .bold))
-                    .tracking(-1.2)
-                    .padding(.top, 26)
-                    .opacity(shown ? 1 : 0)
-                    .offset(y: shown ? 0 : 12)
-                Text("La page prend toute la place.\nLe reste vient quand tu l’appelles.")
-                    .font(.system(size: 15))
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .lineSpacing(2)
-                    .padding(.top, 12)
-                    .opacity(shown ? 1 : 0)
-                    .offset(y: shown ? 0 : 12)
-                Button(action: next) {
-                    HStack(spacing: 8) {
-                        Text("Commencer")
-                        Text("↩").font(.system(size: 11, weight: .medium)).opacity(0.55)
-                    }
-                }
-                .buttonStyle(PrimaryPill())
-                .keyboardShortcut(.defaultAction)
-                .padding(.top, 30)
-                .opacity(shown ? 1 : 0)
-                Button("Passer la visite") { store.finishOnboarding() }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 12))
-                    .foregroundStyle(.tertiary)
-                    .padding(.top, 14)
-                    .opacity(shown ? 1 : 0)
-            }
-        }
-        .task { await playOpening() }
-    }
-}
-
-extension WelcomePage {
-    // Orbit draws itself, the icon settles on top of it, then the words arrive.
-    fileprivate func playOpening() async {
-        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-            ring = 1; planet = true; moon = true; iconShown = true; drawingFaded = true
-            withAnimation(.easeOut(duration: 0.4)) { shown = true }
-            return
-        }
-        try? await Task.sleep(for: .milliseconds(250))
-        Chime.playOpening()
-        withAnimation(.easeInOut(duration: 1.1)) { ring = 1 }
-        try? await Task.sleep(for: .milliseconds(450))
-        withAnimation(.spring(duration: 0.7, bounce: 0.35)) { planet = true }
-        try? await Task.sleep(for: .milliseconds(500))
-        withAnimation(.spring(duration: 0.5, bounce: 0.55)) { moon = true }
-        try? await Task.sleep(for: .milliseconds(450))
-        withAnimation(.spring(duration: 0.7, bounce: 0.2)) { iconShown = true }
-        try? await Task.sleep(for: .milliseconds(250))
-        withAnimation(.easeOut(duration: 0.4)) { drawingFaded = true }
-        withAnimation(.spring(duration: 0.9, bounce: 0.2)) { shown = true }
-        try? await Task.sleep(for: .milliseconds(900))
-        withAnimation(.easeInOut(duration: 3.2).repeatForever(autoreverses: true)) { float = true }
     }
 }
 
