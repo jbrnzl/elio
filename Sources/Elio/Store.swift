@@ -33,9 +33,11 @@ final class Store {
     var folders: [Folder] = []
     var activeSpaceID: UUID?
     var awake: Set<UUID> = []
-    static let sidebarWidths: ClosedRange<CGFloat> = 220...440
+    // Below 256 the window buttons and the five header buttons no longer fit.
+    static let sidebarWidths: ClosedRange<CGFloat> = 256...440
     static let defaultSidebarWidth: CGFloat = 264
-    var sidebarWidth = (UserDefaults.standard.object(forKey: "sidebarWidth") as? Double).map { CGFloat($0) } ?? Store.defaultSidebarWidth {
+    var sidebarWidth = (UserDefaults.standard.object(forKey: "sidebarWidth") as? Double)
+        .map { min(max(CGFloat($0), Store.sidebarWidths.lowerBound), Store.sidebarWidths.upperBound) } ?? Store.defaultSidebarWidth {
         didSet { UserDefaults.standard.set(Double(sidebarWidth), forKey: "sidebarWidth") }
     }
     var sidebarPinned = UserDefaults.standard.bool(forKey: "sidebarPinned") {
@@ -879,6 +881,11 @@ final class Store {
         fils = saved.fils
         spaces = saved.spaces ?? []
         folders = saved.folders ?? []
+        // Folders used to start open; they now stay closed until opened by hand.
+        if !UserDefaults.standard.bool(forKey: "foldersClosedOnce") {
+            for i in folders.indices { folders[i].isOpen = false }
+            UserDefaults.standard.set(true, forKey: "foldersClosedOnce")
+        }
         activeSpaceID = saved.activeSpaceID
         profileIDs = saved.profileIDs ?? [:]
         activeID = saved.activeID ?? saved.fils.first?.id

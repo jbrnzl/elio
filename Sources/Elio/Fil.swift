@@ -82,7 +82,7 @@ struct Folder: Codable, Hashable, Identifiable {
     var id = UUID()
     var name: String
     var spaceID: UUID
-    var isOpen = true
+    var isOpen = false
 }
 
 struct HistoryEntry: Codable, Hashable, Identifiable {

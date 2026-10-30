@@ -9,56 +9,61 @@ struct SidebarView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             header
-            ScrollView {
-                VStack(alignment: .leading, spacing: 1) {
-                    if !store.favorites.isEmpty {
-                        favoritesGrid
-                            .padding(.bottom, 8)
-                    }
-                    ForEach(store.sidebarEntries) { entry in
-                        switch entry {
-                        case .pin(let fil):
-                            ItemRow(fil: fil)
-                        case .folder(let folder, let pins):
-                            FolderSection(folder: folder, pins: pins)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 1) {
+                        if !store.favorites.isEmpty {
+                            favoritesGrid
+                                .padding(.bottom, 8)
                         }
-                    }
-                    if store.sidebarEntries.isEmpty {
-                        Text("Glisse un onglet ici pour l’épingler")
-                            .font(.system(size: 12))
-                            .foregroundStyle(.tertiary)
-                            .lineLimit(1)
-                            .padding(.horizontal, 8)
-                            .frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
-                            .help("⌘D épingle la page affichée")
-                            .background(.primary.opacity(drag.dragged != nil && drag.hovered == .pins ? 0.07 : 0), in: .rect(cornerRadius: 7))
-                            .dropZone(.pins, drag: drag)
-                    }
-                    Text("Fils")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 8)
-                        .padding(.top, 14)
-                        .padding(.bottom, 4)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(.primary.opacity(drag.dragged != nil && drag.hovered == .threads ? 0.07 : 0), in: .rect(cornerRadius: 7))
-                        .dropZone(.threads, drag: drag)
-                    ForEach(store.threads) { ItemRow(fil: $0) }
-                    Button { store.toggleCouche(.newFil) } label: {
-                        Label("Nouveau fil", systemImage: "plus")
-                            .font(.system(size: 13))
+                        ForEach(store.sidebarEntries) { entry in
+                            switch entry {
+                            case .pin(let fil):
+                                ItemRow(fil: fil).id(fil.id)
+                            case .folder(let folder, let pins):
+                                FolderSection(folder: folder, pins: pins).id(folder.id)
+                            }
+                        }
+                        if store.sidebarEntries.isEmpty {
+                            Text("Glisse un onglet ici pour l’épingler")
+                                .font(.system(size: 12))
+                                .foregroundStyle(.tertiary)
+                                .lineLimit(1)
+                                .padding(.horizontal, 8)
+                                .frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
+                                .help("⌘D épingle la page affichée")
+                                .background(.primary.opacity(drag.dragged != nil && drag.hovered == .pins ? 0.07 : 0), in: .rect(cornerRadius: 7))
+                                .dropZone(.pins, drag: drag)
+                        }
+                        Text("Fils")
+                            .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, 8)
-                            .frame(height: 30)
-                            .contentShape(.rect)
+                            .padding(.top, 14)
+                            .padding(.bottom, 4)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(.primary.opacity(drag.dragged != nil && drag.hovered == .threads ? 0.07 : 0), in: .rect(cornerRadius: 7))
+                            .dropZone(.threads, drag: drag)
+                        ForEach(store.threads) { ItemRow(fil: $0).id($0.id) }
+                        Button { store.toggleCouche(.newFil) } label: {
+                            Label("Nouveau fil", systemImage: "plus")
+                                .font(.system(size: 13))
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 8)
+                                .frame(height: 30)
+                                .contentShape(.rect)
+                        }
+                        .buttonStyle(RowButtonStyle())
                     }
-                    .buttonStyle(RowButtonStyle())
+                    .padding(.horizontal, 6)
                 }
-                .padding(.horizontal, 6)
+                .scrollIndicators(.never)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(SidebarDrag.space)) } action: { drag.listFrame = $0 }
+                // Opening the sidebar lands on the current tab, and it stays in view as tabs change.
+                .onAppear { reveal(in: proxy, anchor: .center) }
+                .onChange(of: store.activeID) { withAnimation(.snappy(duration: 0.25)) { reveal(in: proxy, anchor: nil) } }
             }
-            .scrollIndicators(.never)
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(SidebarDrag.space)) } action: { drag.listFrame = $0 }
             spacesBar
         }
         .overlay(alignment: .topLeading) { DragGhost() }
@@ -70,7 +75,7 @@ struct SidebarView: View {
         .coordinateSpace(.named(SidebarDrag.space))
         .environment(drag)
         .padding(.bottom, 8)
-        .frame(width: store.sidebarWidth)
+        .frame(width: store.sidebarWidth, alignment: .leading)
         .overlay(alignment: .trailing) { SidebarResizeHandle() }
         .frame(maxHeight: .infinity)
         // Pinned, it sits on the window's own material; only the hover version floats over the page.
@@ -78,6 +83,15 @@ struct SidebarView: View {
                      in: UnevenRoundedRectangle(bottomTrailingRadius: 18, topTrailingRadius: 18))
         .ignoresSafeArea()
         .onHover { store.sidebarHovered = $0 }
+    }
+
+    private func reveal(in proxy: ScrollViewProxy, anchor: UnitPoint?) {
+        guard let id = store.activeID, let fil = store.fils.first(where: { $0.id == id }), !fil.isFavorite else { return }
+        if let folderID = fil.folderID, store.folders.first(where: { $0.id == folderID })?.isOpen == false {
+            proxy.scrollTo(folderID, anchor: anchor)
+        } else {
+            proxy.scrollTo(id, anchor: anchor)
+        }
     }
 
     private var header: some View {
@@ -312,18 +326,20 @@ private struct FolderSection: View {
         let receiving = drag.hovered == .folder(folder.id) && { if case .fil = drag.dragged { true } else { false } }()
         VStack(alignment: .leading, spacing: 1) {
             HStack(spacing: 8) {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 9, weight: .semibold))
-                    .rotationEffect(.degrees(folder.isOpen ? 90 : 0))
-                    .frame(width: 16)
                 Image(systemName: folder.isOpen ? "folder" : "folder.fill")
-                    .font(.system(size: 12))
+                    .font(.system(size: 13))
+                    .frame(width: 16)
                 Text(folder.name)
                     .lineLimit(1)
                 Spacer()
                 Text("\(pins.count)")
                     .font(.system(size: 11))
                     .foregroundStyle(.tertiary)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+                    .rotationEffect(.degrees(folder.isOpen ? 90 : 0))
+                    .frame(width: 16)
             }
             .font(.system(size: 13))
             .foregroundStyle(.secondary)
@@ -341,7 +357,7 @@ private struct FolderSection: View {
             }
             .reorderable(.folder(folder.id), drag: drag)
             if folder.isOpen {
-                ForEach(pins) { ItemRow(fil: $0, indent: 16) }
+                ForEach(pins) { ItemRow(fil: $0, indent: 24).id($0.id) }
             }
         }
     }
