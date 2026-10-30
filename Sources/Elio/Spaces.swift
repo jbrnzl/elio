@@ -103,6 +103,12 @@ extension Store {
         save()
     }
 
+    func setSpaceEmoji(_ id: UUID, to emoji: String) {
+        guard let i = spaces.firstIndex(where: { $0.id == id }) else { return }
+        spaces[i].emoji = emoji
+        save()
+    }
+
     func renameSpace(_ id: UUID, to name: String) {
         guard let i = spaces.firstIndex(where: { $0.id == id }), !name.trimmingCharacters(in: .whitespaces).isEmpty else { return }
         spaces[i].name = name

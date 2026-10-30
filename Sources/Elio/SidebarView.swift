@@ -189,6 +189,9 @@ private struct SpaceMenu: View {
             Button("Renommer l’espace…") {
                 if let name = promptText("Renommer l’espace", value: space.name) { store.renameSpace(space.id, to: name) }
             }
+            Button("Changer l’emoji…") {
+                if let emoji = promptEmoji(value: space.emoji ?? "") { store.setSpaceEmoji(space.id, to: emoji) }
+            }
             Menu("Couleur") {
                 ForEach(SpaceColor.presets, id: \.0) { name, color in
                     Button {
@@ -335,7 +338,7 @@ func promptText(_ title: String, value: String) -> String? {
     let alert = NSAlert()
     alert.messageText = title
     alert.addButton(withTitle: "OK")
-    alert.addButton(withTitle: "Annuler")
+    alert.addButton(withTitle: "Annuler").keyEquivalent = "\u{1b}"
     let field = NSTextField(string: value)
     field.frame = NSRect(x: 0, y: 0, width: 260, height: 24)
     alert.accessoryView = field
@@ -343,4 +346,24 @@ func promptText(_ title: String, value: String) -> String? {
     guard alert.runModal() == .alertFirstButtonReturn else { return nil }
     let text = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
     return text.isEmpty ? nil : text
+}
+
+func promptEmoji(value: String) -> String? {
+    let alert = NSAlert()
+    alert.messageText = "Changer l’emoji"
+    alert.informativeText = "Choisis un emoji dans la palette, ou tape-en un."
+    alert.addButton(withTitle: "OK")
+    alert.addButton(withTitle: "Annuler").keyEquivalent = "\u{1b}"
+    let field = NSTextField(string: value)
+    field.frame = NSRect(x: 0, y: 0, width: 60, height: 24)
+    field.font = .systemFont(ofSize: 15)
+    field.alignment = .center
+    alert.accessoryView = field
+    alert.window.initialFirstResponder = field
+    DispatchQueue.main.async {
+        field.currentEditor()?.selectAll(nil)
+        NSApp.orderFrontCharacterPalette(nil)
+    }
+    guard alert.runModal() == .alertFirstButtonReturn else { return nil }
+    return field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).last.map(String.init)
 }
