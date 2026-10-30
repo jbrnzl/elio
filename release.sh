@@ -8,10 +8,13 @@ TEAM=8U28828DZ7
 NOTARY_PROFILE=trame
 SPARKLE_BIN=.build/artifacts/sparkle/Sparkle/bin
 
-[[ $# -ge 1 ]] && echo "$1" > VERSION
 if [[ -n $(git status --porcelain) ]]; then
     echo "Commit your changes first: a release must match a commit." >&2
     exit 1
+fi
+if [[ $# -ge 1 && $1 != $(cat VERSION) ]]; then
+    echo "$1" > VERSION
+    git commit -q -m "Release $1" VERSION
 fi
 scripts/signing-identity.sh "Developer ID Application" > /dev/null || {
     echo "No Developer ID Application certificate for team $TEAM." >&2
