@@ -186,14 +186,17 @@ struct RootView: View {
         .ignoresSafeArea()
         .animation(.spring(duration: 0.3, bounce: 0.12), value: store.sidebarVisible)
         .overlay(alignment: .topLeading) {
-            if windowChromeVisible {
-                // Over a page, only as tall as the buttons, so the site's own menu below stays clickable.
+            // The sidebar has its own drag strip; over a bare page, only the buttons' corner moves the window.
+            if windowChromeVisible && !store.sidebarVisible {
                 WindowDragArea()
-                    .frame(width: store.sidebarVisible ? 140 : 80, height: store.sidebarVisible ? 30 : 24)
+                    .frame(width: 80, height: 24)
                     .ignoresSafeArea()
             }
         }
         .background(WindowControls(visible: windowChromeVisible))
+        .background(WindowButtonsFrame { center, trailing in
+            if store.windowButtons != (center, trailing) { store.windowButtons = (center, trailing) }
+        })
         .overlay(alignment: .top) {
             if docked {
                 WindowDragArea()

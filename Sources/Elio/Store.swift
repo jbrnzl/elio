@@ -38,6 +38,8 @@ final class Store {
     }
     var pointerAtLeftEdge = false
     var pointerNearWindowControls = false
+    // Where macOS draws the close, minimize and zoom buttons: vertical center and right edge, in points.
+    var windowButtons = (center: CGFloat(16), trailing: CGFloat(69))
     var sidebarHovered = false
     var findVisible = false
     var findQuery = ""

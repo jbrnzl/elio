@@ -28,11 +28,16 @@ struct SidebarMaterial: NSViewRepresentable {
     func updateNSView(_ nsView: NSVisualEffectView, context: Context) {}
 }
 
+// Watches the window without ever taking a click from what is drawn around it.
+class ClickThroughView: NSView {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
 // The close, minimize and zoom buttons fade out with the sidebar, so they never sit on top of a page.
 struct WindowControls: NSViewRepresentable {
     let visible: Bool
 
-    func makeNSView(context: Context) -> NSView { NSView() }
+    func makeNSView(context: Context) -> NSView { ClickThroughView() }
 
     func updateNSView(_ nsView: NSView, context: Context) {
         let visible = visible
@@ -56,17 +61,28 @@ struct WindowControls: NSViewRepresentable {
 struct WindowButtonsFrame: NSViewRepresentable {
     let onChange: (_ centerFromTop: CGFloat, _ trailing: CGFloat) -> Void
 
-    func makeNSView(context: Context) -> NSView { NSView() }
+    final class Watcher: ClickThroughView {
+        var onChange: ((CGFloat, CGFloat) -> Void)?
 
-    func updateNSView(_ nsView: NSView, context: Context) {
-        DispatchQueue.main.async {
-            guard let window = nsView.window, let content = window.contentView,
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            DispatchQueue.main.async { self.report() }
+        }
+
+        func report() {
+            guard let window, let content = window.contentView,
                   let close = window.standardWindowButton(.closeButton), let zoom = window.standardWindowButton(.zoomButton),
                   let closeFrame = close.superview?.convert(close.frame, to: content),
                   let zoomFrame = zoom.superview?.convert(zoom.frame, to: content) else { return }
-            let center = content.isFlipped ? closeFrame.midY : content.bounds.height - closeFrame.midY
-            onChange(center, zoomFrame.maxX)
+            onChange?(content.isFlipped ? closeFrame.midY : content.bounds.height - closeFrame.midY, zoomFrame.maxX)
         }
+    }
+
+    func makeNSView(context: Context) -> Watcher { Watcher() }
+
+    func updateNSView(_ nsView: Watcher, context: Context) {
+        nsView.onChange = onChange
+        DispatchQueue.main.async { nsView.report() }
     }
 }
 

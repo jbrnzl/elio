@@ -4,7 +4,6 @@ import SwiftUI
 struct SidebarView: View {
     @Environment(Store.self) private var store
     @Namespace private var spacesNS
-    @State private var lights = (center: CGFloat(14), trailing: CGFloat(70))
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -55,9 +54,6 @@ struct SidebarView: View {
         }
         .padding(.bottom, 8)
         .frame(width: 264)
-        .background(WindowButtonsFrame { center, trailing in
-            if lights != (center, trailing) { lights = (center, trailing) }
-        })
         .frame(maxHeight: .infinity)
         // Pinned, it sits on the window's own material; only the hover version floats over the page.
         .glassEffect(store.sidebarPinned ? .identity : .regular.tint(store.activeSpace?.color?.color.opacity(0.22)),
@@ -74,7 +70,8 @@ struct SidebarView: View {
                         .foregroundStyle(store.sidebarPinned ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
                 }
                 .help(store.sidebarPinned ? "Laisser la barre se cacher (⌘S)" : "Garder la barre ouverte (⌘S)")
-                Spacer()
+                WindowDragArea()
+                    .frame(maxWidth: .infinity)
                 let session = store.activeSession
                 Button { session?.webView.goBack() } label: { Image(systemName: "chevron.left") }
                     .disabled(session?.canGoBack != true)
@@ -94,9 +91,8 @@ struct SidebarView: View {
             .foregroundStyle(.secondary)
             .frame(height: 24)
             // Starts right after the window's close, minimize and zoom buttons, centered on them.
-            .padding(.leading, lights.trailing + 6)
-            .padding(.top, max(0, lights.center - 12))
-            .background(WindowDragArea().padding(.top, -7))
+            .padding(.leading, store.windowButtons.trailing + 6)
+            .padding(.top, max(0, store.windowButtons.center - 12))
 
             HStack(spacing: 8) {
                 Text(store.activeSpace?.emoji ?? "🪐")
