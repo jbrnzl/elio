@@ -213,7 +213,7 @@ struct OnboardingDoneView: View {
                     }
                     GridRow {
                         GestureTile(symbol: "rectangle.bottomthird.inset.filled", title: "Barre du bas", detail: "Souris tout en bas de la fenêtre")
-                        GestureTile(symbol: "arrow.uturn.backward", title: "Refermer", detail: "Refais le raccourci qui a ouvert")
+                        GestureTile(symbol: "arrow.uturn.backward", title: "Refermer", detail: "Avec le même raccourci qu’à l’ouverture")
                     }
                 }
                 if !store.isDefaultBrowser {
