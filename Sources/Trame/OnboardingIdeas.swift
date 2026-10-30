@@ -30,7 +30,7 @@ private enum Idea: CaseIterable {
     var shortcut: String {
         switch self {
         case .fils: "⇧⌘F"
-        case .couche: "Aller n’importe où"
+        case .couche: "⌘K"
         case .frise: "⌘Y"
         }
     }
