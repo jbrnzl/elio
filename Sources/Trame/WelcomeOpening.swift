@@ -37,16 +37,38 @@ struct Aurora: View {
 @MainActor
 enum OpeningIntro {
     private static var overlay: NSWindow?
-    private static var started = false
+    private static weak var mainWindow: NSWindow?
 
     static func begin(main: NSWindow, store: Store) {
-        guard !started else { return }
-        started = true
+        mainWindow = main
+        guard overlay == nil else { return }
         guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, let screen = main.screen ?? NSScreen.main else {
             store.introRevealed = true
             return
         }
         main.alphaValue = 0
+        play(on: screen, main: main, store: store)
+    }
+
+    // The guided tour asked again: the window fades away and the opening plays once more.
+    static func replay(store: Store) {
+        guard overlay == nil, let main = mainWindow else { return }
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+            store.introRevealed = true
+            return
+        }
+        store.introRevealed = false
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.45
+            main.animator().alphaValue = 0
+        } completionHandler: {
+            MainActor.assumeIsolated {
+                if let screen = main.screen ?? NSScreen.main { play(on: screen, main: main, store: store) }
+            }
+        }
+    }
+
+    private static func play(on screen: NSScreen, main: NSWindow, store: Store) {
         let window = NSWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
         window.isOpaque = false
         window.backgroundColor = .clear
@@ -58,6 +80,10 @@ enum OpeningIntro {
         window.orderFrontRegardless()
         overlay = window
         Chime.playOpening()
+    }
+
+    static func remember(_ window: NSWindow) {
+        mainWindow = window
     }
 
     private static func reveal(main: NSWindow, store: Store) {
@@ -100,6 +126,7 @@ struct OpeningTrigger: NSViewRepresentable {
             if store.onboardingStep == .welcome && !store.introRevealed {
                 OpeningIntro.begin(main: window, store: store)
             } else {
+                OpeningIntro.remember(window)
                 store.introRevealed = true
             }
         }

@@ -98,6 +98,7 @@ final class Store {
         onboardingCompleted = false
         pendingOnboardingEvents = []
         withAnimation(.easeOut(duration: 0.3)) { onboardingStep = .welcome }
+        OpeningIntro.replay(store: self)
     }
 
     func beginOnboardingTasks() {
