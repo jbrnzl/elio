@@ -15,7 +15,6 @@ struct ToastView: View {
                 }
                 .buttonStyle(.plain)
                 .fontWeight(.semibold)
-                .foregroundStyle(.tint)
             }
         }
         .font(.system(size: 13))
@@ -75,7 +74,7 @@ struct DockView: View {
             if let session = store.activeSession, session.isLoading, !store.showFils {
                 GeometryReader { geo in
                     Capsule()
-                        .fill(.tint)
+                        .fill(.primary.opacity(0.45))
                         .frame(width: max(12, geo.size.width * session.progress), height: 2)
                         .animation(.easeOut(duration: 0.2), value: session.progress)
                 }

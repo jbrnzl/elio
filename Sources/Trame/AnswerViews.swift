@@ -27,15 +27,15 @@ struct AnswerBody: View {
             if !model.sources.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Sources")
-                        .font(.system(size: 11, weight: .medium, design: .monospaced))
-                        .textCase(.uppercase)
-                        .foregroundStyle(.tertiary)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.secondary)
                     ForEach(model.sources) { source in
                         Button { store.openFrise(at: source.entry.id) } label: {
                             HStack(spacing: 8) {
                                 Text("[\(source.number)]")
-                                    .font(.system(size: 12, design: .monospaced))
-                                    .foregroundStyle(.tint)
+                                    .font(.system(size: 12, weight: .medium))
+                                    .monospacedDigit()
+                                    .foregroundStyle(.secondary)
                                 Text(source.entry.title)
                                     .lineLimit(1)
                                 Text("\(source.entry.url.host() ?? "") · \(store.relativeDate(source.entry.date))")
@@ -66,7 +66,7 @@ struct AnswerPanel: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Image(systemName: "sparkles")
-                    .foregroundStyle(.tint)
+                    .foregroundStyle(.secondary)
                 Text(model.title)
                     .font(.system(size: 15, weight: .semibold))
                     .lineLimit(2)
@@ -96,9 +96,8 @@ struct OfflineView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 Label("Pas de réseau", systemImage: "wifi.slash")
-                    .font(.system(size: 12, weight: .medium, design: .monospaced))
-                    .textCase(.uppercase)
-                    .foregroundStyle(.orange)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.secondary)
                 Text(heading)
                     .font(.system(size: 28, weight: .semibold))
                 Text("Je recharge la page dès que la connexion revient. En attendant, voici ce que tes pages déjà vues en disent.")

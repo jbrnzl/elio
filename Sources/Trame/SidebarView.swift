@@ -30,8 +30,8 @@ struct SidebarView: View {
                             .padding(.vertical, 6)
                     }
                     Text("Fils")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(.tertiary)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.secondary)
                         .padding(.horizontal, 8)
                         .padding(.top, 14)
                         .padding(.bottom, 4)
@@ -72,7 +72,7 @@ struct SidebarView: View {
             Spacer()
             Button { store.sidebarPinned.toggle() } label: {
                 Image(systemName: store.sidebarPinned ? "pin.fill" : "pin")
-                    .foregroundStyle(store.sidebarPinned ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                    .foregroundStyle(store.sidebarPinned ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
             }
             .buttonStyle(.plain)
             .help(store.sidebarPinned ? "Laisser la barre se cacher (⌘S)" : "Garder la barre ouverte (⌘S)")
@@ -101,8 +101,8 @@ struct SidebarView: View {
                     FaviconView(url: fil.homeURL ?? fil.currentURL, title: fil.title, size: 22)
                         .frame(maxWidth: .infinity)
                         .frame(height: 44)
-                        .background(store.activeID == fil.id ? AnyShapeStyle(.tint.opacity(0.18)) : AnyShapeStyle(.primary.opacity(0.06)),
-                                    in: .rect(cornerRadius: 10))
+                        .background(.primary.opacity(store.activeID == fil.id ? 0 : 0.045), in: .rect(cornerRadius: 9))
+                        .raised(store.activeID == fil.id, radius: 9)
                 }
                 .buttonStyle(.plain)
                 .help(fil.title)
@@ -150,11 +150,12 @@ private struct SpaceButton: View {
                 .background {
                     if active {
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(.primary.opacity(0.09))
+                            .fill(Color.raised)
+                            .shadow(color: .black.opacity(0.1), radius: 1.5, y: 1)
                             .matchedGeometryEffect(id: "activeSpace", in: ns)
                     } else if hover {
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(.primary.opacity(0.04))
+                            .fill(.primary.opacity(0.05))
                     }
                 }
                 .contentShape(.rect)
@@ -219,6 +220,7 @@ private struct ItemRow: View {
             FaviconView(url: fil.homeURL ?? fil.currentURL, title: fil.title)
             Text(fil.title)
                 .lineLimit(1)
+                .fontWeight(active ? .medium : .regular)
                 .foregroundStyle(asleep && !active ? .secondary : .primary)
             Spacer(minLength: 4)
             if hover {
@@ -236,8 +238,7 @@ private struct ItemRow: View {
         .padding(.leading, 8 + indent)
         .padding(.trailing, 6)
         .frame(height: 30)
-        .background(active ? AnyShapeStyle(.tint.opacity(0.16)) : hover ? AnyShapeStyle(.primary.opacity(0.06)) : AnyShapeStyle(.clear),
-                    in: .rect(cornerRadius: 8))
+        .raised(active, hover: hover)
         .contentShape(.rect)
         .onTapGesture { store.select(fil.id) }
         .onHover { hover = $0 }

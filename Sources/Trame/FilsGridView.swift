@@ -96,7 +96,7 @@ private struct FilCard: View {
         .clipShape(.rect(cornerRadius: 12))
         .overlay {
             if fil.id == store.activeID {
-                RoundedRectangle(cornerRadius: 12).strokeBorder(.tint, lineWidth: 2)
+                RoundedRectangle(cornerRadius: 12).strokeBorder(.primary.opacity(0.75), lineWidth: 2)
             }
         }
         .shadow(color: .black.opacity(0.2), radius: 14, y: 10)
@@ -120,9 +120,7 @@ private struct NewFilCard: View {
                     .aspectRatio(ratio, contentMode: .fit)
                     .padding(.top, 10)
                     .padding(.trailing, 14)
-                Text("⌘N")
-                    .font(.system(size: 12, design: .monospaced))
-                    .foregroundStyle(.tertiary)
+                Badge(text: "⌘N")
                     .padding(.top, 4)
             }
             .contentShape(.rect)

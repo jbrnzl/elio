@@ -50,6 +50,7 @@ struct RootView: View {
 
             if store.showFils {
                 FilsGridView(ns: ns)
+                    .padding(.leading, store.sidebarPinned && store.onboardingStep != .welcome ? 264 : 0)
                     .transition(.opacity)
             }
 
@@ -161,7 +162,7 @@ struct EmptyStart: View {
     var body: some View {
         VStack(spacing: 10) {
             Text(store.activeSpace.map { "\($0.emoji ?? "") \($0.name)" } ?? "Trame")
-                .font(.system(size: 40, weight: .semibold, design: .serif))
+                .font(.system(size: 34, weight: .semibold))
             Text("⌘T pour un nouveau fil · ⌘S pour la barre latérale · ⌘K pour la couche")
                 .foregroundStyle(.secondary)
         }

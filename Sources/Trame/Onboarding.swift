@@ -85,7 +85,7 @@ struct KeyCap: View {
 
     var body: some View {
         Text(key)
-            .font(.system(size: key.count > 1 ? 12 : 16, weight: .medium, design: .rounded))
+            .font(.system(size: key.count > 1 ? 12 : 16, weight: .medium))
             .frame(minWidth: 34, minHeight: 34)
             .padding(.horizontal, key.count > 1 ? 8 : 0)
             .background {
@@ -109,7 +109,7 @@ struct OnboardingCard: View {
             HStack(spacing: 5) {
                 ForEach(tasks.indices, id: \.self) { i in
                     Capsule()
-                        .fill(i < position || (i == position && store.onboardingCompleted) ? AnyShapeStyle(.tint) : AnyShapeStyle(.quaternary))
+                        .fill(i < position || (i == position && store.onboardingCompleted) ? AnyShapeStyle(.primary) : AnyShapeStyle(.quaternary))
                         .frame(width: i == position ? 18 : 6, height: 6)
                 }
                 Spacer()
@@ -198,7 +198,7 @@ struct WelcomeView: View {
                 AppIconReveal(size: 236)
                 VStack(spacing: 10) {
                     Text("Trame")
-                        .font(.system(size: 60, weight: .semibold, design: .serif))
+                        .font(.system(size: 52, weight: .semibold))
                     Text("Un navigateur sans barre ni onglets.\nLa page prend toute la place, le reste vient quand tu l’appelles.")
                         .multilineTextAlignment(.center)
                         .foregroundStyle(.secondary)
@@ -270,8 +270,8 @@ struct OnboardingDoneView: View {
                     } else {
                         Button("Faire de Trame mon navigateur par défaut") { store.makeDefaultBrowser() }
                             .buttonStyle(.plain)
-                            .font(.system(size: 12.5))
-                            .foregroundStyle(.tint)
+                            .font(.system(size: 12.5, weight: .medium))
+                            .foregroundStyle(.secondary)
                     }
                     Spacer()
                     Button { store.finishOnboarding() } label: {

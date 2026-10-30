@@ -78,9 +78,8 @@ struct FriseView: View {
     private func header(_ entry: HistoryEntry) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(dayLabel(entry.date))
-                .font(.system(size: 11, weight: .medium, design: .monospaced))
-                .textCase(.uppercase)
-                .foregroundStyle(.tint)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.secondary)
             Text(Self.time.string(from: entry.date))
                 .font(.system(size: 34, weight: .semibold))
                 .monospacedDigit()
@@ -105,6 +104,7 @@ struct FriseView: View {
                     in: 0...Double(entries.count - 1),
                     step: 1
                 )
+                .tint(.secondary)
             }
             HStack {
                 Text(Self.time.string(from: entries[0].date))
@@ -114,7 +114,8 @@ struct FriseView: View {
                 Spacer()
                 Text(Self.time.string(from: entries[entries.count - 1].date))
             }
-            .font(.system(size: 11.5, design: .monospaced))
+            .font(.system(size: 11.5))
+            .monospacedDigit()
             .foregroundStyle(.secondary)
         }
         .frame(width: width)

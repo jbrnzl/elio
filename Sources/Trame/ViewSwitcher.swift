@@ -67,14 +67,15 @@ struct ViewSwitcher: View {
                     store.show(view)
                 } label: {
                     Label(view.title, systemImage: view.symbol)
-                        .font(.system(size: 12.5, weight: selected ? .semibold : .medium))
+                        .font(.system(size: 12.5, weight: .medium))
                         .foregroundStyle(selected ? .primary : .secondary)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
                         .background {
                             if selected {
                                 Capsule()
-                                    .fill(.primary.opacity(0.1))
+                                    .fill(Color.raised)
+                                    .shadow(color: .black.opacity(0.1), radius: 1.5, y: 1)
                                     .matchedGeometryEffect(id: "selection", in: selection)
                             }
                         }

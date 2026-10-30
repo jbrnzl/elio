@@ -28,9 +28,8 @@ struct CoucheView: View {
                 Divider()
                 if let section = sectionTitle {
                     Text(section)
-                        .font(.system(size: 11, weight: .medium, design: .monospaced))
-                        .textCase(.uppercase)
-                        .foregroundStyle(.tertiary)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.secondary)
                         .padding(.horizontal, 18)
                         .padding(.top, 12)
                         .padding(.bottom, 4)
@@ -111,7 +110,7 @@ struct CoucheRowView: View {
         HStack(spacing: 12) {
             Image(systemName: row.icon)
                 .frame(width: 20)
-                .foregroundStyle(selected ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                .foregroundStyle(selected ? .primary : .secondary)
             VStack(alignment: .leading, spacing: 1) {
                 Text(row.title)
                     .lineLimit(1)
@@ -124,18 +123,13 @@ struct CoucheRowView: View {
             }
             Spacer(minLength: 8)
             if let badge = row.badge {
-                Text(badge)
-                    .font(.system(size: 10.5, weight: .medium, design: .monospaced))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 3)
-                    .background(.quaternary, in: .rect(cornerRadius: 6))
+                Badge(text: badge)
             }
         }
         .font(.system(size: 14))
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .background(selected ? AnyShapeStyle(.tint.opacity(0.14)) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 11))
+        .background(.primary.opacity(selected ? 0.06 : 0), in: .rect(cornerRadius: 10))
         .contentShape(.rect)
     }
 }
