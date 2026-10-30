@@ -40,22 +40,23 @@ enum Chime {
         let pan: Double
     }
 
-    // D2 A2 D3 swell from silence; F#5 A5 C#6 E6 light up one by one as the orbit draws; D6 and A6 breathe in when the window appears.
+    // D2 A2 D3 swell from silence as the light is born; F#5 A5 C#6 E6 light up under the words;
+    // D6 and A6 breathe in while the light becomes the window.
     private static let voices: [Voice] = [
-        Voice(start: 0.0, freq: 73.42, gain: 0.10, attack: 1.6, release: 2.6, pan: 0),
-        Voice(start: 0.0, freq: 110.0, gain: 0.07, attack: 1.8, release: 2.6, pan: -0.2),
-        Voice(start: 0.2, freq: 146.83, gain: 0.05, attack: 1.8, release: 2.4, pan: 0.2),
-        Voice(start: 0.5, freq: 739.99, gain: 0.030, attack: 0.5, release: 2.2, pan: -0.5),
-        Voice(start: 0.85, freq: 880.0, gain: 0.026, attack: 0.5, release: 2.2, pan: 0.45),
-        Voice(start: 1.2, freq: 1108.73, gain: 0.022, attack: 0.5, release: 2.0, pan: -0.3),
-        Voice(start: 1.55, freq: 1318.51, gain: 0.020, attack: 0.6, release: 2.0, pan: 0.35),
-        Voice(start: 3.0, freq: 1174.66, gain: 0.020, attack: 0.7, release: 1.8, pan: 0.1),
-        Voice(start: 3.15, freq: 1760.0, gain: 0.010, attack: 0.8, release: 1.6, pan: -0.1),
+        Voice(start: 0.3, freq: 73.42, gain: 0.10, attack: 1.8, release: 3.4, pan: 0),
+        Voice(start: 0.3, freq: 110.0, gain: 0.07, attack: 2.0, release: 3.4, pan: -0.2),
+        Voice(start: 0.5, freq: 146.83, gain: 0.05, attack: 2.0, release: 3.2, pan: 0.2),
+        Voice(start: 1.25, freq: 739.99, gain: 0.030, attack: 0.5, release: 2.2, pan: -0.5),
+        Voice(start: 1.55, freq: 880.0, gain: 0.026, attack: 0.5, release: 2.2, pan: 0.45),
+        Voice(start: 2.15, freq: 1108.73, gain: 0.022, attack: 0.5, release: 2.0, pan: -0.3),
+        Voice(start: 2.45, freq: 1318.51, gain: 0.020, attack: 0.6, release: 2.0, pan: 0.35),
+        Voice(start: 4.75, freq: 1174.66, gain: 0.020, attack: 0.8, release: 1.8, pan: 0.1),
+        Voice(start: 4.9, freq: 1760.0, gain: 0.010, attack: 0.9, release: 1.6, pan: -0.1),
     ]
 
     static func render() -> AVAudioPCMBuffer? {
         let rate = 44_100.0
-        let duration = 6.0
+        let duration = 8.0
         let frames = AVAudioFrameCount(rate * duration)
         guard let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2),
               let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames),

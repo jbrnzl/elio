@@ -102,10 +102,12 @@ final class Store {
     }
 
     func beginOnboardingTasks() {
+        OpeningIntro.dismiss()
         withAnimation(.spring(duration: 0.5, bounce: 0.15)) { onboardingStep = .newFil }
     }
 
     func finishOnboarding() {
+        OpeningIntro.dismiss()
         UserDefaults.standard.set(true, forKey: Self.onboardingKey)
         withAnimation(.easeOut(duration: 0.3)) { onboardingStep = nil }
         onboardingCompleted = false
