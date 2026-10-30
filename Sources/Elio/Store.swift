@@ -33,8 +33,8 @@ final class Store {
     var folders: [Folder] = []
     var activeSpaceID: UUID?
     var awake: Set<UUID> = []
-    // Below 256 the window buttons and the five header buttons no longer fit.
-    static let sidebarWidths: ClosedRange<CGFloat> = 256...440
+    // Below 224 the window buttons and the four header buttons no longer fit.
+    static let sidebarWidths: ClosedRange<CGFloat> = 224...440
     static let defaultSidebarWidth: CGFloat = 264
     var sidebarWidth = (UserDefaults.standard.object(forKey: "sidebarWidth") as? Double)
         .map { min(max(CGFloat($0), Store.sidebarWidths.lowerBound), Store.sidebarWidths.upperBound) } ?? Store.defaultSidebarWidth {
