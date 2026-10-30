@@ -1,4 +1,6 @@
+import AppKit
 import Foundation
+import WebKit
 
 // Reads Arc's sidebar (spaces, pinned tabs, folders, favorites) without touching it.
 struct ArcImport {
@@ -101,7 +103,17 @@ extension Store {
             showToast("Les données d’Arc ont un format que je ne sais pas lire.")
             return
         }
+        let added = importSidebar(arc)
+        if added.pins == 0 && added.spaces == 0 {
+            showToast("Tout ton Arc est déjà dans Elio.")
+        } else {
+            showToast("Importé depuis Arc : \(Self.count(added.spaces, "espace")), \(Self.count(added.pins, "épingle")).")
+        }
+    }
 
+    // Spaces, folders, pins and favorites from another browser; what Elio already has is skipped.
+    @discardableResult
+    func importSidebar(_ arc: ArcImport) -> (spaces: Int, pins: Int) {
         var addedPins = 0
         var addedSpaces = 0
         for arcSpace in arc.spaces {
@@ -148,11 +160,41 @@ extension Store {
             addedPins += 1
         }
         save()
-        sidebarPinned = true
-        if addedPins == 0 && addedSpaces == 0 {
-            showToast("Tout ton Arc est déjà dans Elio.")
-        } else {
-            showToast("Importé depuis Arc : \(Self.count(addedSpaces, "espace")), \(Self.count(addedPins, "épingle")).")
+        if addedPins > 0 { sidebarPinned = true }
+        return (addedSpaces, addedPins)
+    }
+
+    // Bookmarks (Arc's sidebar for Arc) and site logins, so sites stay signed in.
+    func importFrom(_ source: BrowserSource) async {
+        guard BrowserImport.canRead(source) else {
+            let alert = NSAlert()
+            alert.messageText = "Elio a besoin d’un accès pour lire \(source.name)"
+            alert.informativeText = "macOS protège les données de \(source.name). Dans Réglages Système, active Elio dans « Accès complet au disque », rouvre Elio, puis relance l’import."
+            alert.addButton(withTitle: "Ouvrir les Réglages")
+            alert.addButton(withTitle: "Annuler")
+            if alert.runModal() == .alertFirstButtonReturn,
+               let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") {
+                NSWorkspace.shared.open(url)
+            }
+            return
         }
+        showToast("Import depuis \(source.name)…")
+        var added = (spaces: 0, pins: 0)
+        if source.id == "arc", let arc = try? ArcImport.read() {
+            added = importSidebar(arc)
+        } else {
+            let entries = BrowserImport.bookmarks(from: source)
+            if !entries.isEmpty {
+                added = importSidebar(ArcImport(spaces: [ArcImport.ArcSpace(name: source.name, emoji: nil, profile: nil, entries: entries)]))
+            }
+        }
+        let cookies = await Task.detached { BrowserImport.cookies(from: source) }.value
+        let store = WKWebsiteDataStore.default().httpCookieStore
+        for cookie in cookies { await store.setCookie(cookie) }
+        let sites = Set(cookies.map { $0.domain.trimmingCharacters(in: CharacterSet(charactersIn: ".")) }).count
+        var parts: [String] = []
+        if added.pins > 0 { parts.append(Self.count(added.pins, "favori")) }
+        if sites > 0 { parts.append("tes connexions à \(Self.count(sites, "site"))") }
+        showToast(parts.isEmpty ? "Rien de nouveau à importer depuis \(source.name)." : "Importé depuis \(source.name) : " + parts.joined(separator: " et ") + ".")
     }
 }

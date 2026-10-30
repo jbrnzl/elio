@@ -70,7 +70,11 @@ struct ElioApp: App {
                 Button("Nouveau fil") { store.toggleCouche(.newFil) }
                     .keyboardShortcut("t")
                 Divider()
-                Button("Importer depuis Arc") { store.importFromArc() }
+                Menu("Importer depuis") {
+                    ForEach(BrowserImport.available()) { source in
+                        Button(source.name) { Task { await store.importFrom(source) } }
+                    }
+                }
             }
             CommandMenu("Espaces") {
                 Button(store.sidebarPinned ? "Masquer la barre latérale" : "Garder la barre latérale") { store.sidebarPinned.toggle() }
