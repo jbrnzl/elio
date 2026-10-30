@@ -114,15 +114,8 @@ struct SidebarView: View {
     private var spacesBar: some View {
         HStack(spacing: 4) {
             ForEach(Array(store.spaces.enumerated()), id: \.element.id) { index, space in
-                Button { store.switchSpace(to: space.id) } label: {
-                    Text(space.emoji ?? String(space.name.prefix(1)))
-                        .font(.system(size: 14))
-                        .frame(width: 28, height: 28)
-                        .background(space.id == store.activeSpaceID ? AnyShapeStyle(.primary.opacity(0.12)) : AnyShapeStyle(.clear),
-                                    in: .circle)
-                }
-                .buttonStyle(.plain)
-                .help(index < 9 ? "\(space.name) (⌃\(index + 1))" : space.name)
+                SpaceButton(space: space, active: space.id == store.activeSpaceID)
+                    .help(index < 9 ? "\(space.name) (⌃\(index + 1))" : space.name)
             }
             Button { store.newSpace() } label: {
                 Image(systemName: "plus")
@@ -135,6 +128,33 @@ struct SidebarView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.top, 4)
+    }
+}
+
+private struct SpaceButton: View {
+    @Environment(Store.self) private var store
+    let space: Space
+    let active: Bool
+    @State private var hover = false
+
+    var body: some View {
+        Button { store.switchSpace(to: space.id) } label: {
+            Text(space.emoji ?? String(space.name.prefix(1)))
+                .font(.system(size: 15))
+                .frame(width: 30, height: 30)
+                .background(active ? AnyShapeStyle(.tint.opacity(0.22)) : hover ? AnyShapeStyle(.primary.opacity(0.1)) : AnyShapeStyle(.clear),
+                            in: .circle)
+                .overlay {
+                    Circle().strokeBorder(.tint, lineWidth: 1.5).opacity(active ? 1 : 0)
+                }
+                .scaleEffect(hover && !active ? 1.12 : 1)
+                .opacity(active || hover ? 1 : 0.6)
+                .contentShape(.circle)
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+        .animation(.spring(duration: 0.2, bounce: 0.3), value: hover)
+        .animation(.spring(duration: 0.25), value: active)
     }
 }
 
