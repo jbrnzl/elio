@@ -50,7 +50,7 @@ extension Store {
 
     func ensureSpace() {
         if spaces.isEmpty {
-            spaces = [Space(name: "Elio", emoji: "✳️")]
+            spaces = [Space(name: "Perso", emoji: "🪐")]
         }
         if !spaces.contains(where: { $0.id == activeSpaceID }) { activeSpaceID = spaces[0].id }
         for i in fils.indices where fils[i].spaceID == nil && !fils[i].isFavorite {

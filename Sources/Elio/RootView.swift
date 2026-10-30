@@ -189,11 +189,21 @@ struct EmptyStart: View {
     @Environment(Store.self) private var store
 
     var body: some View {
-        VStack(spacing: 10) {
-            Text(store.activeSpace.map { "\($0.emoji ?? "") \($0.name)" } ?? "Elio")
-                .font(.system(size: 34, weight: .semibold))
-            Text("⌘T pour un nouveau fil · ⌘S pour la barre latérale · ⌘K pour la couche")
-                .foregroundStyle(.secondary)
+        ZStack {
+            Aurora(intensity: 0.3)
+            VStack(spacing: 0) {
+                OrbiteLight()
+                    .frame(width: 220, height: 160)
+                    .scaleEffect(0.7)
+                Text(store.fils.isEmpty ? "Ouvre ton premier fil" : "Aucune page ouverte")
+                    .font(.system(size: 28, weight: .bold))
+                    .tracking(-0.6)
+                    .padding(.top, 8)
+                Text("Appuie sur ⌘N et tape un sujet ou une adresse : Elio l’ouvre dans un nouveau fil.")
+                    .font(.system(size: 15))
+                    .foregroundStyle(.secondary)
+                    .padding(.top, 8)
+            }
         }
     }
 }
