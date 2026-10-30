@@ -119,6 +119,7 @@ struct RootView: View {
 
             if let step = store.onboardingStep, step != .welcome, step != .done {
                 OnboardingCard(step: step)
+                    .padding(.leading, store.showFrise ? 0 : pageInset)
                     .padding(store.showFrise ? .top : .bottom, store.showFrise ? 40 : 78)
                     .padding(.trailing, store.showFrise ? 40 : 0)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: store.showFrise ? .topTrailing : .bottom)

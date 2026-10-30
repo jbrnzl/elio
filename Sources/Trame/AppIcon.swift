@@ -52,6 +52,7 @@ enum AppIconSwitcher {
 }
 
 struct AppIconPicker: View {
+    var size: CGFloat = 52
     @AppStorage(AppIconChoice.defaultsKey) private var choice = AppIconChoice.auto
 
     var body: some View {
@@ -60,7 +61,7 @@ struct AppIconPicker: View {
                 Button { choice = option } label: {
                     VStack(spacing: 4) {
                         preview(option)
-                            .frame(width: 52, height: 52)
+                            .frame(width: size, height: size)
                         Text(option.title)
                             .font(.system(size: 11, weight: choice == option ? .medium : .regular))
                             .foregroundStyle(choice == option ? .primary : .secondary)

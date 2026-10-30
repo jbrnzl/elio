@@ -85,15 +85,15 @@ struct KeyCap: View {
 
     var body: some View {
         Text(key)
-            .font(.system(size: key.count > 1 ? 12 : 16, weight: .medium))
-            .frame(minWidth: 34, minHeight: 34)
-            .padding(.horizontal, key.count > 1 ? 8 : 0)
+            .font(.system(size: key.count > 1 ? 11.5 : 13, weight: .medium))
+            .frame(minWidth: 28, minHeight: 28)
+            .padding(.horizontal, key.count > 1 ? 7 : 0)
             .background {
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(Color(nsColor: .controlBackgroundColor))
-                    .shadow(color: .black.opacity(0.22), radius: 0, y: 2)
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .fill(Color.raised)
+                    .shadow(color: .black.opacity(0.14), radius: 0, y: 1.5)
             }
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator))
+            .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5))
     }
 }
 
@@ -106,187 +106,132 @@ struct OnboardingCard: View {
         let position = tasks.firstIndex(of: step) ?? 0
 
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 5) {
-                ForEach(tasks.indices, id: \.self) { i in
-                    Capsule()
-                        .fill(i < position || (i == position && store.onboardingCompleted) ? AnyShapeStyle(.primary) : AnyShapeStyle(.quaternary))
-                        .frame(width: i == position ? 18 : 6, height: 6)
+            HStack(spacing: 14) {
+                ZStack {
+                    Circle().fill(store.onboardingCompleted ? Color.green : Color.primary)
+                    if store.onboardingCompleted {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 13, weight: .bold))
+                            .transition(.scale(scale: 0.4).combined(with: .opacity))
+                    } else {
+                        Text("\(position + 1)")
+                            .font(.system(size: 13, weight: .semibold))
+                    }
                 }
-                Spacer()
-                Button("Passer la visite") { store.finishOnboarding() }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(.secondary)
-            }
+                .foregroundStyle(Color(nsColor: .windowBackgroundColor))
+                .frame(width: 32, height: 32)
 
-            HStack(alignment: .center, spacing: 16) {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text(step.title)
-                        .font(.system(size: 19, weight: .semibold))
+                        .font(.system(size: 14, weight: .semibold))
                     Text(step.detail)
-                        .font(.system(size: 13))
+                        .font(.system(size: 12.5))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                Spacer(minLength: 8)
-                ZStack {
-                    if store.onboardingCompleted {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 34))
-                            .foregroundStyle(.green)
-                            .transition(.scale(scale: 0.3).combined(with: .opacity))
-                    } else {
-                        VStack(spacing: 6) {
-                            HStack(spacing: 5) {
-                                ForEach(step.keys, id: \.self) { KeyCap(key: $0) }
-                            }
-                            if let gesture = step.gesture {
-                                Text(gesture)
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(.tertiary)
-                            }
-                        }
-                        .transition(.opacity)
+                Spacer(minLength: 6)
+                VStack(alignment: .trailing, spacing: 4) {
+                    HStack(spacing: 4) {
+                        ForEach(step.keys, id: \.self) { KeyCap(key: $0) }
+                    }
+                    if let gesture = step.gesture {
+                        Text(gesture)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.tertiary)
                     }
                 }
-                .frame(minWidth: 90)
+                .opacity(store.onboardingCompleted ? 0.3 : 1)
             }
-        }
-        .padding(18)
-        .frame(width: 500)
-        .glassEffect(.regular, in: .rect(cornerRadius: 22))
-        .id(step)
-        .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity), removal: .opacity))
-    }
-}
+            .id(step)
+            .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity), removal: .opacity))
 
-struct AppIconReveal: View {
-    let size: CGFloat
-    @State private var shown = false
-
-    // The icon as macOS draws it in the Dock, mask and rim included.
-    private let icon = NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath)
-
-    var body: some View {
-        ZStack {
-            Circle()
-                .fill(RadialGradient(colors: [Color(red: 0.29, green: 0.39, blue: 1.0).opacity(0.35), .clear],
-                                     center: .center, startRadius: 0, endRadius: size * 0.75))
-                .frame(width: size * 1.6, height: size * 1.6)
-                .opacity(shown ? 1 : 0)
-            Image(nsImage: icon)
-                .resizable()
-                .interpolation(.high)
-                .frame(width: size, height: size)
-                .scaleEffect(shown ? 1 : 0.82)
-                .blur(radius: shown ? 0 : 12)
-                .opacity(shown ? 1 : 0)
-        }
-        .onAppear {
-            withAnimation(.spring(duration: 0.9, bounce: 0.3).delay(0.15)) { shown = true }
-        }
-    }
-}
-
-struct WelcomeView: View {
-    @Environment(Store.self) private var store
-
-    var body: some View {
-        ZStack {
-            Color(nsColor: .windowBackgroundColor)
-            VStack(spacing: 14) {
-                AppIconReveal(size: 236)
-                VStack(spacing: 10) {
-                    Text("Trame")
-                        .font(.system(size: 52, weight: .semibold))
-                    Text("Un navigateur sans barre ni onglets.\nLa page prend toute la place, le reste vient quand tu l’appelles.")
-                        .multilineTextAlignment(.center)
-                        .foregroundStyle(.secondary)
+            HStack(spacing: 4) {
+                ForEach(tasks.indices, id: \.self) { i in
+                    Capsule()
+                        .fill(i < position || (i == position && store.onboardingCompleted) ? AnyShapeStyle(.primary) : AnyShapeStyle(.primary.opacity(0.12)))
+                        .frame(height: 3)
                 }
-                VStack(spacing: 10) {
-                    Button { store.beginOnboardingTasks() } label: {
-                        Text("Commencer la visite")
-                            .font(.system(size: 14, weight: .semibold))
-                            .padding(.horizontal, 22)
-                            .padding(.vertical, 10)
-                    }
-                    .buttonStyle(.glassProminent)
-                    .keyboardShortcut(.defaultAction)
-                    Text("Deux minutes, en faisant chaque geste pour de vrai")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.tertiary)
-                    Button("Passer") { store.finishOnboarding() }
-                        .buttonStyle(.plain)
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                        .padding(.top, 6)
-                }
+                Button("Passer") { store.finishOnboarding() }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.tertiary)
+                    .fixedSize()
+                    .padding(.leading, 10)
             }
+            .padding(.leading, 46)
         }
+        .padding(.horizontal, 16)
+        .padding(.top, 14)
+        .padding(.bottom, 10)
+        .frame(width: 480)
+        .clipped()
+        .background(.regularMaterial, in: .rect(cornerRadius: 18, style: .continuous))
+        .shadow(color: .black.opacity(0.16), radius: 20, y: 10)
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.primary.opacity(0.08), lineWidth: 0.5))
     }
 }
 
 struct OnboardingDoneView: View {
     @Environment(Store.self) private var store
 
-    private let shortcuts: [([String], String)] = [
-        (["⌘", "K"], "La couche : aller, chercher, retrouver, demander"),
-        (["⌘", "T"], "Nouveau fil"),
-        (["⌘", "S"], "Barre latérale : espaces, épingles, fils (ou bord gauche)"),
-        (["⌘", "D"], "Épingler la page"),
-        (["⌘", "1…9"], "Ouvrir une épingle · ⌃1…9 : changer d’espace"),
-        (["⇧", "⌘", "F"], "Vue des fils (ou pincer)"),
-        (["⌘", "Y"], "Frise du temps"),
-        (["⌘", "clic"], "Ouvrir un lien dans un nouveau fil"),
-        (["échap"], "Fermer ce qui flotte au-dessus de la page"),
-    ]
-
     var body: some View {
-        ZStack {
-            Color.black.opacity(0.25)
-            VStack(alignment: .leading, spacing: 18) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Tu as fait le tour")
-                        .font(.system(size: 26, weight: .semibold))
-                    Text("Le dock en bas se cache pendant que tu lis : approche la souris pour le retrouver.")
-                        .foregroundStyle(.secondary)
+        IntroScaffold(
+            title: "Tu es prêt",
+            subtitle: "Trois gestes suffisent. Le reste, tu le découvriras en route. Tape « aide » dans la couche pour tout revoir.",
+            page: nil,
+            primary: ("Ouvrir Trame", { store.finishOnboarding() })
+        ) {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 10) {
+                    GestureTile(keys: ["⌘", "K"], title: "La couche", detail: "aller, chercher, demander")
+                    GestureTile(keys: ["⌘", "S"], title: "La barre", detail: "espaces et épingles")
+                    GestureTile(keys: ["échap"], title: "Revenir", detail: "ferme ce qui flotte")
                 }
-                Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 10) {
-                    ForEach(shortcuts, id: \.1) { keys, label in
-                        GridRow {
-                            HStack(spacing: 4) {
-                                ForEach(keys, id: \.self) { KeyCap(key: $0) }
-                            }
-                            .gridColumnAlignment(.trailing)
-                            Text(label)
+                if !store.isDefaultBrowser {
+                    HStack(spacing: 12) {
+                        if let icon = AppIconSwitcher.image(for: .current) {
+                            Image(nsImage: icon).resizable().frame(width: 32, height: 32)
                         }
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Faire de Trame ton navigateur par défaut")
+                                .font(.system(size: 13, weight: .semibold))
+                            Text("Les liens des autres apps s’ouvriront dans un nouveau fil.")
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button("Définir") { store.makeDefaultBrowser() }
+                            .buttonStyle(SecondaryPill())
                     }
-                }
-                HStack {
-                    if store.isDefaultBrowser {
-                        Text("Revoir la visite : tape « aide » dans la couche")
-                            .font(.system(size: 12))
-                            .foregroundStyle(.tertiary)
-                    } else {
-                        Button("Faire de Trame mon navigateur par défaut") { store.makeDefaultBrowser() }
-                            .buttonStyle(.plain)
-                            .font(.system(size: 12.5, weight: .medium))
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Button { store.finishOnboarding() } label: {
-                        Text("C’est parti")
-                            .font(.system(size: 14, weight: .semibold))
-                            .padding(.horizontal, 18)
-                            .padding(.vertical, 8)
-                    }
-                    .buttonStyle(.glassProminent)
-                    .keyboardShortcut(.defaultAction)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
+                    .raised(true, radius: 12)
                 }
             }
-            .padding(28)
-            .frame(width: 560)
-            .glassEffect(.regular, in: .rect(cornerRadius: 26))
+            .frame(maxWidth: 580, alignment: .leading)
         }
+    }
+}
+
+private struct GestureTile: View {
+    let keys: [String]
+    let title: String
+    let detail: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 4) {
+                ForEach(keys, id: \.self) { KeyCap(key: $0) }
+            }
+            .padding(.bottom, 10)
+            Text(title)
+                .font(.system(size: 13.5, weight: .semibold))
+            Text(detail)
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .raised(true, radius: 12)
     }
 }
