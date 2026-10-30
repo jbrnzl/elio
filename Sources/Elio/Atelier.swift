@@ -81,11 +81,13 @@ private struct IconButtonBody: View {
 
     var body: some View {
         configuration.label
+            .opacity(enabled ? 1 : 0.35)
             .frame(width: width, height: height)
             .contentShape(.rect)
             .background(.primary.opacity(configuration.isPressed ? 0.12 : hover ? (enabled ? 0.07 : 0.035) : 0),
                         in: .rect(cornerRadius: 7, style: .continuous))
             .onHover { hover = $0 }
             .animation(.easeOut(duration: 0.12), value: hover)
+            .animation(.easeOut(duration: 0.15), value: enabled)
     }
 }
