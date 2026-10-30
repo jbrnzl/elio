@@ -90,7 +90,7 @@ extension Store {
         let fingers = event.isDirectionInvertedFromDevice ? event.scrollingDeltaX : -event.scrollingDeltaX
         spaceSwipe = travelled + fingers
         if let total = spaceSwipe, abs(total) > 40 {
-            stepSpace(total < 0 ? 1 : -1)
+            stepSpace(total < 0 ? -1 : 1)
             spaceSwipe = nil
         }
         return true
