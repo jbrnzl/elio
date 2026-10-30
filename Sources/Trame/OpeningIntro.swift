@@ -14,6 +14,7 @@ enum OpeningIntro {
     private static var overlay: NSWindow?
     private static var model: IntroModel?
     private static var keys: Any?
+    private static var closing: NSObjectProtocol?
     private static weak var mainWindow: NSWindow?
 
     static func remember(_ window: NSWindow) {
@@ -54,12 +55,16 @@ enum OpeningIntro {
         guard let window = overlay else { return }
         overlay = nil
         model = nil
+        stopListening()
+        if let closing { NotificationCenter.default.removeObserver(closing) }
+        closing = nil
         mainWindow?.level = .normal
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.45
             window.animator().alphaValue = 0
         } completionHandler: {
-            MainActor.assumeIsolated { window.orderOut(nil) }
+            // Closed rather than hidden, so quitting with the last window still works.
+            MainActor.assumeIsolated { window.close() }
         }
     }
 
@@ -94,6 +99,10 @@ enum OpeningIntro {
 
         overlay = window
         self.model = model
+        // Closing the main window mid-opening takes the dim with it.
+        closing = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: main, queue: .main) { _ in
+            MainActor.assumeIsolated { dismiss() }
+        }
         NSApp.activate()
         window.orderFrontRegardless()
         window.makeKey()
