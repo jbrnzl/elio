@@ -86,13 +86,13 @@ struct SidebarView: View {
                     .disabled(session == nil)
                     .help("Copier le lien de la page (⇧⌘C)")
             }
-            .buttonStyle(IconButtonStyle())
-            .font(.system(size: 13, weight: .medium))
+            .buttonStyle(IconButtonStyle(width: 32, height: 28))
+            .font(.system(size: 15, weight: .medium))
             .foregroundStyle(.secondary)
-            .frame(height: 24)
+            .frame(height: 28)
             // Starts right after the window's close, minimize and zoom buttons, centered on them.
-            .padding(.leading, store.windowButtons.trailing + 6)
-            .padding(.top, max(0, store.windowButtons.center - 12))
+            .padding(.leading, store.windowButtons.trailing + 4)
+            .padding(.top, max(0, store.windowButtons.center - 14))
 
             HStack(spacing: 8) {
                 Text(store.activeSpace?.emoji ?? "🪐")
@@ -162,7 +162,7 @@ struct SidebarView: View {
             }
             Button { store.newSpace() } label: {
                 Image(systemName: "plus")
-                    .font(.system(size: 12))
+                    .font(.system(size: 14))
                     .foregroundStyle(.secondary)
             }
             .buttonStyle(IconButtonStyle(width: 30, height: 28))

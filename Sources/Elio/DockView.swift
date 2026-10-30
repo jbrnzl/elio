@@ -38,16 +38,18 @@ struct DockView: View {
             } else if let session = store.activeSession {
                 Button { session.webView.goBack() } label: {
                     Image(systemName: "chevron.left")
+                        .font(.system(size: 15))
                 }
                 .disabled(!session.canGoBack)
                 .help("Page précédente")
-                .buttonStyle(IconButtonStyle())
+                .buttonStyle(IconButtonStyle(width: 30, height: 26))
                 Button { session.webView.goForward() } label: {
                     Image(systemName: "chevron.right")
+                        .font(.system(size: 15))
                 }
                 .disabled(!session.canGoForward)
                 .help("Page suivante")
-                .buttonStyle(IconButtonStyle())
+                .buttonStyle(IconButtonStyle(width: 30, height: 26))
                 Button { store.toggleCouche() } label: {
                     HStack(spacing: 8) {
                         Text(store.activeFil?.title ?? "")
@@ -62,19 +64,22 @@ struct DockView: View {
                 }
                 Button { store.copyURL() } label: {
                     Image(systemName: "link")
+                        .font(.system(size: 15))
                 }
                 .help("Copier le lien de la page (⇧⌘C)")
-                .buttonStyle(IconButtonStyle())
+                .buttonStyle(IconButtonStyle(width: 30, height: 26))
                 Button { store.openFils() } label: {
                     Image(systemName: "square.grid.2x2")
+                        .font(.system(size: 15))
                 }
                 .help("Vue des fils")
-                .buttonStyle(IconButtonStyle())
+                .buttonStyle(IconButtonStyle(width: 30, height: 26))
                 Button { store.openFrise() } label: {
                     Image(systemName: "clock")
+                        .font(.system(size: 15))
                 }
                 .help("Frise du temps")
-                .buttonStyle(IconButtonStyle())
+                .buttonStyle(IconButtonStyle(width: 30, height: 26))
             } else {
                 Button { store.toggleCouche(.newFil) } label: {
                     Label("Nouveau fil", systemImage: "plus")
@@ -84,7 +89,7 @@ struct DockView: View {
         .font(.system(size: 13))
         .buttonStyle(.plain)
         .padding(.horizontal, 8)
-        .padding(.vertical, 5)
+        .padding(.vertical, 4)
         .overlay(alignment: .bottomLeading) {
             if let session = store.activeSession, session.isLoading, !store.showFils {
                 GeometryReader { geo in
