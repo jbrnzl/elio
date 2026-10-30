@@ -60,9 +60,9 @@ struct UpdatePill: View {
                 Circle()
                     .fill(Color(red: 0.55, green: 0.42, blue: 0.98))
                     .frame(width: 7, height: 7)
-                Text("Trame \(ready.version) est prête")
+                Text("Nouvelle version disponible")
                     .foregroundStyle(.secondary)
-                Text("Redémarrer")
+                Text("Mettre à jour")
                     .fontWeight(.semibold)
             }
             .font(.system(size: 12))
@@ -75,6 +75,6 @@ struct UpdatePill: View {
         .buttonStyle(.plain)
         .onHover { hover = $0 }
         .animation(.easeOut(duration: 0.15), value: hover)
-        .help("Installe la mise à jour et rouvre Trame là où tu en étais")
+        .help("Trame se ferme une seconde et se rouvre sur tes pages")
     }
 }
