@@ -123,6 +123,9 @@ struct ElioApp: App {
             }
             CommandGroup(replacing: .help) {
                 Button("Visite guidée") { store.startOnboarding() }
+                Divider()
+                Button("Signaler un bug…") { store.feedback = .bug }
+                Button("Proposer une idée…") { store.feedback = .idea }
             }
         }
 

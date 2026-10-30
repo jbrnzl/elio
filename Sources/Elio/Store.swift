@@ -22,6 +22,7 @@ final class Store {
     var isOnline = true
     var answer: AnswerModel?
     var toast: Toast?
+    var feedback: FeedbackKind?
     var pointerNearBottom = true
     var onboardingStep: OnboardingStep?
     var onboardingCompleted = false
@@ -592,6 +593,8 @@ final class Store {
             ask("Résume cette page", summarize: true)
         case .tour:
             startOnboarding()
+        case .feedback(let kind):
+            feedback = kind
         case .defaultBrowser:
             makeDefaultBrowser()
         case .searchEngine(let id):
@@ -670,6 +673,13 @@ final class Store {
         if words.contains(where: { word in word.count >= 3 && helpWords.contains { $0.hasPrefix(word) || word.hasPrefix($0) } }) {
             rows.insert(CoucheRow(id: "tour", icon: "graduationcap", title: "Revoir la visite guidée",
                                   detail: "Les gestes et raccourcis à connaître", badge: "Aide", action: .tour), at: 0)
+        }
+        let feedbackWords = ["bug", "probleme", "souci", "idee", "retour", "suggestion", "amelioration", "feedback", "signaler"]
+        if words.contains(where: { word in word.count >= 3 && feedbackWords.contains { $0.hasPrefix(word) || word.hasPrefix($0) } }) {
+            rows.insert(contentsOf: FeedbackKind.allCases.map { kind in
+                CoucheRow(id: "feedback-\(kind.rawValue)", icon: kind == .bug ? "ladybug" : "lightbulb", title: kind.title,
+                          detail: "Envoyé directement à Johann", badge: "Retour", action: .feedback(kind))
+            }, at: 0)
         }
         let engineWords = ["moteur", "engine"]
         if words.contains(where: { word in word.count >= 4 && engineWords.contains { $0.hasPrefix(word) || word.hasPrefix($0) } }) {

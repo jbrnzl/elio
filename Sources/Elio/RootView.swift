@@ -208,6 +208,7 @@ struct RootView: View {
             }
         }
         .background(OpeningTrigger(store: store))
+        .sheet(item: Bindable(store).feedback) { FeedbackView(kind: $0).environment(store) }
         .onChange(of: store.activeID) { LoginAssistant.shared.dismiss() }
         .onAppear {
             monitor.install(store)

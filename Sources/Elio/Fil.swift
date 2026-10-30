@@ -107,6 +107,7 @@ enum CoucheAction {
     case ask(String)
     case summarize
     case tour
+    case feedback(FeedbackKind)
     case defaultBrowser
     case searchEngine(String)
     case importArc
