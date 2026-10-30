@@ -13,7 +13,7 @@ if [[ $RELEASE == 1 ]]; then
     <key>SUPublicEDKey</key><string>crgOqCQi7fQJdN0JaUwSjA/18oRsM+5cKCN22O3S+eo=</string>
     <key>SUEnableAutomaticChecks</key><true/>
     <key>SUAutomaticallyUpdate</key><true/>
-    <key>SUScheduledCheckInterval</key><integer>21600</integer>"
+    <key>SUScheduledCheckInterval</key><integer>3600</integer>"
 else
     NAME="Trame Bêta"
     BUNDLE_ID=fr.johann.trame.beta

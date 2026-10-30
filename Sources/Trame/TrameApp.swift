@@ -6,15 +6,22 @@ import SwiftUI
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var store: Store?
     private var pendingURLs: [URL] = []
+    private let updateWatcher = UpdateWatcher()
     // Only the release build has a feed URL; the beta and `swift run` builds never update themselves.
-    let updater = SPUStandardUpdaterController(
+    private(set) lazy var updater = SPUStandardUpdaterController(
         startingUpdater: AppFolder.updatesEnabled,
-        updaterDelegate: nil,
+        updaterDelegate: updateWatcher,
         userDriverDelegate: nil
     )
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         AppMover.offerIfNeeded()
+        updateWatcher.updater = updater.updater
+        if AppFolder.updatesEnabled { updateWatcher.watchActivation() }
+        // Shows the update pill without a real release, to check how it looks.
+        if let version = ProcessInfo.processInfo.environment["TRAME_FAKE_UPDATE"] {
+            UpdateState.shared.ready = UpdateState.Ready(version: version) {}
+        }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {

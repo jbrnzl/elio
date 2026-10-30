@@ -90,6 +90,15 @@ struct RootView: View {
                 .animation(.spring(duration: 0.4, bounce: 0.2), value: store.dockShown)
             }
 
+            if let ready = UpdateState.shared.ready, store.onboardingStep == nil, !store.showFrise {
+                UpdatePill(ready: ready)
+                    .padding(.bottom, 16)
+                    .padding(.trailing, docked ? 22 : 16)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .zIndex(3)
+            }
+
             if store.findVisible && !store.showFils && !store.showFrise {
                 FindBar()
                     .padding(.top, 14)
