@@ -238,7 +238,7 @@ private struct IntroScene: View {
                         .font(.system(size: 34, weight: .semibold))
                         .tracking(-0.8)
                         .foregroundStyle(.white)
-                    words(["La", "page", "prend", "toute", "la", "place."], shown: model.subtitleIn)
+                    words(["Le", "navigateur", "qui", "laisse", "toute", "la", "place", "à", "la", "page."], shown: model.subtitleIn)
                         .font(.system(size: 17))
                         .foregroundStyle(.white.opacity(0.62))
                 }

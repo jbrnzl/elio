@@ -147,9 +147,13 @@ final class EventMonitor {
             MainActor.assumeIsolated {
                 guard let store else { return }
                 let near = location.y < 110
-                if store.pointerNearBottom != near { store.pointerNearBottom = near }
+                if store.pointerNearBottom != near {
+                    store.pointerNearBottom = near
+                    if near { store.onboard(.dockRevealed) }
+                }
                 if location.x < 6 && !store.pointerAtLeftEdge {
                     store.pointerAtLeftEdge = true
+                    store.onboard(.sidebarRevealed)
                 } else if location.x > 300 && store.pointerAtLeftEdge {
                     store.pointerAtLeftEdge = false
                 }

@@ -2,11 +2,11 @@ import AppKit
 import SwiftUI
 
 enum OnboardingEvent {
-    case filCreated, coucheOpened, coucheClosed, filsOpened, filsClosed, friseOpened, friseClosed, answerShown
+    case filCreated, dockRevealed, sidebarRevealed, coucheOpened, coucheClosed, filsOpened, filsClosed, friseOpened, friseClosed, answerShown
 }
 
 enum OnboardingStep: Int, CaseIterable {
-    case welcome, newFil, couche, closeCouche, fils, backFromFils, frise, closeFrise, ask, done
+    case welcome, newFil, dock, sidebar, couche, closeCouche, fils, backFromFils, frise, closeFrise, ask, done
 
     static func tasks(aiAvailable: Bool) -> [OnboardingStep] {
         allCases.filter { $0 != .welcome && $0 != .done && (aiAvailable || $0 != .ask) }
@@ -21,6 +21,8 @@ enum OnboardingStep: Int, CaseIterable {
         switch self {
         case .welcome, .done: nil
         case .newFil: .filCreated
+        case .dock: .dockRevealed
+        case .sidebar: .sidebarRevealed
         case .couche: .coucheOpened
         case .closeCouche: .coucheClosed
         case .fils: .filsOpened
@@ -34,35 +36,40 @@ enum OnboardingStep: Int, CaseIterable {
     var title: String {
         switch self {
         case .welcome, .done: ""
-        case .newFil: "Commence un fil"
-        case .couche: "Appelle la couche"
-        case .closeCouche: "Referme-la"
-        case .fils: "Prends du recul"
-        case .backFromFils: "Reviens dans ton fil"
-        case .frise: "Remonte le temps"
-        case .closeFrise: "Reviens au présent"
-        case .ask: "Demande à Trame"
+        case .newFil: "Ouvre un fil"
+        case .dock: "Descends la souris tout en bas"
+        case .sidebar: "Pousse la souris contre le bord gauche"
+        case .couche: "Ouvre ⌘K"
+        case .closeCouche: "Ferme-la avec Échap"
+        case .fils: "Affiche tous tes fils"
+        case .backFromFils: "Reviens à ta page"
+        case .frise: "Ouvre la frise"
+        case .closeFrise: "Rouvre une page"
+        case .ask: "Fais résumer la page"
         }
     }
 
     var detail: String {
         switch self {
         case .welcome, .done: ""
-        case .newFil: "Un fil remplace les onglets : un sujet, toutes ses pages. Tape un sujet, puis Entrée."
-        case .couche: "Une seule barre pour tout : aller sur un site, chercher, retrouver une page déjà vue."
-        case .closeCouche: "Échap ferme tout ce qui flotte au-dessus de la page."
-        case .fils: "Tous tes fils d’un coup d’œil. Avec le trackpad : pince avec deux doigts."
-        case .backFromFils: "Clique la carte de ton fil, écarte deux doigts, ou appuie sur Échap."
-        case .frise: "Chaque page vue, empilée dans l’ordre. Fais défiler pour reculer dans la journée."
-        case .closeFrise: "Clique la page de devant pour la rouvrir, ou appuie sur Échap."
-        case .ask: "Ouvre la couche et choisis « Résumer cette page ». Le modèle tourne sur ton Mac, sans connexion."
+        case .newFil: "Tape un sujet ou une adresse, puis Entrée. Les pages que tu visiteras sur ce sujet resteront dans ce fil."
+        case .dock: "La barre du bas apparaît : retour, nom de la page, vue des fils et frise. Elle se cache dès que tu remontes."
+        case .sidebar: "La barre latérale glisse : tes espaces, tes épingles et tes fils. ⌘S la garde ouverte."
+        case .couche: "C’est là que tu tapes une adresse, une recherche ou le nom d’une page déjà vue."
+        case .closeCouche: "Échap ferme tout ce qui s’affiche par-dessus la page : ⌘K, la recherche dans la page, les réponses."
+        case .fils: "Tes sujets en cours, côte à côte, avec un aperçu de chacun."
+        case .backFromFils: "Clique un fil pour l’ouvrir, ou appuie sur Échap pour revenir là où tu étais."
+        case .frise: "Toutes les pages vues aujourd’hui, empilées. Fais défiler pour remonter dans la journée."
+        case .closeFrise: "Clique la page du dessus pour y retourner, ou appuie sur Échap pour quitter la frise."
+        case .ask: "Dans ⌘K, choisis « Résumer cette page ». Le résumé est fait sur ton Mac, rien n’est envoyé en ligne."
         }
     }
 
     var keys: [String] {
         switch self {
-        case .welcome, .done: []
+        case .welcome, .done, .dock: []
         case .newFil: ["⌘", "N"]
+        case .sidebar: ["⌘", "S"]
         case .couche, .ask: ["⌘", "K"]
         case .closeCouche, .backFromFils, .closeFrise: ["échap"]
         case .fils: ["⇧", "⌘", "F"]
@@ -70,11 +77,22 @@ enum OnboardingStep: Int, CaseIterable {
         }
     }
 
+    // Steps done with the pointer show where it goes instead of keys.
+    var pointerSymbol: String? {
+        switch self {
+        case .dock: "rectangle.bottomthird.inset.filled"
+        case .sidebar: "sidebar.left"
+        default: nil
+        }
+    }
+
     var gesture: String? {
         switch self {
-        case .fils: "ou pince"
-        case .backFromFils: "ou écarte"
-        case .frise: "ou bouton horloge"
+        case .dock: "souris en bas"
+        case .sidebar: "ou bord gauche"
+        case .fils: "ou pince à deux doigts"
+        case .backFromFils: "ou écarte deux doigts"
+        case .frise: "ou bouton horloge en bas"
         default: nil
         }
     }
@@ -132,6 +150,13 @@ struct OnboardingCard: View {
                 Spacer(minLength: 6)
                 VStack(alignment: .trailing, spacing: 4) {
                     HStack(spacing: 4) {
+                        if let symbol = step.pointerSymbol {
+                            Image(systemName: symbol)
+                                .font(.system(size: 15))
+                                .frame(width: 34, height: 28)
+                                .background(Color.raised, in: .rect(cornerRadius: 7, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5))
+                        }
                         ForEach(step.keys, id: \.self) { KeyCap(key: $0) }
                     }
                     if let gesture = step.gesture {
@@ -151,7 +176,7 @@ struct OnboardingCard: View {
                         .fill(i < position || (i == position && store.onboardingCompleted) ? AnyShapeStyle(.primary) : AnyShapeStyle(.primary.opacity(0.12)))
                         .frame(height: 3)
                 }
-                Button("Passer") { store.finishOnboarding() }
+                Button("Passer la visite") { store.finishOnboarding() }
                     .buttonStyle(.plain)
                     .font(.system(size: 11))
                     .foregroundStyle(.tertiary)
@@ -176,16 +201,21 @@ struct OnboardingDoneView: View {
 
     var body: some View {
         IntroScaffold(
-            title: "Tu es prêt",
-            subtitle: "Trois gestes suffisent. Le reste, tu le découvriras en route. Tape « aide » dans la couche pour tout revoir.",
+            title: "C’est prêt",
+            subtitle: "Voici l’essentiel à garder en tête. Pour refaire cette visite, tape « aide » dans ⌘K.",
             page: nil,
-            primary: ("Ouvrir Trame", { store.finishOnboarding() })
+            primary: ("Commencer à naviguer", { store.finishOnboarding() })
         ) {
             VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 10) {
-                    GestureTile(keys: ["⌘", "K"], title: "La couche", detail: "aller, chercher, demander")
-                    GestureTile(keys: ["⌘", "S"], title: "La barre", detail: "espaces et épingles")
-                    GestureTile(keys: ["échap"], title: "Revenir", detail: "ferme ce qui flotte")
+                Grid(horizontalSpacing: 10, verticalSpacing: 10) {
+                    GridRow {
+                        GestureTile(keys: ["⌘", "K"], title: "Aller quelque part", detail: "Adresse, recherche ou page déjà vue")
+                        GestureTile(symbol: "sidebar.left", keys: ["⌘", "S"], title: "Barre latérale", detail: "Souris contre le bord gauche")
+                    }
+                    GridRow {
+                        GestureTile(symbol: "rectangle.bottomthird.inset.filled", title: "Barre du bas", detail: "Souris tout en bas de la fenêtre")
+                        GestureTile(keys: ["échap"], title: "Fermer", detail: "Ce qui s’affiche par-dessus la page")
+                    }
                 }
                 if !store.isDefaultBrowser {
                     HStack(spacing: 12) {
@@ -195,7 +225,7 @@ struct OnboardingDoneView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Faire de Trame ton navigateur par défaut")
                                 .font(.system(size: 13, weight: .semibold))
-                            Text("Les liens des autres apps s’ouvriront dans un nouveau fil.")
+                            Text("Les liens ouverts depuis Mail, Slack ou tes autres apps arriveront dans Trame.")
                                 .font(.system(size: 12))
                                 .foregroundStyle(.secondary)
                         }
@@ -214,13 +244,21 @@ struct OnboardingDoneView: View {
 }
 
 private struct GestureTile: View {
-    let keys: [String]
+    var symbol: String?
+    var keys: [String] = []
     let title: String
     let detail: String
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 4) {
+                if let symbol {
+                    Image(systemName: symbol)
+                        .font(.system(size: 15))
+                        .frame(width: 34, height: 28)
+                        .background(Color.raised, in: .rect(cornerRadius: 7, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5))
+                }
                 ForEach(keys, id: \.self) { KeyCap(key: $0) }
             }
             .padding(.bottom, 10)

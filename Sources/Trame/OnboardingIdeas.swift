@@ -6,31 +6,31 @@ private enum Idea: CaseIterable {
     var name: String {
         switch self {
         case .fils: "Les fils"
-        case .couche: "La couche"
+        case .couche: "Aller n’importe où"
         case .frise: "La frise"
         }
     }
 
     var title: String {
         switch self {
-        case .fils: "Des fils, pas des onglets"
-        case .couche: "Une seule barre, quand tu l’appelles"
-        case .frise: "Ta journée, page par page"
+        case .fils: "Un fil par sujet, à la place des onglets"
+        case .couche: "⌘K pour aller n’importe où"
+        case .frise: "L’historique de ta journée, en images"
         }
     }
 
     var detail: String {
         switch self {
-        case .fils: "Un sujet, toutes ses pages. Tu passes d’un fil à l’autre sans jamais chercher un onglet perdu."
-        case .couche: "Aller sur un site, chercher, retrouver une page déjà vue ou demander à Trame : tout part du même endroit."
-        case .frise: "Chaque page vue reste empilée dans l’ordre. Remonte le temps pour retrouver ce que tu lisais ce matin."
+        case .fils: "Chaque recherche ouvre un fil qui garde toutes les pages visitées sur ce sujet. Pour y revenir, tu rouvres le fil : tout y est."
+        case .couche: "Tape une adresse, une recherche ou quelques mots d’une page déjà vue. ⌘K ouvre aussi tes fils, la frise et les résumés."
+        case .frise: "La frise empile les pages vues aujourd’hui, de la plus récente à la plus ancienne. Fais défiler pour remonter, clique pour rouvrir."
         }
     }
 
     var shortcut: String {
         switch self {
         case .fils: "⇧⌘F"
-        case .couche: "⌘K"
+        case .couche: "Aller n’importe où"
         case .frise: "⌘Y"
         }
     }
@@ -46,7 +46,7 @@ struct IdeasPage: View {
             title: idea.title,
             subtitle: idea.detail,
             page: position,
-            primary: (idea == .frise ? "Essayer pour de vrai" : "Suivant", advance)
+            primary: (idea == .frise ? "Essayer" : "Suivant", advance)
         ) {
             HStack(alignment: .top, spacing: 36) {
                 VStack(alignment: .leading, spacing: 4) {

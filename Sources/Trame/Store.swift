@@ -30,7 +30,10 @@ final class Store {
     var activeSpaceID: UUID?
     var awake: Set<UUID> = []
     var sidebarPinned = UserDefaults.standard.bool(forKey: "sidebarPinned") {
-        didSet { UserDefaults.standard.set(sidebarPinned, forKey: "sidebarPinned") }
+        didSet {
+            UserDefaults.standard.set(sidebarPinned, forKey: "sidebarPinned")
+            if sidebarPinned { onboard(.sidebarRevealed) }
+        }
     }
     var pointerAtLeftEdge = false
     var sidebarHovered = false

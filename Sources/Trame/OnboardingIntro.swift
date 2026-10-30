@@ -160,10 +160,10 @@ private struct ArcPage: View {
 
     var body: some View {
         IntroScaffold(
-            title: "Ramène tes espaces depuis Arc",
-            subtitle: "Tes espaces, dossiers et épingles arrivent tels quels. Rien n’est modifié dans Arc.",
+            title: "Récupère tes espaces Arc",
+            subtitle: "Trame reprend tes espaces, tes dossiers et tes épingles tels qu’ils sont dans Arc. Arc n’est pas modifié.",
             page: position,
-            secondary: ("Partir de zéro", next),
+            secondary: ("Continuer sans importer", next),
             primary: ("Importer depuis Arc", {
                 store.importFromArc()
                 next()
@@ -224,14 +224,14 @@ private struct PersonalizePage: View {
 
     var body: some View {
         IntroScaffold(
-            title: "Choisis ton Trame",
-            subtitle: "L’icône change dans le Dock dès que tu cliques. Auto suit le thème de ton Mac.",
+            title: "Ton icône et ton moteur de recherche",
+            subtitle: "Auto passe l’icône en clair ou en sombre avec ton Mac. Tu pourras tout changer plus tard dans les Réglages.",
             page: position,
             primary: ("Continuer", next)
         ) {
             VStack(alignment: .leading, spacing: 0) {
                 AppIconPicker(size: 64)
-                Text("Recherche")
+                Text("Moteur de recherche")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(.secondary)
                     .padding(.top, 28)
