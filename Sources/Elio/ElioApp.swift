@@ -68,8 +68,6 @@ struct ElioApp: App {
             }
             CommandGroup(replacing: .newItem) {
                 Button("Nouveau fil") { store.toggleCouche(.newFil) }
-                    .keyboardShortcut("n")
-                Button("Ouvrir une page") { store.toggleCouche(.newFil) }
                     .keyboardShortcut("t")
                 Divider()
                 Button("Importer depuis Arc") { store.importFromArc() }
@@ -80,6 +78,7 @@ struct ElioApp: App {
                 Button("Épingler ou désépingler la page") { store.togglePin() }
                     .keyboardShortcut("d")
                 Button("Fermer la page") { store.closeActive() }
+                Button("Rouvrir le dernier fil fermé (⌘Z)") { store.reopenClosed() }
                 Divider()
                 Button("Espace précédent") { store.stepSpace(-1) }
                     .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
@@ -100,9 +99,7 @@ struct ElioApp: App {
                     .keyboardShortcut("0")
             }
             CommandMenu("Navigation") {
-                Button("Couche d’intention") { store.toggleCouche() }
-                    .keyboardShortcut("k")
-                Button("Ouvrir une adresse") { store.toggleCouche() }
+                Button("Changer de page") { store.toggleCouche() }
                     .keyboardShortcut("l")
                 Button("Vue des fils") { store.toggleFils() }
                     .keyboardShortcut("f", modifiers: [.command, .shift])

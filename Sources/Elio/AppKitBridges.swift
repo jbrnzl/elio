@@ -67,6 +67,17 @@ final class EventMonitor {
                     if store.coucheVisible { store.closeCouche() } else if store.findVisible { store.toggleFind() } else { store.closeActive() }
                     return true
                 }
+                if flags == .command && key == "z" && !store.coucheVisible && store.canReopen {
+                    let responder = NSApp.keyWindow?.firstResponder
+                    if responder is NSTextView { return false }
+                    if let webView = store.activeSession?.webView, let view = responder as? NSView,
+                       view === webView || view.isDescendant(of: webView) {
+                        store.reopenUnlessTyping(in: webView)
+                    } else {
+                        store.reopenClosed()
+                    }
+                    return true
+                }
                 if !store.coucheVisible && store.onboardingStep != .welcome {
                     if flags == .command, let digit {
                         store.selectItem(at: digit - 1)
@@ -98,6 +109,10 @@ final class EventMonitor {
                     case 126: store.moveSelection(-1)
                     case 125: store.moveSelection(1)
                     case 53: store.closeCouche()
+                    case 48 where store.coucheBang == nil && Bang.matching(store.coucheQuery) != nil:
+                        if let bang = Bang.matching(store.coucheQuery) { store.activateBang(bang) }
+                    case 51 where store.coucheBang != nil && store.coucheQuery.isEmpty:
+                        withAnimation(.snappy(duration: 0.2)) { store.coucheBang = nil }
                     default: return false
                     }
                     return true
@@ -161,6 +176,18 @@ final class EventMonitor {
             return event
         }) {
             tokens.append(pointer)
+        }
+        // The side buttons of a mouse: 3 goes back, 4 goes forward, like in every browser.
+        if let sideButtons = NSEvent.addLocalMonitorForEvents(matching: .otherMouseDown, handler: { [weak store] event in
+            let button = event.buttonNumber
+            guard button == 3 || button == 4 else { return event }
+            MainActor.assumeIsolated {
+                guard let webView = store?.activeSession?.webView else { return }
+                if button == 3 { webView.goBack() } else { webView.goForward() }
+            }
+            return nil
+        }) {
+            tokens.append(sideButtons)
         }
         if let pinch = NSEvent.addLocalMonitorForEvents(matching: .magnify, handler: { [weak store] event in
             let phase = event.phase

@@ -89,6 +89,7 @@ enum CoucheAction {
     case defaultBrowser
     case searchEngine(String)
     case importArc
+    case bang(Bang)
 }
 
 struct Toast: Identifiable {

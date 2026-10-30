@@ -39,8 +39,8 @@ enum OnboardingStep: Int, CaseIterable {
         case .newFil: "Ouvre un fil"
         case .dock: "Descends la souris tout en bas"
         case .sidebar: "Pousse la souris contre le bord gauche"
-        case .couche: "Ouvre ⌘K"
-        case .closeCouche: "Referme ⌘K"
+        case .couche: "Change de page avec ⌘L"
+        case .closeCouche: "Referme ⌘L"
         case .fils: "Affiche tous tes fils"
         case .backFromFils: "Referme la vue des fils"
         case .frise: "Ouvre la frise"
@@ -55,22 +55,22 @@ enum OnboardingStep: Int, CaseIterable {
         case .newFil: "Tape un sujet ou une adresse, puis Entrée. Les pages que tu visiteras sur ce sujet resteront dans ce fil."
         case .dock: "La barre du bas apparaît : retour, nom de la page, vue des fils et frise. Elle se cache dès que tu remontes."
         case .sidebar: "La barre latérale glisse : tes espaces, tes épingles et tes fils. ⌘S la garde ouverte."
-        case .couche: "C’est là que tu tapes une adresse, une recherche ou le nom d’une page déjà vue."
+        case .couche: "Tape une adresse, une recherche ou le nom d’une page déjà vue : elle s’ouvre dans ce fil."
         case .closeCouche: "Refais le même raccourci : la barre se ferme et tu retrouves ta page."
         case .fils: "Tes sujets en cours, côte à côte, avec un aperçu de chacun."
         case .backFromFils: "Refais ⇧⌘F pour revenir à ta page, ou clique un fil pour l’ouvrir."
         case .frise: "Toutes les pages vues aujourd’hui, empilées. Fais défiler pour remonter dans la journée."
         case .closeFrise: "Refais ⌘Y pour revenir au présent, ou clique la page du dessus pour la rouvrir."
-        case .ask: "Dans ⌘K, choisis « Résumer cette page ». Le résumé est fait sur ton Mac, rien n’est envoyé en ligne."
+        case .ask: "Dans ⌘L, choisis « Résumer cette page ». Le résumé est fait sur ton Mac, rien n’est envoyé en ligne."
         }
     }
 
     var keys: [String] {
         switch self {
         case .welcome, .done, .dock: []
-        case .newFil: ["⌘", "N"]
+        case .newFil: ["⌘", "T"]
         case .sidebar: ["⌘", "S"]
-        case .couche, .closeCouche, .ask: ["⌘", "K"]
+        case .couche, .closeCouche, .ask: ["⌘", "L"]
         case .fils, .backFromFils: ["⇧", "⌘", "F"]
         case .frise, .closeFrise: ["⌘", "Y"]
         }
@@ -201,14 +201,14 @@ struct OnboardingDoneView: View {
     var body: some View {
         IntroScaffold(
             title: "C’est prêt",
-            subtitle: "Voici l’essentiel à garder en tête. Pour refaire cette visite, tape « aide » dans ⌘K.",
+            subtitle: "Voici l’essentiel à garder en tête. Pour refaire cette visite, tape « aide » dans ⌘L.",
             page: nil,
             primary: ("Commencer à naviguer", { store.finishOnboarding() })
         ) {
             VStack(alignment: .leading, spacing: 14) {
                 Grid(horizontalSpacing: 10, verticalSpacing: 10) {
                     GridRow {
-                        GestureTile(keys: ["⌘", "K"], title: "Aller quelque part", detail: "Adresse, recherche ou page déjà vue")
+                        GestureTile(keys: ["⌘", "L"], title: "Aller quelque part", detail: "Dans ce fil, ou ⌘T dans un nouveau")
                         GestureTile(symbol: "sidebar.left", keys: ["⌘", "S"], title: "Barre latérale", detail: "Souris contre le bord gauche")
                     }
                     GridRow {

@@ -40,6 +40,12 @@ struct DockView: View {
                     Image(systemName: "chevron.left")
                 }
                 .disabled(!session.canGoBack)
+                .help("Page précédente")
+                Button { session.webView.goForward() } label: {
+                    Image(systemName: "chevron.right")
+                }
+                .disabled(!session.canGoForward)
+                .help("Page suivante")
                 Button { store.toggleCouche() } label: {
                     HStack(spacing: 8) {
                         Text(store.activeFil?.title ?? "")

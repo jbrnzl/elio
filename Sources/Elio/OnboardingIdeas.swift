@@ -14,7 +14,7 @@ private enum Idea: CaseIterable {
     var title: String {
         switch self {
         case .fils: "Un fil par sujet, à la place des onglets"
-        case .couche: "⌘K pour aller n’importe où"
+        case .couche: "⌘L pour aller n’importe où"
         case .frise: "L’historique de ta journée, en images"
         }
     }
@@ -22,7 +22,7 @@ private enum Idea: CaseIterable {
     var detail: String {
         switch self {
         case .fils: "Chaque recherche ouvre un fil qui garde toutes les pages visitées sur ce sujet. Pour y revenir, tu rouvres le fil : tout y est."
-        case .couche: "Tape une adresse, une recherche ou quelques mots d’une page déjà vue. ⌘K ouvre aussi tes fils, la frise et les résumés."
+        case .couche: "Tape une adresse, une recherche ou quelques mots d’une page déjà vue : elle s’ouvre dans le fil en cours. ⌘T fait pareil dans un nouveau fil."
         case .frise: "La frise empile les pages vues aujourd’hui, de la plus récente à la plus ancienne. Fais défiler pour remonter, clique pour rouvrir."
         }
     }
@@ -30,7 +30,7 @@ private enum Idea: CaseIterable {
     var shortcut: String {
         switch self {
         case .fils: "⇧⌘F"
-        case .couche: "⌘K"
+        case .couche: "⌘L"
         case .frise: "⌘Y"
         }
     }

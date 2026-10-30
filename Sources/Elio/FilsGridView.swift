@@ -120,7 +120,7 @@ private struct NewFilCard: View {
                     .aspectRatio(ratio, contentMode: .fit)
                     .padding(.top, 10)
                     .padding(.trailing, 14)
-                Badge(text: "⌘N")
+                Badge(text: "⌘T")
                     .padding(.top, 4)
             }
             .contentShape(.rect)

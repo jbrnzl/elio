@@ -121,8 +121,35 @@ extension Store {
             return
         }
         if let i = fils.firstIndex(where: { $0.id == id }), fils[i].kind == .thread { fils[i].archived = true }
+        recentlyClosed.append(id)
         sleep(id)
         save()
+    }
+
+    var canReopen: Bool {
+        recentlyClosed.contains { id in fils.contains { $0.id == id } }
+    }
+
+    func reopenClosed() {
+        while let id = recentlyClosed.popLast() {
+            guard fils.contains(where: { $0.id == id }) else { continue }
+            activate(id)
+            return
+        }
+    }
+
+    // ⌘Z in a page form undoes the typing; anywhere else it brings back the last closed fil.
+    func reopenUnlessTyping(in webView: WKWebView) {
+        let js = "(() => { const e = document.activeElement; return !!e && (e.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.tagName)); })()"
+        webView.evaluateJavaScript(js, in: nil, in: .defaultClient) { [weak self] result in
+            MainActor.assumeIsolated {
+                if (try? result.get()) as? Bool == true {
+                    NSApp.sendAction(Selector(("undo:")), to: nil, from: nil)
+                } else {
+                    self?.reopenClosed()
+                }
+            }
+        }
     }
 
     func rename(_ id: UUID, to title: String) {
@@ -217,8 +244,9 @@ extension Store {
             .max { $0.value < $1.value }?.key
         if fils[i].kind == .thread {
             fils[i].archived = true
-            showToast("Fil fermé. Retrouve-le dans la frise (⌘Y).")
+            showToast("Fil fermé. ⌘Z pour le rouvrir.")
         }
+        recentlyClosed.append(id)
         sleep(id)
         if let previous {
             activate(previous)

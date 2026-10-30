@@ -15,7 +15,19 @@ struct CoucheView: View {
                 Image(systemName: newFil ? "plus.circle" : "sparkle")
                     .font(.system(size: 17))
                     .foregroundStyle(.secondary)
-                TextField(newFil ? "Sur quoi porte ce nouveau fil ?" : "Que veux-tu faire ?", text: $store.coucheQuery)
+                if let bang = store.coucheBang {
+                    HStack(spacing: 6) {
+                        FaviconView(url: URL(string: bang.home), title: bang.name, size: 15)
+                        Text(bang.name)
+                            .font(.system(size: 14, weight: .medium))
+                    }
+                    .padding(.horizontal, 9)
+                    .frame(height: 28)
+                    .raised(true, radius: 8)
+                    .transition(.scale(scale: 0.8).combined(with: .opacity))
+                }
+                TextField(store.coucheBang.map { "Chercher sur \($0.name)" } ?? (newFil ? "Sur quoi porte ce nouveau fil ?" : "Que veux-tu faire ?"),
+                          text: $store.coucheQuery)
                     .textFieldStyle(.plain)
                     .font(.system(size: 19))
                     .focused($focused)

@@ -11,6 +11,7 @@ final class Store {
     var coucheVisible = false
     var coucheMode = CoucheMode.normal
     var coucheQuery = ""
+    var coucheBang: Bang?
     var coucheSelection = 0
     var showFils = false
     var flipping = false
@@ -92,6 +93,7 @@ final class Store {
 
     private static let onboardingKey = "onboardingDone"
     @ObservationIgnored private var pendingOnboardingEvents: [OnboardingEvent] = []
+    var recentlyClosed: [UUID] = []
 
     func startOnboarding() {
         closeCouche()
@@ -518,6 +520,7 @@ final class Store {
         withAnimation(.spring(duration: 0.32, bounce: 0.2)) {
             coucheMode = mode
             coucheQuery = ""
+            coucheBang = nil
             coucheSelection = 0
             coucheVisible = true
         }
@@ -542,8 +545,21 @@ final class Store {
         run(rows[coucheSelection].action)
     }
 
+    func activateBang(_ bang: Bang) {
+        withAnimation(.snappy(duration: 0.2)) {
+            coucheBang = bang
+            coucheQuery = ""
+            coucheSelection = 0
+        }
+    }
+
     func run(_ action: CoucheAction) {
+        if case .bang(let bang) = action {
+            activateBang(bang)
+            return
+        }
         closeCouche()
+        coucheBang = nil
         coucheQuery = ""
         switch action {
         case .open(let text):
@@ -574,16 +590,30 @@ final class Store {
             showToast("Tes recherches passent maintenant par \(SearchEngine.current.name).")
         case .importArc:
             importFromArc()
+        case .bang:
+            break
         }
     }
 
     var coucheRows: [CoucheRow] {
         let q = coucheQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         let address = Self.isAddress(q)
+        if let bang = coucheBang {
+            let target = bang.address(for: q)
+            let inNewFil = coucheMode == .newFil
+            return [CoucheRow(id: "bang", icon: "magnifyingglass", title: q.isEmpty ? "Ouvrir \(bang.name)" : "Chercher « \(q) » sur \(bang.name)",
+                              detail: inNewFil ? "Dans un nouveau fil" : nil, badge: "↩", action: inNewFil ? .newFil(target) : .open(target))]
+        }
+        // « yt », « map »… offer their site search, reached with Tab; Enter still searches the words themselves.
+        let bangHint = Bang.matching(q).map {
+            CoucheRow(id: "bang-\($0.id)", icon: "arrow.right.to.line", title: "Chercher sur \($0.name)",
+                      detail: "Tab, puis tape ta recherche", badge: "Tab", action: .bang($0))
+        }
         if coucheMode == .newFil {
             guard !q.isEmpty else { return [] }
             return [CoucheRow(id: "new", icon: "plus", title: "Nouveau fil « \(q) »",
                               detail: address ? "Ouvre \(q)" : "Commence par une recherche \(SearchEngine.current.name)", badge: "Créer", action: .newFil(q))]
+                + [bangHint].compactMap { $0 }
         }
         var rows: [CoucheRow] = []
         let canAsk = LocalAI.isAvailable && activeSession?.url != nil
@@ -606,6 +636,7 @@ final class Store {
                               title: address ? "Ouvrir \(q)" : "Chercher « \(q) »",
                               detail: [address ? nil : "Avec \(SearchEngine.current.name)", activeFil.map { "dans le fil « \($0.title) »" }]
                                 .compactMap { $0 }.joined(separator: " · "), badge: "Direct", action: .open(q)))
+        if let bangHint { rows.append(bangHint) }
         if canAsk && !address {
             let askRow = CoucheRow(id: "ask", icon: "sparkles", title: "Demander à Elio « \(q) »",
                                    detail: "Répond avec cette page et tes pages déjà vues", badge: "Local", action: .ask(q))

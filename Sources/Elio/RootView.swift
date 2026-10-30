@@ -199,7 +199,7 @@ struct EmptyStart: View {
                     .font(.system(size: 28, weight: .bold))
                     .tracking(-0.6)
                     .padding(.top, 8)
-                Text("Appuie sur ⌘N et tape un sujet ou une adresse : Elio l’ouvre dans un nouveau fil.")
+                Text("Appuie sur ⌘T et tape un sujet ou une adresse : Elio l’ouvre dans un nouveau fil.")
                     .font(.system(size: 15))
                     .foregroundStyle(.secondary)
                     .padding(.top, 8)
