@@ -1,7 +1,7 @@
 import AVFoundation
 import AppKit
 
-// The opening sound, synthesized on the fly: a warm pad swells, a Dmaj9 arpeggio blooms over it, all in a large hall.
+// The opening sound, synthesized on the fly. Nothing strikes: every voice fades in, like bowed glass in a cathedral.
 @MainActor
 enum Chime {
     private static let engine = AVAudioEngine()
@@ -15,8 +15,8 @@ enum Chime {
     static func playOpening() {
         guard isAllowed, let buffer = render() else { return }
         if !engine.attachedNodes.contains(player) {
-            reverb.loadFactoryPreset(.largeHall2)
-            reverb.wetDryMix = 38
+            reverb.loadFactoryPreset(.cathedral)
+            reverb.wetDryMix = 45
             engine.attach(player)
             engine.attach(reverb)
             engine.connect(player, to: reverb, format: buffer.format)
@@ -31,48 +31,53 @@ enum Chime {
         player.play()
     }
 
+    private struct Voice {
+        let start: Double
+        let freq: Double
+        let gain: Double
+        let attack: Double
+        let release: Double
+        let pan: Double
+    }
+
+    // D2 A2 D3 swell from silence; F#5 A5 C#6 E6 light up one by one as the orbit draws; D6 and A6 breathe in when the window appears.
+    private static let voices: [Voice] = [
+        Voice(start: 0.0, freq: 73.42, gain: 0.10, attack: 1.6, release: 2.6, pan: 0),
+        Voice(start: 0.0, freq: 110.0, gain: 0.07, attack: 1.8, release: 2.6, pan: -0.2),
+        Voice(start: 0.2, freq: 146.83, gain: 0.05, attack: 1.8, release: 2.4, pan: 0.2),
+        Voice(start: 0.5, freq: 739.99, gain: 0.030, attack: 0.5, release: 2.2, pan: -0.5),
+        Voice(start: 0.85, freq: 880.0, gain: 0.026, attack: 0.5, release: 2.2, pan: 0.45),
+        Voice(start: 1.2, freq: 1108.73, gain: 0.022, attack: 0.5, release: 2.0, pan: -0.3),
+        Voice(start: 1.55, freq: 1318.51, gain: 0.020, attack: 0.6, release: 2.0, pan: 0.35),
+        Voice(start: 3.0, freq: 1174.66, gain: 0.020, attack: 0.7, release: 1.8, pan: 0.1),
+        Voice(start: 3.15, freq: 1760.0, gain: 0.010, attack: 0.8, release: 1.6, pan: -0.1),
+    ]
+
     static func render() -> AVAudioPCMBuffer? {
         let rate = 44_100.0
-        let duration = 4.6
+        let duration = 6.0
         let frames = AVAudioFrameCount(rate * duration)
         guard let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2),
               let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames),
               let left = buffer.floatChannelData?[0], let right = buffer.floatChannelData?[1] else { return nil }
         buffer.frameLength = frames
 
-        // D3, A3, F#4 under everything; D4 A4 E5 F#5 C#6 rising when the planet appears.
-        let pad: [Double] = [146.83, 220.0, 369.99]
-        let arpeggio: [(start: Double, freq: Double, gain: Double, pan: Double)] = [
-            (1.15, 293.66, 0.16, -0.25), (1.27, 440.0, 0.14, 0.2), (1.39, 659.26, 0.12, -0.1),
-            (1.51, 739.99, 0.10, 0.3), (1.66, 1108.73, 0.07, -0.3),
-        ]
-
         for i in 0..<Int(frames) {
             let t = Double(i) / rate
             var l = 0.0, r = 0.0
-
-            let swell = t < 1.4 ? pow(sin(.pi / 2 * t / 1.4), 2) : exp(-(t - 1.4) * 1.1)
-            for f in pad {
-                let tone = sin(2 * .pi * f * t) + 0.18 * sin(2 * .pi * 2 * f * t)
-                l += tone * 0.035 * swell * (1 + 0.15 * sin(2 * .pi * 0.7 * t))
-                r += (sin(2 * .pi * f * 1.003 * t) + 0.18 * sin(2 * .pi * 2 * f * 1.003 * t)) * 0.035 * swell
+            for voice in voices where t >= voice.start {
+                let local = t - voice.start
+                let rise = min(local / voice.attack, 1)
+                let envelope = rise * rise * (3 - 2 * rise) * exp(-max(0, local - voice.attack) / voice.release)
+                // A slow shimmer keeps the glass alive; the right side is detuned a hair for width.
+                let shimmer = 1 + 0.08 * sin(2 * .pi * (4.2 + voice.freq / 2000) * local)
+                let tone = { (f: Double) in sin(2 * .pi * f * local) + 0.12 * sin(2 * .pi * 2 * f * local) }
+                l += tone(voice.freq) * voice.gain * envelope * shimmer * (1 - voice.pan)
+                r += tone(voice.freq * 1.0015) * voice.gain * envelope * shimmer * (1 + voice.pan)
             }
-
-            for note in arpeggio where t >= note.start {
-                let local = t - note.start
-                let envelope = min(local / 0.012, 1) * exp(-local * 1.5)
-                // A soft electric-piano body: fundamental, a touch of octave and fifth fading faster; the right side is detuned a hair.
-                func body(_ f: Double) -> Double {
-                    sin(2 * .pi * f * local)
-                        + 0.22 * sin(2 * .pi * 2 * f * local) * exp(-local * 3)
-                        + 0.06 * sin(2 * .pi * 3 * f * local) * exp(-local * 5)
-                }
-                l += body(note.freq) * note.gain * envelope * (1 - note.pan) * 0.7
-                r += body(note.freq * 1.002) * note.gain * envelope * (1 + note.pan) * 0.7
-            }
-
-            left[i] = Float(tanh(l * 1.2) * 0.8)
-            right[i] = Float(tanh(r * 1.2) * 0.8)
+            let fadeOut = t > duration - 1 ? (duration - t) : 1
+            left[i] = Float(l * fadeOut)
+            right[i] = Float(r * fadeOut)
         }
         return buffer
     }

@@ -168,6 +168,7 @@ struct RootView: View {
                     .ignoresSafeArea()
             }
         }
+        .background(OpeningTrigger(store: store))
         .onAppear {
             monitor.install(store)
             NSApp.windows.forEach { $0.acceptsMouseMovedEvents = true }

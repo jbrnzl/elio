@@ -24,6 +24,7 @@ final class Store {
     var pointerNearBottom = true
     var onboardingStep: OnboardingStep?
     var onboardingCompleted = false
+    var introRevealed = false
     var spaces: [Space] = []
     var folders: [Folder] = []
     var activeSpaceID: UUID?

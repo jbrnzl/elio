@@ -33,11 +33,96 @@ struct Aurora: View {
     }
 }
 
-struct WelcomePage: View {
-    @Environment(Store.self) private var store
-    let next: () -> Void
+// Plays the opening on the bare desktop, then reveals the main window.
+@MainActor
+enum OpeningIntro {
+    private static var overlay: NSWindow?
+    private static var started = false
 
-    @State private var aurora = 0.0
+    static func begin(main: NSWindow, store: Store) {
+        guard !started else { return }
+        started = true
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, let screen = main.screen ?? NSScreen.main else {
+            store.introRevealed = true
+            return
+        }
+        main.alphaValue = 0
+        let window = NSWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        window.hasShadow = false
+        window.ignoresMouseEvents = true
+        window.level = .floating
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: IntroScene { reveal(main: main, store: store) })
+        window.orderFrontRegardless()
+        overlay = window
+        Chime.playOpening()
+    }
+
+    private static func reveal(main: NSWindow, store: Store) {
+        let final = main.frame
+        main.setFrame(final.insetBy(dx: final.width * 0.035, dy: final.height * 0.035), display: false)
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.9
+            context.timingFunction = CAMediaTimingFunction(controlPoints: 0.16, 1, 0.3, 1)
+            main.animator().alphaValue = 1
+            main.animator().setFrame(final, display: true)
+            overlay?.animator().alphaValue = 0
+        } completionHandler: {
+            MainActor.assumeIsolated {
+                overlay?.orderOut(nil)
+                overlay = nil
+            }
+        }
+        Task {
+            try? await Task.sleep(for: .milliseconds(250))
+            store.introRevealed = true
+        }
+    }
+}
+
+// Hides the main window before it first draws when the opening is due.
+struct OpeningTrigger: NSViewRepresentable {
+    let store: Store
+
+    final class Probe: NSView {
+        var onWindow: ((NSWindow) -> Void)?
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let window { onWindow?(window) }
+        }
+    }
+
+    func makeNSView(context: Context) -> Probe {
+        let probe = Probe()
+        probe.onWindow = { window in
+            if store.onboardingStep == .welcome && !store.introRevealed {
+                OpeningIntro.begin(main: window, store: store)
+            } else {
+                store.introRevealed = true
+            }
+        }
+        return probe
+    }
+
+    func updateNSView(_ nsView: Probe, context: Context) {}
+}
+
+private struct Particle {
+    let angle: Double
+    let speed: Double
+    let distance: Double
+    let delay: Double
+    let size: Double
+    let warm: Bool
+}
+
+private struct IntroScene: View {
+    let onReveal: () -> Void
+
+    @State private var start = Date()
+    @State private var glow = 0.0
     @State private var ring: CGFloat = 0
     @State private var planet = false
     @State private var flash: CGFloat = 0
@@ -45,6 +130,118 @@ struct WelcomePage: View {
     @State private var iconShown = false
     @State private var drawingFaded = false
     @State private var sheen: CGFloat = -1
+    @State private var leaving = false
+
+    private let particles: [Particle] = {
+        var generator = SystemRandomNumberGenerator()
+        return (0..<70).map { _ in
+            Particle(angle: .random(in: 0..<(2 * .pi), using: &generator),
+                     speed: .random(in: 1.2...2.4, using: &generator),
+                     distance: .random(in: 260...520, using: &generator),
+                     delay: .random(in: 0...0.5, using: &generator),
+                     size: .random(in: 1.4...3.4, using: &generator),
+                     warm: Bool.random(using: &generator))
+        }
+    }()
+
+    private var icon: NSImage {
+        AppIconSwitcher.image(for: .current) ?? NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath)
+    }
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .fill(RadialGradient(colors: [Color(red: 0.72, green: 0.62, blue: 1).opacity(0.55), Color(red: 1, green: 0.75, blue: 0.9).opacity(0.18), .clear],
+                                     center: .center, startRadius: 0, endRadius: 380))
+                .frame(width: 760, height: 760)
+                .blur(radius: 30)
+                .opacity(glow)
+
+            TimelineView(.animation) { context in
+                Canvas { canvas, size in
+                    let elapsed = context.date.timeIntervalSince(start)
+                    let center = CGPoint(x: size.width / 2, y: size.height / 2)
+                    canvas.addFilter(.blur(radius: 0.6))
+                    for p in particles {
+                        let local = elapsed - p.delay
+                        guard local > 0 else { continue }
+                        // Spiral in toward the ring, then fade as the ring takes over.
+                        let pull = min(local / 1.7, 1)
+                        let eased = 1 - pow(1 - pull, 3)
+                        let radius = p.distance + (150 - p.distance) * eased
+                        let angle = p.angle + local * p.speed
+                        let x = radius * cos(angle), y = radius * 0.244 * sin(angle)
+                        let tilt = -0.36
+                        let point = CGPoint(x: center.x + x * cos(tilt) - y * sin(tilt), y: center.y + x * sin(tilt) + y * cos(tilt))
+                        let alpha = min(local / 0.4, 1) * max(0, 1 - max(0, local - 1.5) / 0.5)
+                        let color = p.warm ? Color(red: 1, green: 0.85, blue: 0.95) : Color(red: 0.82, green: 0.76, blue: 1)
+                        let rect = CGRect(x: point.x - p.size / 2, y: point.y - p.size / 2, width: p.size, height: p.size)
+                        canvas.fill(Path(ellipseIn: rect.insetBy(dx: -p.size, dy: -p.size)), with: .color(color.opacity(alpha * 0.25)))
+                        canvas.fill(Path(ellipseIn: rect), with: .color(.white.opacity(alpha)))
+                    }
+                }
+            }
+
+            ZStack {
+                Image(nsImage: icon)
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: 176, height: 176)
+                    .overlay {
+                        LinearGradient(colors: [.clear, .white.opacity(0.7), .clear], startPoint: .leading, endPoint: .trailing)
+                            .frame(width: 70)
+                            .rotationEffect(.degrees(18))
+                            .offset(x: sheen * 200)
+                            .blendMode(.plusLighter)
+                            .mask(Image(nsImage: icon).resizable())
+                    }
+                    .shadow(color: .black.opacity(iconShown ? 0.3 : 0), radius: 30, y: 20)
+                    .scaleEffect(iconShown ? 1 : 1.1)
+                    .blur(radius: iconShown ? 0 : 16)
+                    .opacity(iconShown ? 1 : 0)
+                Circle()
+                    .fill(RadialGradient(colors: [.white, .white.opacity(0.5), .clear], center: .center, startRadius: 0, endRadius: 60))
+                    .frame(width: 120, height: 120)
+                    .scaleEffect(0.3 + flash * 3.4)
+                    .opacity(flash > 0 && flash < 1 ? Double(1 - flash) : 0)
+                    .blendMode(.plusLighter)
+                OrbitDrawing(size: 176, ring: ring, planet: planet, moon: moon)
+                    .environment(\.colorScheme, .dark)
+                    .scaleEffect(iconShown ? 1 : 2.4)
+                    .opacity(drawingFaded ? 0 : 1)
+            }
+            .scaleEffect(leaving ? 0.9 : 1.4)
+            .opacity(leaving ? 0 : 1)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .task { await play() }
+    }
+
+    private func play() async {
+        start = .now
+        withAnimation(.easeInOut(duration: 1.6)) { glow = 1 }
+        try? await Task.sleep(for: .milliseconds(350))
+        withAnimation(.timingCurve(0.45, 0, 0.2, 1, duration: 1.5)) { ring = 1 }
+        try? await Task.sleep(for: .milliseconds(1150))
+        withAnimation(.spring(duration: 1.1, bounce: 0.25)) { planet = true }
+        withAnimation(.easeOut(duration: 1.1)) { flash = 1 }
+        try? await Task.sleep(for: .milliseconds(450))
+        withAnimation(.spring(duration: 0.7, bounce: 0.45)) { moon = true }
+        try? await Task.sleep(for: .milliseconds(450))
+        withAnimation(.spring(duration: 1.1, bounce: 0.15)) { iconShown = true }
+        try? await Task.sleep(for: .milliseconds(350))
+        withAnimation(.easeOut(duration: 0.6)) { drawingFaded = true }
+        withAnimation(.easeInOut(duration: 1.0)) { sheen = 1 }
+        try? await Task.sleep(for: .milliseconds(900))
+        withAnimation(.easeIn(duration: 0.7)) { leaving = true; glow = 0 }
+        onReveal()
+    }
+}
+
+struct WelcomePage: View {
+    @Environment(Store.self) private var store
+    let next: () -> Void
+
     @State private var titleShown = false
     @State private var shown = false
     @State private var float = false
@@ -57,36 +254,18 @@ struct WelcomePage: View {
 
     var body: some View {
         ZStack {
-            Aurora(intensity: aurora)
+            Aurora(intensity: titleShown ? 0.45 : 0)
+                .animation(.easeInOut(duration: 1.6), value: titleShown)
             VStack(spacing: 0) {
-                ZStack {
-                    Image(nsImage: icon)
-                        .resizable()
-                        .interpolation(.high)
-                        .frame(width: 176, height: 176)
-                        .overlay {
-                            LinearGradient(colors: [.clear, .white.opacity(0.65), .clear], startPoint: .leading, endPoint: .trailing)
-                                .frame(width: 70)
-                                .rotationEffect(.degrees(18))
-                                .offset(x: sheen * 200)
-                                .blendMode(.plusLighter)
-                                .mask(Image(nsImage: icon).resizable())
-                        }
-                        .shadow(color: .black.opacity(iconShown ? 0.18 : 0), radius: 26, y: 18)
-                        .scaleEffect(iconShown ? 1 : 1.08)
-                        .blur(radius: iconShown ? 0 : 14)
-                        .opacity(iconShown ? 1 : 0)
-                    Circle()
-                        .fill(RadialGradient(colors: [.white, .white.opacity(0.6), .clear], center: .center, startRadius: 0, endRadius: 60))
-                        .frame(width: 120, height: 120)
-                        .scaleEffect(0.3 + flash * 3)
-                        .opacity(flash > 0 && flash < 1 ? Double(1 - flash) : 0)
-                        .blendMode(.plusLighter)
-                    OrbitDrawing(size: 176, ring: ring, planet: planet, moon: moon)
-                        .scaleEffect(iconShown ? 1 : 2.4)
-                        .opacity(drawingFaded ? 0 : 1)
-                }
-                .offset(y: float ? -5 : 5)
+                Image(nsImage: icon)
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: 176, height: 176)
+                    .shadow(color: .black.opacity(0.18), radius: 26, y: 18)
+                    .scaleEffect(titleShown ? 1 : 0.94)
+                    .opacity(titleShown ? 1 : 0)
+                    .animation(.spring(duration: 1.0, bounce: 0.2), value: titleShown)
+                    .offset(y: float ? -5 : 5)
 
                 HStack(spacing: 11) {
                     ForEach(words.indices, id: \.self) { i in
@@ -94,7 +273,7 @@ struct WelcomePage: View {
                             .opacity(titleShown ? 1 : 0)
                             .blur(radius: titleShown ? 0 : 10)
                             .offset(y: titleShown ? 0 : 14)
-                            .animation(.spring(duration: 0.9, bounce: 0.15).delay(Double(i) * 0.09), value: titleShown)
+                            .animation(.spring(duration: 1.0, bounce: 0.15).delay(0.15 + Double(i) * 0.1), value: titleShown)
                     }
                 }
                 .font(.system(size: 46, weight: .bold))
@@ -128,37 +307,13 @@ struct WelcomePage: View {
                 .offset(y: shown ? 0 : 10)
             }
         }
-        .task { await play() }
-    }
-
-    // Aurora blooms, the orbit draws itself, light bursts with the planet, the icon materializes and the words follow.
-    private func play() async {
-        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-            ring = 1; planet = true; moon = true; iconShown = true; drawingFaded = true; aurora = 0.5
-            withAnimation(.easeOut(duration: 0.4)) { titleShown = true; shown = true }
-            return
+        .task(id: store.introRevealed) {
+            guard store.introRevealed, !titleShown else { return }
+            titleShown = true
+            try? await Task.sleep(for: .milliseconds(650))
+            withAnimation(.spring(duration: 0.9, bounce: 0.15)) { shown = true }
+            try? await Task.sleep(for: .milliseconds(900))
+            withAnimation(.easeInOut(duration: 3.4).repeatForever(autoreverses: true)) { float = true }
         }
-        try? await Task.sleep(for: .milliseconds(200))
-        Chime.playOpening()
-        withAnimation(.easeOut(duration: 1.8)) { aurora = 1 }
-        try? await Task.sleep(for: .milliseconds(250))
-        withAnimation(.timingCurve(0.45, 0, 0.2, 1, duration: 1.35)) { ring = 1 }
-        try? await Task.sleep(for: .milliseconds(650))
-        withAnimation(.spring(duration: 0.9, bounce: 0.3)) { planet = true }
-        withAnimation(.easeOut(duration: 0.9)) { flash = 1 }
-        try? await Task.sleep(for: .milliseconds(500))
-        withAnimation(.spring(duration: 0.6, bounce: 0.5)) { moon = true }
-        try? await Task.sleep(for: .milliseconds(400))
-        withAnimation(.spring(duration: 1.0, bounce: 0.18)) { iconShown = true }
-        try? await Task.sleep(for: .milliseconds(300))
-        withAnimation(.easeOut(duration: 0.5)) { drawingFaded = true }
-        try? await Task.sleep(for: .milliseconds(150))
-        withAnimation(.easeInOut(duration: 0.9)) { sheen = 1 }
-        titleShown = true
-        withAnimation(.easeInOut(duration: 1.6)) { aurora = 0.45 }
-        try? await Task.sleep(for: .milliseconds(450))
-        withAnimation(.spring(duration: 0.9, bounce: 0.15)) { shown = true }
-        try? await Task.sleep(for: .milliseconds(900))
-        withAnimation(.easeInOut(duration: 3.4).repeatForever(autoreverses: true)) { float = true }
     }
 }
