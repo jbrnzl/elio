@@ -51,7 +51,7 @@ final class Store {
     @ObservationIgnored private var missingImages: Set<UUID> = []
     @ObservationIgnored var scrollAccumulator: CGFloat = 0
     private static let historyLimit = 400
-    @ObservationIgnored private let folder = URL.applicationSupportDirectory.appending(path: "Trame", directoryHint: .isDirectory)
+    @ObservationIgnored private let folder = AppFolder.url
     @ObservationIgnored var pinch: CGFloat = 0
     @ObservationIgnored var pinchHandled = false
 

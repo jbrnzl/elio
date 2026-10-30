@@ -51,14 +51,16 @@ Requires macOS 26 and Xcode 26.
 
 ```sh
 ./build-app.sh
-open build/Trame.app
+open "build/Trame Bêta.app"
 ```
+
+Local builds are **Trame Bêta** (amber icon, bundle `fr.johann.trame.beta`): they never update themselves and keep their data in `~/Library/Application Support/Trame Bêta`, copied from the installed release's on first launch, so they can run next to the release. Website logins are not copied. `swift scripts/make-icon.swift --beta` redraws the beta icon.
 
 The app icon (an open frame) is drawn by `scripts/make-icon.swift` (`swift scripts/make-icon.swift [indigo|corail|graphite]` regenerates `Resources/AppIcon.icns`; `--preview out.png` compares the palettes).
 
 Data lives in `~/Library/Application Support/Trame` (threads, snapshots, and the text of visited pages).
 
-The local AI needs Apple Intelligence enabled. To try offline mode without cutting the network, launch with `open --env TRAME_FORCE_OFFLINE=1 build/Trame.app` and open an unreachable address such as `duckduckgo.invalid/?q=test`. `TRAME_SLEEP_SECONDS=5` shortens the page sleep delay for testing.
+The local AI needs Apple Intelligence enabled. To try offline mode without cutting the network, launch with `open --env TRAME_FORCE_OFFLINE=1 "build/Trame Bêta.app"` and open an unreachable address such as `duckduckgo.invalid/?q=test`. `TRAME_SLEEP_SECONDS=5` shortens the page sleep delay for testing.
 
 The first download asks macOS for access to your Downloads folder; Trame waits until you answer.
 

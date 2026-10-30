@@ -9,7 +9,7 @@ final class Favicons {
 
     private(set) var images: [String: NSImage] = [:]
     @ObservationIgnored private var requested: Set<String> = []
-    @ObservationIgnored private let folder = URL.applicationSupportDirectory.appending(path: "Trame/favicons", directoryHint: .isDirectory)
+    @ObservationIgnored private let folder = AppFolder.url.appending(path: "favicons", directoryHint: .isDirectory)
 
     func image(for url: URL?) -> NSImage? {
         guard let host = url?.host() else { return nil }

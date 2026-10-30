@@ -1,18 +1,33 @@
 #!/bin/zsh
-# Builds a release binary and wraps it in build/Trame.app, signed with the personal team (8U28828DZ7) only.
-# TRAME_RELEASE=1 requires a Developer ID certificate and adds a secure timestamp, as notarization needs.
+# Builds « Trame Bêta » (build/Trame Bêta.app) for local work, signed with the personal team (8U28828DZ7) only.
+# TRAME_RELEASE=1 builds the distributed « Trame » instead: Developer ID, secure timestamp, Sparkle updates.
 set -euo pipefail
 cd "$(dirname "$0")"
 TEAM=8U28828DZ7
 RELEASE=${TRAME_RELEASE:-0}
+if [[ $RELEASE == 1 ]]; then
+    NAME="Trame"
+    BUNDLE_ID=fr.johann.trame
+    ICON=AppIcon
+    EXTRA_KEYS="<key>SUFeedURL</key><string>https://github.com/jbrnzl/trame-releases/releases/latest/download/appcast.xml</string>
+    <key>SUPublicEDKey</key><string>crgOqCQi7fQJdN0JaUwSjA/18oRsM+5cKCN22O3S+eo=</string>
+    <key>SUEnableAutomaticChecks</key><true/>
+    <key>SUAutomaticallyUpdate</key><true/>
+    <key>SUScheduledCheckInterval</key><integer>21600</integer>"
+else
+    NAME="Trame Bêta"
+    BUNDLE_ID=fr.johann.trame.beta
+    ICON=AppIcon-Beta
+    EXTRA_KEYS="<key>TrameDataFolder</key><string>Trame Bêta</string>"
+fi
 
 swift build -c release
-APP=build/Trame.app
+APP="build/$NAME.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
 cp .build/release/Trame "$APP/Contents/MacOS/Trame"
 ditto .build/release/Sparkle.framework "$APP/Contents/Frameworks/Sparkle.framework"
-cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+cp "Resources/$ICON.icns" "$APP/Contents/Resources/AppIcon.icns"
 
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -20,20 +35,16 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <plist version="1.0">
 <dict>
     <key>CFBundleExecutable</key><string>Trame</string>
-    <key>CFBundleIdentifier</key><string>fr.johann.trame</string>
-    <key>CFBundleName</key><string>Trame</string>
-    <key>CFBundleDisplayName</key><string>Trame</string>
+    <key>CFBundleIdentifier</key><string>$BUNDLE_ID</string>
+    <key>CFBundleName</key><string>$NAME</string>
+    <key>CFBundleDisplayName</key><string>$NAME</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundleShortVersionString</key><string>$(cat VERSION)</string>
     <key>CFBundleVersion</key><string>$(date +%Y%m%d%H%M%S)</string>
     <key>LSMinimumSystemVersion</key><string>26.0</string>
     <key>NSHighResolutionCapable</key><true/>
-    <key>SUFeedURL</key><string>https://github.com/jbrnzl/trame-releases/releases/latest/download/appcast.xml</string>
-    <key>SUPublicEDKey</key><string>crgOqCQi7fQJdN0JaUwSjA/18oRsM+5cKCN22O3S+eo=</string>
-    <key>SUEnableAutomaticChecks</key><true/>
-    <key>SUAutomaticallyUpdate</key><true/>
-    <key>SUScheduledCheckInterval</key><integer>21600</integer>
+    $EXTRA_KEYS
     <key>NSAppTransportSecurity</key>
     <dict><key>NSAllowsArbitraryLoadsInWebContent</key><true/></dict>
     <key>NSCameraUsageDescription</key><string>Les sites que tu ouvres dans Trame (visio, appels) peuvent demander la caméra. Tu choisis à chaque fois.</string>

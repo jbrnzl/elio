@@ -1,5 +1,6 @@
 // Renders the "open frame" app icon.
 //   swift scripts/make-icon.swift [palette]          → Resources/AppIcon.icns (default palette: indigo)
+//   swift scripts/make-icon.swift --beta             → Resources/AppIcon-Beta.icns (amber, with a « BÊTA » badge)
 //   swift scripts/make-icon.swift --preview out.png  → every palette side by side, large and small
 import AppKit
 
@@ -24,6 +25,9 @@ let palettes = [
     Palette(name: "graphite", bgTop: c(0x2C2E35), bgBottom: c(0x101114), glow: c(0x6A7183, 0.45),
             edge: c(0x4F5562), mid: c(0xB3BAC7), center: c(0xFFFFFF),
             dotLight: coralDot.light, dotMid: coralDot.mid, dotDark: coralDot.dark),
+    Palette(name: "ambre", bgTop: c(0x2A2010), bgBottom: c(0x0E0A04), glow: c(0xB07A1F, 0.5),
+            edge: c(0x8A5A00), mid: c(0xF5B731), center: c(0xFFF1C9),
+            dotLight: c(0xC9D7FF), dotMid: c(0x4A63FF), dotDark: c(0x17208F)),
 ]
 
 let sRGB = CGColorSpace(name: CGColorSpace.sRGB)!
@@ -68,7 +72,7 @@ func mark(unit: CGFloat, center: CGPoint) -> CGPath {
 
 // framed: draws its own squircle, rim and drop shadow (previews only).
 // Not framed: full-bleed square, the shape macOS 26 expects so it applies its own mask instead of a gray plate.
-func render(_ palette: Palette, pixels: Int, framed: Bool = false) -> CGImage {
+func render(_ palette: Palette, pixels: Int, framed: Bool = false, badge: String? = nil) -> CGImage {
     let scale = CGFloat(pixels) / 1024
     let ctx = CGContext(data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0, space: sRGB,
                         bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
@@ -147,6 +151,24 @@ func render(_ palette: Palette, pixels: Int, framed: Bool = false) -> CGImage {
                            options: [.drawsAfterEndLocation])
     ctx.restoreGState()
 
+    // Unreadable below 64 px, where the amber palette alone tells the builds apart.
+    if let badge, pixels >= 64 {
+        let pill = CGRect(x: at(342, 0).x, y: at(0, 800).y, width: 340 * k, height: 84 * k)
+        ctx.addPath(CGPath(roundedRect: pill, cornerWidth: 42 * k, cornerHeight: 42 * k, transform: nil))
+        ctx.setFillColor(palette.center)
+        ctx.fillPath()
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: true)
+        let text = NSAttributedString(string: badge, attributes: [
+            .font: NSFont.systemFont(ofSize: 54 * k, weight: .heavy),
+            .foregroundColor: NSColor(cgColor: palette.edge)!,
+            .kern: 6 * k,
+        ])
+        let size = text.size()
+        text.draw(at: CGPoint(x: pill.midX - size.width / 2 + 3 * k, y: pill.midY - size.height / 2))
+        NSGraphicsContext.restoreGraphicsState()
+    }
+
     if framed {
         ctx.addPath(shape)
         ctx.setLineWidth(6)
@@ -166,6 +188,23 @@ func png(_ image: CGImage) -> Data {
 let arguments = Array(CommandLine.arguments.dropFirst())
 let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
 
+if arguments.first == "--preview-beta", arguments.count > 1 {
+    let beta = palettes.first { $0.name == "ambre" }!
+    let ctx = CGContext(data: nil, width: 1200, height: 620, bitsPerComponent: 8, bytesPerRow: 0, space: sRGB,
+                        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    ctx.setFillColor(c(0xECECEF))
+    ctx.fill(CGRect(x: 0, y: 0, width: 1200, height: 620))
+    ctx.draw(render(palettes[0], pixels: 512, framed: true), in: CGRect(x: 40, y: 80, width: 512, height: 512))
+    ctx.draw(render(beta, pixels: 512, framed: true, badge: "BÊTA"), in: CGRect(x: 600, y: 80, width: 512, height: 512))
+    for (i, px) in [128, 64, 32].enumerated() {
+        let x = CGFloat(60 + i * 160)
+        ctx.draw(render(palettes[0], pixels: px, framed: true), in: CGRect(x: x, y: 20, width: CGFloat(px) / 2, height: CGFloat(px) / 2))
+        ctx.draw(render(beta, pixels: px, framed: true, badge: "BÊTA"), in: CGRect(x: x + 600, y: 20, width: CGFloat(px) / 2, height: CGFloat(px) / 2))
+    }
+    try png(ctx.makeImage()!).write(to: URL(fileURLWithPath: arguments[1]))
+    exit(0)
+}
+
 if arguments.first == "--preview", arguments.count > 1 {
     let cell = 560, width = cell * palettes.count, height = 760
     let ctx = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: sRGB,
@@ -184,21 +223,23 @@ if arguments.first == "--preview", arguments.count > 1 {
     exit(0)
 }
 
-let palette = palettes.first { $0.name == (arguments.first ?? "indigo") } ?? palettes[0]
+let isBeta = arguments.first == "--beta"
+let palette = palettes.first { $0.name == (isBeta ? "ambre" : arguments.first ?? "indigo") } ?? palettes[0]
+let output = isBeta ? "AppIcon-Beta.icns" : "AppIcon.icns"
 let iconset = FileManager.default.temporaryDirectory.appending(path: "AppIcon.iconset")
 try? FileManager.default.removeItem(at: iconset)
 try FileManager.default.createDirectory(at: iconset, withIntermediateDirectories: true)
 for points in [16, 32, 128, 256, 512] {
     for factor in [1, 2] {
         let name = factor == 1 ? "icon_\(points)x\(points).png" : "icon_\(points)x\(points)@2x.png"
-        try png(render(palette, pixels: points * factor)).write(to: iconset.appending(path: name))
+        try png(render(palette, pixels: points * factor, badge: isBeta ? "BÊTA" : nil)).write(to: iconset.appending(path: name))
     }
 }
 let resources = root.appending(path: "Resources")
 try FileManager.default.createDirectory(at: resources, withIntermediateDirectories: true)
 let task = Process()
 task.executableURL = URL(fileURLWithPath: "/usr/bin/iconutil")
-task.arguments = ["-c", "icns", iconset.path, "-o", resources.appending(path: "AppIcon.icns").path]
+task.arguments = ["-c", "icns", iconset.path, "-o", resources.appending(path: output).path]
 try task.run()
 task.waitUntilExit()
-print(task.terminationStatus == 0 ? "OK → Resources/AppIcon.icns (\(palette.name))" : "iconutil failed")
+print(task.terminationStatus == 0 ? "OK → Resources/\(output) (\(palette.name))" : "iconutil failed")

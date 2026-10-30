@@ -6,9 +6,9 @@ import SwiftUI
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var store: Store?
     private var pendingURLs: [URL] = []
-    // Only a packaged app has a feed URL; `swift run` builds skip the updater.
+    // Only the release build has a feed URL; the beta and `swift run` builds never update themselves.
     let updater = SPUStandardUpdaterController(
-        startingUpdater: Bundle.main.object(forInfoDictionaryKey: "SUFeedURL") != nil,
+        startingUpdater: AppFolder.updatesEnabled,
         updaterDelegate: nil,
         userDriverDelegate: nil
     )
@@ -46,7 +46,9 @@ struct TrameApp: App {
         .defaultSize(width: 1280, height: 820)
         .commands {
             CommandGroup(after: .appInfo) {
-                Button("Rechercher les mises à jour…") { delegate.updater.checkForUpdates(nil) }
+                if AppFolder.updatesEnabled {
+                    Button("Rechercher les mises à jour…") { delegate.updater.checkForUpdates(nil) }
+                }
                 Button("Définir comme navigateur par défaut…") { store.makeDefaultBrowser() }
             }
             CommandGroup(replacing: .newItem) {
