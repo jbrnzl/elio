@@ -71,7 +71,7 @@ Builds are signed with the personal Apple team `8U28828DZ7` only; `scripts/signi
 One-time setup:
 
 1. A **Developer ID Application** certificate for team `8U28828DZ7` in the keychain (Xcode › Settings › Accounts › Manage Certificates).
-2. Notarization credentials: `xcrun notarytool store-credentials trame --apple-id <apple id> --team-id 8U28828DZ7` (with an app-specific password).
-3. The Sparkle signing key, already in the login keychain (account `fr.johann.trame`). Back it up with `.build/artifacts/sparkle/Sparkle/bin/generate_keys --account fr.johann.trame -x <file>`: without it, installed copies can no longer be updated.
+2. Notarization credentials: `xcrun notarytool store-credentials elio --apple-id <apple id> --team-id 8U28828DZ7` (with an app-specific password).
+3. The Sparkle signing key, already in the login keychain (account `fr.johann.elio`). Back it up with `.build/artifacts/sparkle/Sparkle/bin/generate_keys --account fr.johann.elio -x <file>`: without it, installed copies can no longer be updated.
 
 Then, from a clean commit: `./release.sh [version]` builds, notarizes, signs the update and publishes it as a GitHub release on `jbrnzl/elio-releases`. Testers download `Elio.dmg` once, open Elio from it and click Install; later versions arrive automatically.

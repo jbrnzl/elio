@@ -5,8 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 REPO=jbrnzl/elio-releases
 TEAM=8U28828DZ7
-# The notary profile and the Sparkle key keep the keychain names they had before the app was renamed.
-NOTARY_PROFILE=trame
+NOTARY_PROFILE=elio
 SPARKLE_BIN=.build/artifacts/sparkle/Sparkle/bin
 
 if [[ -n $(git status --porcelain) ]]; then
@@ -34,7 +33,7 @@ xcrun notarytool submit "$DMG" --keychain-profile "$NOTARY_PROFILE" --wait
 xcrun stapler staple "$DMG"
 spctl --assess --type open --context context:primary-signature --verbose "$DMG"
 
-SIGNATURE=$("$SPARKLE_BIN/sign_update" --account fr.johann.trame "$DMG")
+SIGNATURE=$("$SPARKLE_BIN/sign_update" --account fr.johann.elio "$DMG")
 cat > build/appcast.xml <<XML
 <?xml version="1.0" encoding="utf-8"?>
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">

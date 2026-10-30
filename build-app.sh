@@ -10,7 +10,7 @@ if [[ $RELEASE == 1 ]]; then
     BUNDLE_ID=fr.johann.elio
     ICON=AppIcon
     EXTRA_KEYS="<key>SUFeedURL</key><string>https://github.com/jbrnzl/elio-releases/releases/latest/download/appcast.xml</string>
-    <key>SUPublicEDKey</key><string>crgOqCQi7fQJdN0JaUwSjA/18oRsM+5cKCN22O3S+eo=</string>
+    <key>SUPublicEDKey</key><string>rBreQn5BYi3JvFFw7o04jnx8rYEgT7o2BFYcVF9fGwM=</string>
     <key>SUEnableAutomaticChecks</key><true/>
     <key>SUAutomaticallyUpdate</key><true/>
     <key>SUScheduledCheckInterval</key><integer>3600</integer>"
