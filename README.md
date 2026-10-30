@@ -61,3 +61,15 @@ Data lives in `~/Library/Application Support/Trame` (threads, snapshots, and the
 The local AI needs Apple Intelligence enabled. To try offline mode without cutting the network, launch with `open --env TRAME_FORCE_OFFLINE=1 build/Trame.app` and open an unreachable address such as `duckduckgo.invalid/?q=test`. `TRAME_SLEEP_SECONDS=5` shortens the page sleep delay for testing.
 
 The first download asks macOS for access to your Downloads folder; Trame waits until you answer.
+
+## Distribution
+
+Builds are signed with the personal Apple team `8U28828DZ7` only; `scripts/signing-identity.sh` refuses any other team's certificate. Updates ship through [Sparkle](https://sparkle-project.org): the app checks `https://github.com/jbrnzl/trame-releases/releases/latest/download/appcast.xml` every 6 hours and installs new versions by itself.
+
+One-time setup:
+
+1. A **Developer ID Application** certificate for team `8U28828DZ7` in the keychain (Xcode › Settings › Accounts › Manage Certificates).
+2. Notarization credentials: `xcrun notarytool store-credentials trame --apple-id <apple id> --team-id 8U28828DZ7` (with an app-specific password).
+3. The Sparkle signing key, already in the login keychain (account `fr.johann.trame`). Back it up with `.build/artifacts/sparkle/Sparkle/bin/generate_keys --account fr.johann.trame -x <file>`: without it, installed copies can no longer be updated.
+
+Then, from a clean commit: `./release.sh [version]` builds, notarizes, signs the update and publishes it as a GitHub release on `jbrnzl/trame-releases`. Testers download `Trame.zip` from the latest release once; later versions arrive automatically.

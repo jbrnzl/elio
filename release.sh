@@ -1,0 +1,55 @@
+#!/bin/zsh
+# Builds, notarizes and publishes a Trame update on jbrnzl/trame-releases; installed copies pick it up through Sparkle.
+# Usage: ./release.sh [short version, e.g. 0.3]
+set -euo pipefail
+cd "$(dirname "$0")"
+REPO=jbrnzl/trame-releases
+TEAM=8U28828DZ7
+NOTARY_PROFILE=trame
+SPARKLE_BIN=.build/artifacts/sparkle/Sparkle/bin
+
+[[ $# -ge 1 ]] && echo "$1" > VERSION
+if [[ -n $(git status --porcelain) ]]; then
+    echo "Commit your changes first: a release must match a commit." >&2
+    exit 1
+fi
+scripts/signing-identity.sh "Developer ID Application" > /dev/null || {
+    echo "No Developer ID Application certificate for team $TEAM." >&2
+    exit 1
+}
+
+TRAME_RELEASE=1 ./build-app.sh
+APP=build/Trame.app
+VERSION=$(cat VERSION)
+BUILD=$(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" "$APP/Contents/Info.plist")
+TAG="v$VERSION-$BUILD"
+ZIP=build/Trame.zip
+
+ditto -c -k --keepParent "$APP" "$ZIP"
+xcrun notarytool submit "$ZIP" --keychain-profile "$NOTARY_PROFILE" --wait
+xcrun stapler staple "$APP"
+spctl --assess --type execute --verbose "$APP"
+rm "$ZIP"
+ditto -c -k --keepParent "$APP" "$ZIP"
+
+SIGNATURE=$("$SPARKLE_BIN/sign_update" --account fr.johann.trame "$ZIP")
+cat > build/appcast.xml <<XML
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+  <channel>
+    <title>Trame</title>
+    <item>
+      <title>Trame $VERSION</title>
+      <pubDate>$(LC_ALL=C date -u "+%a, %d %b %Y %H:%M:%S +0000")</pubDate>
+      <sparkle:version>$BUILD</sparkle:version>
+      <sparkle:shortVersionString>$VERSION</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+      <enclosure url="https://github.com/$REPO/releases/download/$TAG/Trame.zip" type="application/octet-stream" $SIGNATURE />
+    </item>
+  </channel>
+</rss>
+XML
+
+gh release create "$TAG" "$ZIP" build/appcast.xml --repo "$REPO" --title "Trame $VERSION" --notes "Build $BUILD"
+curl -fsSL "https://github.com/$REPO/releases/latest/download/appcast.xml" | grep -q "<sparkle:version>$BUILD<" \
+    && echo "Published $TAG: installed copies will update within 6 hours."

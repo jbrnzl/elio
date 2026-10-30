@@ -1,13 +1,17 @@
 #!/bin/zsh
-# Builds a release binary and wraps it in build/Trame.app (ad-hoc signed).
+# Builds a release binary and wraps it in build/Trame.app, signed with the personal team (8U28828DZ7) only.
+# TRAME_RELEASE=1 requires a Developer ID certificate and adds a secure timestamp, as notarization needs.
 set -euo pipefail
 cd "$(dirname "$0")"
+TEAM=8U28828DZ7
+RELEASE=${TRAME_RELEASE:-0}
 
 swift build -c release
 APP=build/Trame.app
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
 cp .build/release/Trame "$APP/Contents/MacOS/Trame"
+ditto .build/release/Sparkle.framework "$APP/Contents/Frameworks/Sparkle.framework"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 
 cat > "$APP/Contents/Info.plist" <<PLIST
@@ -21,10 +25,15 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>CFBundleDisplayName</key><string>Trame</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
-    <key>CFBundleShortVersionString</key><string>0.1</string>
+    <key>CFBundleShortVersionString</key><string>$(cat VERSION)</string>
     <key>CFBundleVersion</key><string>$(date +%Y%m%d%H%M%S)</string>
     <key>LSMinimumSystemVersion</key><string>26.0</string>
     <key>NSHighResolutionCapable</key><true/>
+    <key>SUFeedURL</key><string>https://github.com/jbrnzl/trame-releases/releases/latest/download/appcast.xml</string>
+    <key>SUPublicEDKey</key><string>crgOqCQi7fQJdN0JaUwSjA/18oRsM+5cKCN22O3S+eo=</string>
+    <key>SUEnableAutomaticChecks</key><true/>
+    <key>SUAutomaticallyUpdate</key><true/>
+    <key>SUScheduledCheckInterval</key><integer>21600</integer>
     <key>NSAppTransportSecurity</key>
     <dict><key>NSAllowsArbitraryLoadsInWebContent</key><true/></dict>
     <key>NSCameraUsageDescription</key><string>Les sites que tu ouvres dans Trame (visio, appels) peuvent demander la caméra. Tu choisis à chaque fois.</string>
@@ -49,6 +58,30 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
-codesign --force --sign - "$APP"
+if IDENTITY=$(scripts/signing-identity.sh "Developer ID Application"); then
+    :
+elif [[ $RELEASE == 1 ]]; then
+    echo "No Developer ID Application certificate for team $TEAM in the keychain." >&2
+    exit 1
+else
+    IDENTITY=$(scripts/signing-identity.sh "Apple Development" || echo -)
+fi
+flags=(--force --options runtime --sign "$IDENTITY")
+[[ $RELEASE == 1 ]] && flags+=(--timestamp)
+SPARKLE="$APP/Contents/Frameworks/Sparkle.framework/Versions/B"
+codesign $flags "$SPARKLE/XPCServices/Installer.xpc"
+codesign $flags --preserve-metadata=entitlements "$SPARKLE/XPCServices/Downloader.xpc"
+codesign $flags "$SPARKLE/Autoupdate"
+codesign $flags "$SPARKLE/Updater.app"
+codesign $flags "$APP/Contents/Frameworks/Sparkle.framework"
+codesign $flags --entitlements Trame.entitlements "$APP"
+codesign --verify --deep --strict "$APP"
+if [[ $IDENTITY != - ]]; then
+    signed_team=$(codesign -dv "$APP" 2>&1 | sed -n 's/^TeamIdentifier=//p')
+    if [[ $signed_team != $TEAM ]]; then
+        echo "Signed with team '$signed_team', expected $TEAM." >&2
+        exit 1
+    fi
+fi
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$APP"
 echo "OK → $APP"

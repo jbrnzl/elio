@@ -1,10 +1,17 @@
 import AppKit
+import Sparkle
 import SwiftUI
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var store: Store?
     private var pendingURLs: [URL] = []
+    // Only a packaged app has a feed URL; `swift run` builds skip the updater.
+    let updater = SPUStandardUpdaterController(
+        startingUpdater: Bundle.main.object(forInfoDictionaryKey: "SUFeedURL") != nil,
+        updaterDelegate: nil,
+        userDriverDelegate: nil
+    )
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
@@ -39,6 +46,7 @@ struct TrameApp: App {
         .defaultSize(width: 1280, height: 820)
         .commands {
             CommandGroup(after: .appInfo) {
+                Button("Rechercher les mises à jour…") { delegate.updater.checkForUpdates(nil) }
                 Button("Définir comme navigateur par défaut…") { store.makeDefaultBrowser() }
             }
             CommandGroup(replacing: .newItem) {
