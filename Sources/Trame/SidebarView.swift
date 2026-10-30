@@ -3,6 +3,7 @@ import SwiftUI
 
 struct SidebarView: View {
     @Environment(Store.self) private var store
+    @Namespace private var spacesNS
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -114,19 +115,20 @@ struct SidebarView: View {
     private var spacesBar: some View {
         HStack(spacing: 4) {
             ForEach(Array(store.spaces.enumerated()), id: \.element.id) { index, space in
-                SpaceButton(space: space, active: space.id == store.activeSpaceID)
+                SpaceButton(space: space, active: space.id == store.activeSpaceID, ns: spacesNS)
                     .help(index < 9 ? "\(space.name) (⌃\(index + 1))" : space.name)
             }
             Button { store.newSpace() } label: {
                 Image(systemName: "plus")
                     .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 28, height: 28)
+                    .foregroundStyle(.tertiary)
+                    .frame(width: 30, height: 28)
             }
             .buttonStyle(.plain)
             .help("Nouvel espace")
         }
         .frame(maxWidth: .infinity)
+        .animation(.spring(duration: 0.3, bounce: 0.15), value: store.activeSpaceID)
         .padding(.top, 4)
     }
 }
@@ -135,26 +137,31 @@ private struct SpaceButton: View {
     @Environment(Store.self) private var store
     let space: Space
     let active: Bool
+    let ns: Namespace.ID
     @State private var hover = false
 
     var body: some View {
         Button { store.switchSpace(to: space.id) } label: {
             Text(space.emoji ?? String(space.name.prefix(1)))
-                .font(.system(size: 15))
-                .frame(width: 30, height: 30)
-                .background(active ? AnyShapeStyle(.tint.opacity(0.22)) : hover ? AnyShapeStyle(.primary.opacity(0.1)) : AnyShapeStyle(.clear),
-                            in: .circle)
-                .overlay {
-                    Circle().strokeBorder(.tint, lineWidth: 1.5).opacity(active ? 1 : 0)
+                .font(.system(size: 14))
+                .grayscale(active || hover ? 0 : 1)
+                .opacity(active ? 1 : hover ? 0.9 : 0.45)
+                .frame(width: 30, height: 28)
+                .background {
+                    if active {
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(.primary.opacity(0.09))
+                            .matchedGeometryEffect(id: "activeSpace", in: ns)
+                    } else if hover {
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(.primary.opacity(0.04))
+                    }
                 }
-                .scaleEffect(hover && !active ? 1.12 : 1)
-                .opacity(active || hover ? 1 : 0.6)
-                .contentShape(.circle)
+                .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .onHover { hover = $0 }
-        .animation(.spring(duration: 0.2, bounce: 0.3), value: hover)
-        .animation(.spring(duration: 0.25), value: active)
+        .animation(.easeOut(duration: 0.15), value: hover)
     }
 }
 
