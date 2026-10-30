@@ -135,6 +135,11 @@ struct WelcomeView: View {
 private struct WelcomePage: View {
     @Environment(Store.self) private var store
     let next: () -> Void
+    @State private var ring: CGFloat = 0
+    @State private var planet = false
+    @State private var moon = false
+    @State private var iconShown = false
+    @State private var drawingFaded = false
     @State private var shown = false
     @State private var float = false
 
@@ -147,15 +152,19 @@ private struct WelcomePage: View {
             RadialGradient(colors: [Color.primary.opacity(0.0), Color.primary.opacity(0.05)],
                            center: .init(x: 0.5, y: 0.38), startRadius: 80, endRadius: 700)
             VStack(spacing: 0) {
-                Image(nsImage: icon)
-                    .resizable()
-                    .interpolation(.high)
-                    .frame(width: 176, height: 176)
-                    .shadow(color: .black.opacity(0.18), radius: 24, y: 16)
-                    .offset(y: float ? -5 : 5)
-                    .scaleEffect(shown ? 1 : 0.85)
-                    .blur(radius: shown ? 0 : 10)
-                    .opacity(shown ? 1 : 0)
+                ZStack {
+                    Image(nsImage: icon)
+                        .resizable()
+                        .interpolation(.high)
+                        .frame(width: 176, height: 176)
+                        .shadow(color: .black.opacity(iconShown ? 0.18 : 0), radius: 24, y: 16)
+                        .scaleEffect(iconShown ? 1 : 0.92)
+                        .opacity(iconShown ? 1 : 0)
+                    OrbitDrawing(size: 176, ring: ring, planet: planet, moon: moon)
+                        .scaleEffect(iconShown ? 1 : 2.2)
+                        .opacity(drawingFaded ? 0 : 1)
+                }
+                .offset(y: float ? -5 : 5)
                 Text("Bienvenue dans Trame")
                     .font(.system(size: 44, weight: .bold))
                     .tracking(-1.2)
@@ -188,10 +197,32 @@ private struct WelcomePage: View {
                     .opacity(shown ? 1 : 0)
             }
         }
-        .onAppear {
-            withAnimation(.spring(duration: 1.0, bounce: 0.25).delay(0.1)) { shown = true }
-            withAnimation(.easeInOut(duration: 3.2).repeatForever(autoreverses: true).delay(1.1)) { float = true }
+        .task { await playOpening() }
+    }
+}
+
+extension WelcomePage {
+    // Orbit draws itself, the icon settles on top of it, then the words arrive.
+    fileprivate func playOpening() async {
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            ring = 1; planet = true; moon = true; iconShown = true; drawingFaded = true
+            withAnimation(.easeOut(duration: 0.4)) { shown = true }
+            return
         }
+        try? await Task.sleep(for: .milliseconds(250))
+        Chime.playOpening()
+        withAnimation(.easeInOut(duration: 1.1)) { ring = 1 }
+        try? await Task.sleep(for: .milliseconds(450))
+        withAnimation(.spring(duration: 0.7, bounce: 0.35)) { planet = true }
+        try? await Task.sleep(for: .milliseconds(500))
+        withAnimation(.spring(duration: 0.5, bounce: 0.55)) { moon = true }
+        try? await Task.sleep(for: .milliseconds(450))
+        withAnimation(.spring(duration: 0.7, bounce: 0.2)) { iconShown = true }
+        try? await Task.sleep(for: .milliseconds(250))
+        withAnimation(.easeOut(duration: 0.4)) { drawingFaded = true }
+        withAnimation(.spring(duration: 0.9, bounce: 0.2)) { shown = true }
+        try? await Task.sleep(for: .milliseconds(900))
+        withAnimation(.easeInOut(duration: 3.2).repeatForever(autoreverses: true)) { float = true }
     }
 }
 
