@@ -18,9 +18,19 @@ enum LocalAI {
     N’invente jamais de prix, d’horaires, de chiffres ni d’actualité.
     """
 
-    static var isAvailable: Bool {
-        if case .available = SystemLanguageModel.default.availability { return true }
-        return false
+    // Shown on any Mac that can run the model, even before it is ready, so people learn why it does not answer yet.
+    static var canOffer: Bool {
+        if case .unavailable(.deviceNotEligible) = SystemLanguageModel.default.availability { return false }
+        return true
+    }
+
+    static var shortStatus: String? {
+        switch SystemLanguageModel.default.availability {
+        case .available: nil
+        case .unavailable(.appleIntelligenceNotEnabled): "Active d’abord Apple Intelligence dans Réglages Système"
+        case .unavailable(.modelNotReady): "Le modèle d’Apple se télécharge encore"
+        case .unavailable: "Le modèle d’Apple n’est pas disponible"
+        }
     }
 
     static var unavailableReason: String? {
@@ -30,7 +40,7 @@ enum LocalAI {
         case .unavailable(.deviceNotEligible):
             return "Ce Mac ne peut pas faire tourner le modèle local d’Apple."
         case .unavailable(.appleIntelligenceNotEnabled):
-            return "Active Apple Intelligence dans les Réglages pour utiliser le modèle local."
+            return "Pour que je puisse répondre, active Apple Intelligence dans Réglages Système › Apple Intelligence et Siri."
         case .unavailable(.modelNotReady):
             return "Le modèle local se télécharge encore. Réessaie dans quelques minutes."
         case .unavailable:

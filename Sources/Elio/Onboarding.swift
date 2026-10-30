@@ -142,7 +142,7 @@ struct OnboardingCard: View {
     let step: OnboardingStep
 
     var body: some View {
-        let tasks = OnboardingStep.tasks(aiAvailable: LocalAI.isAvailable)
+        let tasks = OnboardingStep.tasks(aiAvailable: LocalAI.canOffer)
         let position = tasks.firstIndex(of: step) ?? 0
 
         VStack(alignment: .leading, spacing: 12) {

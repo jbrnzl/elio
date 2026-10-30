@@ -141,7 +141,7 @@ final class Store {
             }
             withAnimation(.spring(duration: 0.45, bounce: 0.2)) {
                 onboardingCompleted = false
-                onboardingStep = step.next(aiAvailable: LocalAI.isAvailable)
+                onboardingStep = step.next(aiAvailable: LocalAI.canOffer)
             }
             let queued = pendingOnboardingEvents
             pendingOnboardingEvents = []
@@ -620,10 +620,11 @@ final class Store {
                 + [bangHint].compactMap { $0 }
         }
         var rows: [CoucheRow] = []
-        let canAsk = LocalAI.isAvailable && activeSession?.url != nil
+        let canAsk = LocalAI.canOffer && activeSession?.url != nil
+        let aiStatus = LocalAI.shortStatus
         if q.isEmpty {
             if canAsk {
-                rows.append(CoucheRow(id: "summary", icon: "sparkles", title: "Résumer cette page", detail: "Sur ton Mac, sans connexion", badge: "Local", action: .summarize))
+                rows.append(CoucheRow(id: "summary", icon: "sparkles", title: "Résumer cette page", detail: aiStatus ?? "Sur ton Mac, sans connexion", badge: "Local", action: .summarize))
             }
             if let fil = activeFil {
                 let current = activeSession?.url
@@ -643,7 +644,7 @@ final class Store {
         if let bangHint { rows.append(bangHint) }
         if canAsk && !address {
             let askRow = CoucheRow(id: "ask", icon: "sparkles", title: "Demander à Elio « \(q) »",
-                                   detail: "Répond avec cette page et tes pages déjà vues", badge: "Local", action: .ask(q))
+                                   detail: aiStatus ?? "Répond avec cette page et tes pages déjà vues", badge: "Local", action: .ask(q))
             rows.insert(askRow, at: q.hasSuffix("?") ? 0 : 1)
         }
         let words = Self.fold(q).split(separator: " ").map(String.init)
