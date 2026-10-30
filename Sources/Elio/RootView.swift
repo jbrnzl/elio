@@ -189,7 +189,7 @@ struct RootView: View {
             // The sidebar has its own drag strip; over a bare page, only the buttons' corner moves the window.
             if windowChromeVisible && !store.sidebarVisible {
                 WindowDragArea()
-                    .frame(width: 80, height: 24)
+                    .frame(width: store.windowButtons.trailing + 10, height: store.windowButtons.center * 2)
                     .ignoresSafeArea()
             }
         }

@@ -66,6 +66,12 @@ struct WindowButtonsFrame: NSViewRepresentable {
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
+            // An empty toolbar makes the title bar taller, so macOS sets its buttons lower.
+            if let window, window.toolbar == nil {
+                window.toolbar = NSToolbar()
+                window.toolbarStyle = .unified
+                window.titlebarSeparatorStyle = .none
+            }
             DispatchQueue.main.async { self.report() }
         }
 
