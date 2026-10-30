@@ -33,6 +33,11 @@ final class Store {
     var folders: [Folder] = []
     var activeSpaceID: UUID?
     var awake: Set<UUID> = []
+    static let sidebarWidths: ClosedRange<CGFloat> = 220...440
+    static let defaultSidebarWidth: CGFloat = 264
+    var sidebarWidth = (UserDefaults.standard.object(forKey: "sidebarWidth") as? Double).map { CGFloat($0) } ?? Store.defaultSidebarWidth {
+        didSet { UserDefaults.standard.set(Double(sidebarWidth), forKey: "sidebarWidth") }
+    }
     var sidebarPinned = UserDefaults.standard.bool(forKey: "sidebarPinned") {
         didSet {
             UserDefaults.standard.set(sidebarPinned, forKey: "sidebarPinned")

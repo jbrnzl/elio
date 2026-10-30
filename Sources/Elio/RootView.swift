@@ -15,7 +15,7 @@ struct RootView: View {
     }
 
     // Floating panels center on the page, not on the window, while the sidebar is pinned beside it.
-    private var pageInset: CGFloat { store.sidebarPinned && store.sidebarVisible && !store.showFrise ? 264 : 0 }
+    private var pageInset: CGFloat { store.sidebarPinned && store.sidebarVisible && !store.showFrise ? store.sidebarWidth : 0 }
 
     var body: some View {
         ZStack {
@@ -48,7 +48,7 @@ struct RootView: View {
                     .fill(Color(nsColor: .windowBackgroundColor))
                     .shadow(color: .black.opacity(docked ? 0.16 : 0), radius: 5, y: 1)
             }
-            .padding(docked ? EdgeInsets(top: 8, leading: 260, bottom: 8, trailing: 8) : EdgeInsets())
+            .padding(docked ? EdgeInsets(top: 8, leading: store.sidebarWidth - 4, bottom: 8, trailing: 8) : EdgeInsets())
             .animation(.spring(duration: 0.3, bounce: 0.1), value: docked)
 
             if store.flipping, let id = store.activeID, let image = store.snapshots[id] {
@@ -63,7 +63,7 @@ struct RootView: View {
 
             if store.showFils {
                 FilsGridView(ns: ns)
-                    .padding(.leading, store.sidebarPinned && store.onboardingStep != .welcome ? 264 : 0)
+                    .padding(.leading, store.sidebarPinned && store.onboardingStep != .welcome ? store.sidebarWidth : 0)
                     .transition(.opacity)
             }
 
@@ -203,7 +203,7 @@ struct RootView: View {
             if docked {
                 WindowDragArea()
                     .frame(height: 8)
-                    .padding(.leading, 264)
+                    .padding(.leading, store.sidebarWidth)
                     .ignoresSafeArea()
             }
         }

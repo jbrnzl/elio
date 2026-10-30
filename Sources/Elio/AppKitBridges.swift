@@ -238,7 +238,7 @@ final class EventMonitor {
                 if location.x < 6 && !store.pointerAtLeftEdge {
                     store.pointerAtLeftEdge = true
                     store.onboard(.sidebarRevealed)
-                } else if location.x > 300 && store.pointerAtLeftEdge {
+                } else if location.x > store.sidebarWidth + 36 && store.pointerAtLeftEdge {
                     store.pointerAtLeftEdge = false
                 }
             }

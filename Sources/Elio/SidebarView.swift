@@ -70,7 +70,8 @@ struct SidebarView: View {
         .coordinateSpace(.named(SidebarDrag.space))
         .environment(drag)
         .padding(.bottom, 8)
-        .frame(width: 264)
+        .frame(width: store.sidebarWidth)
+        .overlay(alignment: .trailing) { SidebarResizeHandle() }
         .frame(maxHeight: .infinity)
         // Pinned, it sits on the window's own material; only the hover version floats over the page.
         .glassEffect(store.sidebarPinned ? .identity : .regular.tint(store.activeSpace?.color?.color.opacity(0.22)),
@@ -343,6 +344,35 @@ private struct FolderSection: View {
                 ForEach(pins) { ItemRow(fil: $0, indent: 16) }
             }
         }
+    }
+}
+
+// The sidebar's right edge: drag to resize, double-click to go back to the usual width.
+private struct SidebarResizeHandle: View {
+    @Environment(Store.self) private var store
+    @State private var start: CGFloat?
+
+    var body: some View {
+        Color.clear
+            .frame(width: 8)
+            .contentShape(.rect)
+            .pointerStyle(.frameResize(position: .trailing))
+            .gesture(
+                DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                    .onChanged { value in
+                        let from = start ?? store.sidebarWidth
+                        start = from
+                        let width = from + value.translation.width
+                        store.sidebarWidth = min(max(width, Store.sidebarWidths.lowerBound), Store.sidebarWidths.upperBound)
+                    }
+                    .onEnded { _ in start = nil }
+            )
+            .onTapGesture(count: 2) {
+                withAnimation(.snappy(duration: 0.25)) { store.sidebarWidth = Store.defaultSidebarWidth }
+            }
+            .help("Glisse pour élargir la barre, double-clique pour revenir à la taille habituelle")
+            .offset(x: 4)
+            .ignoresSafeArea()
     }
 }
 
