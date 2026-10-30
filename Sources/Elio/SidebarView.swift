@@ -104,36 +104,7 @@ struct SidebarView: View {
         }
         .padding(.trailing, 14)
         .padding(.bottom, 8)
-        .contextMenu {
-            if let space = store.activeSpace {
-                Button("Renommer l’espace…") {
-                    if let name = promptText("Renommer l’espace", value: space.name) { store.renameSpace(space.id, to: name) }
-                }
-                Menu("Couleur") {
-                    ForEach(SpaceColor.presets, id: \.0) { name, color in
-                        Button {
-                            store.setSpaceColor(space.id, to: color)
-                        } label: {
-                            Label { Text(name) } icon: { Image(nsImage: Self.swatch(color)) }
-                        }
-                    }
-                    Divider()
-                    Button("Aucune") { store.setSpaceColor(space.id, to: nil) }
-                }
-            }
-            Button("Nouvel espace") { store.newSpace() }
-            Divider()
-            Button("Importer depuis Arc") { Task { await store.importArc() } }
-        }
-    }
-
-    // Menus drop SwiftUI colors from their icons, so each swatch is drawn as a small image.
-    private static func swatch(_ color: SpaceColor) -> NSImage {
-        NSImage(size: NSSize(width: 12, height: 12), flipped: false) { rect in
-            NSColor(red: color.red, green: color.green, blue: color.blue, alpha: 1).setFill()
-            NSBezierPath(ovalIn: rect).fill()
-            return true
-        }
+        .contextMenu { SpaceMenu(space: store.activeSpace) }
     }
 
     private var favoritesGrid: some View {
@@ -205,6 +176,43 @@ private struct SpaceButton: View {
         .buttonStyle(.plain)
         .onHover { hover = $0 }
         .animation(.easeOut(duration: 0.15), value: hover)
+        .contextMenu { SpaceMenu(space: space) }
+    }
+}
+
+private struct SpaceMenu: View {
+    @Environment(Store.self) private var store
+    let space: Space?
+
+    var body: some View {
+        if let space {
+            Button("Renommer l’espace…") {
+                if let name = promptText("Renommer l’espace", value: space.name) { store.renameSpace(space.id, to: name) }
+            }
+            Menu("Couleur") {
+                ForEach(SpaceColor.presets, id: \.0) { name, color in
+                    Button {
+                        store.setSpaceColor(space.id, to: color)
+                    } label: {
+                        Label { Text(name) } icon: { Image(nsImage: Self.swatch(color)) }
+                    }
+                }
+                Divider()
+                Button("Aucune") { store.setSpaceColor(space.id, to: nil) }
+            }
+        }
+        Button("Nouvel espace") { store.newSpace() }
+        Divider()
+        Button("Importer depuis Arc") { Task { await store.importArc() } }
+    }
+
+    // Menus drop SwiftUI colors from their icons, so each swatch is drawn as a small image.
+    private static func swatch(_ color: SpaceColor) -> NSImage {
+        NSImage(size: NSSize(width: 12, height: 12), flipped: false) { rect in
+            NSColor(red: color.red, green: color.green, blue: color.blue, alpha: 1).setFill()
+            NSBezierPath(ovalIn: rect).fill()
+            return true
+        }
     }
 }
 

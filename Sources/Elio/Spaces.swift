@@ -94,7 +94,7 @@ extension Store {
         spaces.append(space)
         switchSpace(to: space.id)
         sidebarPinned = true
-        showToast("Nouvel espace créé. Renomme-le d’un clic droit dans la barre latérale.")
+        showToast("Nouvel espace créé. Renomme-le d’un clic droit sur son icône, en bas de la barre latérale.")
     }
 
     func setSpaceColor(_ id: UUID, to color: SpaceColor?) {
