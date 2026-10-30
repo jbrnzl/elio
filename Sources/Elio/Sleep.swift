@@ -3,7 +3,7 @@ import WebKit
 
 // Pages you are not looking at are released after a while: the snapshot stays, the page reloads when you come back.
 extension Store {
-    static let sleepAfter: TimeInterval = ProcessInfo.processInfo.environment["TRAME_SLEEP_SECONDS"].flatMap(TimeInterval.init) ?? 15 * 60
+    static let sleepAfter: TimeInterval = ProcessInfo.processInfo.environment["ELIO_SLEEP_SECONDS"].flatMap(TimeInterval.init) ?? 15 * 60
     static let maxAwake = 8
 
     func startSleepTimer() {

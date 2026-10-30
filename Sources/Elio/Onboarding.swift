@@ -222,9 +222,9 @@ struct OnboardingDoneView: View {
                             Image(nsImage: icon).resizable().frame(width: 32, height: 32)
                         }
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Faire de Trame ton navigateur par défaut")
+                            Text("Faire d’Elio ton navigateur par défaut")
                                 .font(.system(size: 13, weight: .semibold))
-                            Text("Les liens ouverts depuis Mail, Slack ou tes autres apps arriveront dans Trame.")
+                            Text("Les liens ouverts depuis Mail, Slack ou tes autres apps arriveront dans Elio.")
                                 .font(.system(size: 12))
                                 .foregroundStyle(.secondary)
                         }

@@ -86,7 +86,7 @@ struct SettingsView: View {
                             .font(.caption)
                             .foregroundStyle(.red)
                     } else {
-                        Text("Mets %s à l’endroit où va ta recherche. Tant que l’adresse n’est pas valide, Trame utilise DuckDuckGo.")
+                        Text("Mets %s à l’endroit où va ta recherche. Tant que l’adresse n’est pas valide, Elio utilise DuckDuckGo.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }

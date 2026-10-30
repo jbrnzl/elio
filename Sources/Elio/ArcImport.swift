@@ -150,7 +150,7 @@ extension Store {
         save()
         sidebarPinned = true
         if addedPins == 0 && addedSpaces == 0 {
-            showToast("Tout ton Arc est déjà dans Trame.")
+            showToast("Tout ton Arc est déjà dans Elio.")
         } else {
             showToast("Importé depuis Arc : \(Self.count(addedSpaces, "espace")), \(Self.count(addedPins, "épingle")).")
         }

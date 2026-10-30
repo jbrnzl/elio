@@ -1,10 +1,11 @@
 #!/bin/zsh
-# Builds, notarizes and publishes a Trame update on jbrnzl/trame-releases; installed copies pick it up through Sparkle.
+# Builds, notarizes and publishes an Elio update on jbrnzl/elio-releases; installed copies pick it up through Sparkle.
 # Usage: ./release.sh [short version, e.g. 0.3]
 set -euo pipefail
 cd "$(dirname "$0")"
-REPO=jbrnzl/trame-releases
+REPO=jbrnzl/elio-releases
 TEAM=8U28828DZ7
+# The notary profile and the Sparkle key keep the keychain names they had before the app was renamed.
 NOTARY_PROFILE=trame
 SPARKLE_BIN=.build/artifacts/sparkle/Sparkle/bin
 
@@ -21,12 +22,12 @@ scripts/signing-identity.sh "Developer ID Application" > /dev/null || {
     exit 1
 }
 
-TRAME_RELEASE=1 ./build-app.sh
-APP=build/Trame.app
+ELIO_RELEASE=1 ./build-app.sh
+APP=build/Elio.app
 VERSION=$(cat VERSION)
 BUILD=$(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" "$APP/Contents/Info.plist")
 TAG="v$VERSION-$BUILD"
-DMG=build/Trame.dmg
+DMG=build/Elio.dmg
 
 scripts/make-dmg.sh "$APP" "$DMG" "$(scripts/signing-identity.sh "Developer ID Application")"
 xcrun notarytool submit "$DMG" --keychain-profile "$NOTARY_PROFILE" --wait
@@ -38,19 +39,19 @@ cat > build/appcast.xml <<XML
 <?xml version="1.0" encoding="utf-8"?>
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
   <channel>
-    <title>Trame</title>
+    <title>Elio</title>
     <item>
-      <title>Trame $VERSION</title>
+      <title>Elio $VERSION</title>
       <pubDate>$(LC_ALL=C date -u "+%a, %d %b %Y %H:%M:%S +0000")</pubDate>
       <sparkle:version>$BUILD</sparkle:version>
       <sparkle:shortVersionString>$VERSION</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-      <enclosure url="https://github.com/$REPO/releases/download/$TAG/Trame.dmg" type="application/octet-stream" $SIGNATURE />
+      <enclosure url="https://github.com/$REPO/releases/download/$TAG/Elio.dmg" type="application/octet-stream" $SIGNATURE />
     </item>
   </channel>
 </rss>
 XML
 
-gh release create "$TAG" "$DMG" build/appcast.xml --repo "$REPO" --title "Trame $VERSION" --notes "Build $BUILD"
+gh release create "$TAG" "$DMG" build/appcast.xml --repo "$REPO" --title "Elio $VERSION" --notes "Build $BUILD"
 curl -fsSL "https://github.com/$REPO/releases/latest/download/appcast.xml" | grep -q "<sparkle:version>$BUILD<" \
-    && echo "Published $TAG: installed copies will update within 6 hours."
+    && echo "Published $TAG: installed copies will update within the hour."

@@ -41,7 +41,7 @@ struct WelcomePage: View {
     @State private var shown = false
     @State private var float = false
 
-    private let words = ["Bienvenue", "dans", "Trame"]
+    private let words = ["Bienvenue", "dans", "Elio"]
 
     var body: some View {
         ZStack {

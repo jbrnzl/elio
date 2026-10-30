@@ -1,11 +1,11 @@
 import AppKit
 
-// Opened straight from the disk image or from Downloads, Trame offers to install itself: it copies
+// Opened straight from the disk image or from Downloads, Elio offers to install itself: it copies
 // itself into Applications, ejects the disk image and opens again from there.
 @MainActor
 enum AppMover {
     // Lets a test install somewhere harmless instead of the real Applications folder.
-    private static let testFolder = ProcessInfo.processInfo.environment["TRAME_INSTALL_DIR"]
+    private static let testFolder = ProcessInfo.processInfo.environment["ELIO_INSTALL_DIR"]
 
     private(set) static var isPrompting = false
     private static var afterPrompt: [() -> Void] = []
@@ -28,8 +28,8 @@ enum AppMover {
 
         NSApp.activate()
         let alert = NSAlert()
-        alert.messageText = "Installer Trame dans Applications ?"
-        alert.informativeText = "Trame s’y copie, range l’image disque et se rouvre toute seule. Tu n’as rien d’autre à faire."
+        alert.messageText = "Installer Elio dans Applications ?"
+        alert.informativeText = "Elio s’y copie, range l’image disque et se rouvre tout seul. Tu n’as rien d’autre à faire."
         alert.addButton(withTitle: "Installer")
         alert.addButton(withTitle: "Pas maintenant")
         isPrompting = true
@@ -50,8 +50,8 @@ enum AppMover {
             try files.copyItem(at: bundle, to: destination)
         } catch {
             let alert = NSAlert()
-            alert.messageText = "Trame n’a pas pu s’installer"
-            alert.informativeText = "Glisse l’icône de Trame dans le dossier Applications, puis ouvre-la depuis là."
+            alert.messageText = "Elio n’a pas pu s’installer"
+            alert.informativeText = "Glisse l’icône d’Elio dans le dossier Applications, puis ouvre-le depuis là."
             alert.runModal()
             return
         }

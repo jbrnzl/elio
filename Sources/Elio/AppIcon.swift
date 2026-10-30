@@ -23,7 +23,7 @@ enum AppIconChoice: String, CaseIterable, Identifiable {
     }
 }
 
-// Swaps the Dock icon while Trame runs; Finder and a closed app keep the bundle's own icon.
+// Swaps the Dock icon while Elio runs; Finder and a closed app keep the bundle's own icon.
 @MainActor
 enum AppIconSwitcher {
     private static var observation: NSKeyValueObservation?

@@ -2,16 +2,16 @@
 import PackageDescription
 
 let package = Package(
-    name: "Trame",
+    name: "Elio",
     platforms: [.macOS(.v26)],
     dependencies: [
         .package(url: "https://github.com/sparkle-project/Sparkle", from: "2.7.0")
     ],
     targets: [
         .executableTarget(
-            name: "Trame",
+            name: "Elio",
             dependencies: [.product(name: "Sparkle", package: "Sparkle")],
-            path: "Sources/Trame",
+            path: "Sources/Elio",
             linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]
         )
     ]

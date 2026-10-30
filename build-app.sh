@@ -1,31 +1,31 @@
 #!/bin/zsh
-# Builds « Trame Bêta » (build/Trame Bêta.app) for local work, signed with the personal team (8U28828DZ7) only.
-# TRAME_RELEASE=1 builds the distributed « Trame » instead: Developer ID, secure timestamp, Sparkle updates.
+# Builds « Elio Bêta » (build/Elio Bêta.app) for local work, signed with the personal team (8U28828DZ7) only.
+# ELIO_RELEASE=1 builds the distributed « Elio » instead: Developer ID, secure timestamp, Sparkle updates.
 set -euo pipefail
 cd "$(dirname "$0")"
 TEAM=8U28828DZ7
-RELEASE=${TRAME_RELEASE:-0}
+RELEASE=${ELIO_RELEASE:-0}
 if [[ $RELEASE == 1 ]]; then
-    NAME="Trame"
-    BUNDLE_ID=fr.johann.trame
+    NAME="Elio"
+    BUNDLE_ID=fr.johann.elio
     ICON=AppIcon
-    EXTRA_KEYS="<key>SUFeedURL</key><string>https://github.com/jbrnzl/trame-releases/releases/latest/download/appcast.xml</string>
+    EXTRA_KEYS="<key>SUFeedURL</key><string>https://github.com/jbrnzl/elio-releases/releases/latest/download/appcast.xml</string>
     <key>SUPublicEDKey</key><string>crgOqCQi7fQJdN0JaUwSjA/18oRsM+5cKCN22O3S+eo=</string>
     <key>SUEnableAutomaticChecks</key><true/>
     <key>SUAutomaticallyUpdate</key><true/>
     <key>SUScheduledCheckInterval</key><integer>3600</integer>"
 else
-    NAME="Trame Bêta"
-    BUNDLE_ID=fr.johann.trame.beta
+    NAME="Elio Bêta"
+    BUNDLE_ID=fr.johann.elio.beta
     ICON=AppIcon-Beta
-    EXTRA_KEYS="<key>TrameDataFolder</key><string>Trame Bêta</string>"
+    EXTRA_KEYS="<key>ElioDataFolder</key><string>Elio Bêta</string>"
 fi
 
 swift build -c release
 APP="build/$NAME.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
-cp .build/release/Trame "$APP/Contents/MacOS/Trame"
+cp .build/release/Elio "$APP/Contents/MacOS/Elio"
 ditto .build/release/Sparkle.framework "$APP/Contents/Frameworks/Sparkle.framework"
 cp "Resources/$ICON.icns" "$APP/Contents/Resources/AppIcon.icns"
 rm -rf "$APP/Contents/Resources/Icons" && cp -R Resources/Icons "$APP/Contents/Resources/Icons"
@@ -35,7 +35,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleExecutable</key><string>Trame</string>
+    <key>CFBundleExecutable</key><string>Elio</string>
     <key>CFBundleIdentifier</key><string>$BUNDLE_ID</string>
     <key>CFBundleName</key><string>$NAME</string>
     <key>CFBundleDisplayName</key><string>$NAME</string>
@@ -48,8 +48,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     $EXTRA_KEYS
     <key>NSAppTransportSecurity</key>
     <dict><key>NSAllowsArbitraryLoadsInWebContent</key><true/></dict>
-    <key>NSCameraUsageDescription</key><string>Les sites que tu ouvres dans Trame (visio, appels) peuvent demander la caméra. Tu choisis à chaque fois.</string>
-    <key>NSMicrophoneUsageDescription</key><string>Les sites que tu ouvres dans Trame (visio, appels) peuvent demander le micro. Tu choisis à chaque fois.</string>
+    <key>NSCameraUsageDescription</key><string>Les sites que tu ouvres dans Elio (visio, appels) peuvent demander la caméra. Tu choisis à chaque fois.</string>
+    <key>NSMicrophoneUsageDescription</key><string>Les sites que tu ouvres dans Elio (visio, appels) peuvent demander le micro. Tu choisis à chaque fois.</string>
     <key>CFBundleURLTypes</key>
     <array>
         <dict>
@@ -86,7 +86,7 @@ codesign $flags --preserve-metadata=entitlements "$SPARKLE/XPCServices/Downloade
 codesign $flags "$SPARKLE/Autoupdate"
 codesign $flags "$SPARKLE/Updater.app"
 codesign $flags "$APP/Contents/Frameworks/Sparkle.framework"
-codesign $flags --entitlements Trame.entitlements "$APP"
+codesign $flags --entitlements Elio.entitlements "$APP"
 codesign --verify --deep --strict "$APP"
 if [[ $IDENTITY != - ]]; then
     signed_team=$(codesign -dv "$APP" 2>&1 | sed -n 's/^TeamIdentifier=//p')

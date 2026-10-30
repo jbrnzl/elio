@@ -10,7 +10,7 @@ struct Source: Identifiable {
 
 enum LocalAI {
     static let instructions = """
-    Tu es l’assistant local du navigateur Trame. Tu tournes sur le Mac de l’utilisateur, sans connexion.
+    Tu es l’assistant local du navigateur Elio. Tu tournes sur le Mac de l’utilisateur, sans connexion.
     Réponds en français, en 2 à 5 phrases courtes, ou en 3 points courts si on te demande un résumé.
     Appuie-toi d’abord sur les extraits de pages fournis et cite-les avec leur numéro, par exemple [1].
     Si les extraits ne répondent pas à la question, dis-le en une phrase, puis donne ce que tu sais \

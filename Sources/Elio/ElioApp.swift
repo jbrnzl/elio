@@ -19,7 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         updateWatcher.updater = updater.updater
         if AppFolder.updatesEnabled { updateWatcher.watchActivation() }
         // Shows the update pill without a real release, to check how it looks.
-        if let version = ProcessInfo.processInfo.environment["TRAME_FAKE_UPDATE"] {
+        if let version = ProcessInfo.processInfo.environment["ELIO_FAKE_UPDATE"] {
             UpdateState.shared.ready = UpdateState.Ready(version: version) {}
         }
     }
@@ -46,12 +46,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 @main
-struct TrameApp: App {
+struct ElioApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var store = Store()
 
     var body: some Scene {
-        Window("Trame", id: "main") {
+        Window("Elio", id: "main") {
             RootView()
                 .environment(store)
                 .frame(minWidth: 720, minHeight: 480)

@@ -131,7 +131,7 @@ struct OfflineView: View {
         model = answer
         let sources = store.sources(for: intent.question, host: intent.host)
         if sources.isEmpty && !intent.isSearch {
-            answer.fail("Tu n’as encore jamais ouvert ce site dans Trame, je n’en ai donc aucune copie.")
+            answer.fail("Tu n’as encore jamais ouvert ce site dans Elio, je n’en ai donc aucune copie.")
         } else {
             answer.run(question: intent.question, sources: sources)
         }

@@ -215,7 +215,7 @@ final class IntroModel {
 private struct IntroScene: View {
     let model: IntroModel
 
-    private let title = ["Bienvenue", "dans", "Trame"]
+    private let title = ["Bienvenue", "dans", "Elio"]
     private let violet = Color(red: 0.55, green: 0.42, blue: 0.98)
 
     var body: some View {

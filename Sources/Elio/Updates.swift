@@ -23,7 +23,7 @@ final class UpdateWatcher: NSObject, SPUUpdaterDelegate {
     private var lastCheck = Date.distantPast
     private var activation: NSObjectProtocol?
 
-    // Coming back to Trame checks again, at most every ten minutes, so a release shows up within moments.
+    // Coming back to Elio checks again, at most every ten minutes, so a release shows up within moments.
     func watchActivation() {
         activation = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.checkIfDue() }
@@ -75,6 +75,6 @@ struct UpdatePill: View {
         .buttonStyle(.plain)
         .onHover { hover = $0 }
         .animation(.easeOut(duration: 0.15), value: hover)
-        .help("Trame se ferme une seconde et se rouvre sur tes pages")
+        .help("Elio se ferme une seconde et se rouvre sur tes pages")
     }
 }

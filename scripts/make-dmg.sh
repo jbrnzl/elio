@@ -10,6 +10,6 @@ trap 'rm -rf "$staging"' EXIT
 ditto "$app" "$staging/$(basename "$app")"
 ln -s /Applications "$staging/Applications"
 rm -f "$dmg"
-hdiutil create -quiet -volname Trame -srcfolder "$staging" -fs APFS -format ULFO "$dmg"
+hdiutil create -quiet -volname Elio -srcfolder "$staging" -fs APFS -format ULFO "$dmg"
 [[ -n $identity ]] && codesign --force --timestamp --sign "$identity" "$dmg"
 exit 0

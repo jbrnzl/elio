@@ -190,7 +190,7 @@ struct EmptyStart: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            Text(store.activeSpace.map { "\($0.emoji ?? "") \($0.name)" } ?? "Trame")
+            Text(store.activeSpace.map { "\($0.emoji ?? "") \($0.name)" } ?? "Elio")
                 .font(.system(size: 34, weight: .semibold))
             Text("⌘T pour un nouveau fil · ⌘S pour la barre latérale · ⌘K pour la couche")
                 .foregroundStyle(.secondary)

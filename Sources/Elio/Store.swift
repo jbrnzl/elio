@@ -48,7 +48,7 @@ final class Store {
 
     @ObservationIgnored private var pathMonitor: NWPathMonitor?
     @ObservationIgnored private var pageTexts: [UUID: String] = [:]
-    @ObservationIgnored private let forceOffline = ProcessInfo.processInfo.environment["TRAME_FORCE_OFFLINE"] != nil
+    @ObservationIgnored private let forceOffline = ProcessInfo.processInfo.environment["ELIO_FORCE_OFFLINE"] != nil
 
     @ObservationIgnored var sessions: [UUID: FilSession] = [:]
     @ObservationIgnored private var historyImages: [UUID: NSImage] = [:]
@@ -208,13 +208,13 @@ final class Store {
 
     func makeDefaultBrowser() {
         guard !isDefaultBrowser else {
-            showToast("Trame est déjà ton navigateur par défaut.")
+            showToast("Elio est déjà ton navigateur par défaut.")
             return
         }
         Task {
             do {
                 try await NSWorkspace.shared.setDefaultApplication(at: Bundle.main.bundleURL, toOpenURLsWithScheme: "http")
-                showToast(isDefaultBrowser ? "Trame est maintenant ton navigateur par défaut." : "Navigateur par défaut inchangé.")
+                showToast(isDefaultBrowser ? "Elio est maintenant ton navigateur par défaut." : "Navigateur par défaut inchangé.")
             } catch {
                 showToast("Navigateur par défaut inchangé : \(error.localizedDescription)")
             }
@@ -397,7 +397,7 @@ final class Store {
             let online = path.status == .satisfied
             Task { @MainActor in self?.setOnline(online) }
         }
-        monitor.start(queue: DispatchQueue(label: "trame.network"))
+        monitor.start(queue: DispatchQueue(label: "elio.network"))
         pathMonitor = monitor
         isOnline = !forceOffline
     }
@@ -605,7 +605,7 @@ final class Store {
                               detail: [address ? nil : "Avec \(SearchEngine.current.name)", activeFil.map { "dans le fil « \($0.title) »" }]
                                 .compactMap { $0 }.joined(separator: " · "), badge: "Direct", action: .open(q)))
         if canAsk && !address {
-            let askRow = CoucheRow(id: "ask", icon: "sparkles", title: "Demander à Trame « \(q) »",
+            let askRow = CoucheRow(id: "ask", icon: "sparkles", title: "Demander à Elio « \(q) »",
                                    detail: "Répond avec cette page et tes pages déjà vues", badge: "Local", action: .ask(q))
             rows.insert(askRow, at: q.hasSuffix("?") ? 0 : 1)
         }
@@ -640,7 +640,7 @@ final class Store {
         }
         let browserWords = ["defaut", "navigateur", "default", "browser"]
         if words.contains(where: { word in word.count >= 4 && browserWords.contains { $0.hasPrefix(word) || word.hasPrefix($0) } }) {
-            rows.insert(CoucheRow(id: "default-browser", icon: "safari", title: "Faire de Trame mon navigateur par défaut",
+            rows.insert(CoucheRow(id: "default-browser", icon: "safari", title: "Faire d’Elio mon navigateur par défaut",
                                   detail: isDefaultBrowser ? "C’est déjà le cas" : "macOS te demandera de confirmer",
                                   badge: "Réglage", action: .defaultBrowser), at: 0)
         }

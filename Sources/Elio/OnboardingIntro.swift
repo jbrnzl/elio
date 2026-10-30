@@ -161,7 +161,7 @@ private struct ArcPage: View {
     var body: some View {
         IntroScaffold(
             title: "Récupère tes espaces Arc",
-            subtitle: "Trame reprend tes espaces, tes dossiers et tes épingles tels qu’ils sont dans Arc. Arc n’est pas modifié.",
+            subtitle: "Elio reprend tes espaces, tes dossiers et tes épingles tels qu’ils sont dans Arc. Arc n’est pas modifié.",
             page: position,
             secondary: ("Continuer sans importer", next),
             primary: ("Importer depuis Arc", {
