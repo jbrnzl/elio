@@ -57,41 +57,79 @@ struct SidebarView: View {
         .frame(width: 264)
         .frame(maxHeight: .infinity)
         // Pinned, it sits on the window's own material; only the hover version floats over the page.
-        .glassEffect(store.sidebarPinned ? .identity : .regular,
+        .glassEffect(store.sidebarPinned ? .identity : .regular.tint(store.activeSpace?.color?.color.opacity(0.22)),
                      in: UnevenRoundedRectangle(bottomTrailingRadius: 18, topTrailingRadius: 18))
         .ignoresSafeArea()
         .onHover { store.sidebarHovered = $0 }
     }
 
     private var header: some View {
-        HStack(spacing: 8) {
-            Text(store.activeSpace?.emoji ?? "✳️")
-            Text(store.activeSpace?.name ?? "")
-                .font(.system(size: 13, weight: .semibold))
-                .lineLimit(1)
-            Spacer()
-            Button { store.sidebarPinned.toggle() } label: {
-                Image(systemName: store.sidebarPinned ? "pin.fill" : "pin")
-                    .foregroundStyle(store.sidebarPinned ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 14) {
+                Button { store.sidebarPinned.toggle() } label: {
+                    Image(systemName: "sidebar.left")
+                        .foregroundStyle(store.sidebarPinned ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+                }
+                .help(store.sidebarPinned ? "Laisser la barre se cacher (⌘S)" : "Garder la barre ouverte (⌘S)")
+                Spacer()
+                let session = store.activeSession
+                Button { session?.webView.goBack() } label: { Image(systemName: "chevron.left") }
+                    .disabled(session?.canGoBack != true)
+                    .help("Page précédente (⌘[)")
+                Button { session?.webView.goForward() } label: { Image(systemName: "chevron.right") }
+                    .disabled(session?.canGoForward != true)
+                    .help("Page suivante (⌘])")
+                Button { session?.webView.reload() } label: { Image(systemName: "arrow.clockwise") }
+                    .disabled(session == nil)
+                    .help("Recharger (⌘R)")
             }
             .buttonStyle(.plain)
-            .help(store.sidebarPinned ? "Laisser la barre se cacher (⌘S)" : "Garder la barre ouverte (⌘S)")
+            .font(.system(size: 13, weight: .medium))
+            .foregroundStyle(.secondary)
+            .frame(height: 18)
+            // Leaves room for the window's close, minimize and zoom buttons on the same row.
+            .padding(.leading, 78)
+            .background(WindowDragArea().padding(.top, -7))
+
+            HStack(spacing: 8) {
+                Text(store.activeSpace?.emoji ?? "🪐")
+                Text(store.activeSpace?.name ?? "")
+                    .font(.system(size: 13, weight: .semibold))
+                    .lineLimit(1)
+            }
+            .padding(.leading, 14)
         }
-        .frame(height: 18)
-        // Leaves room for the window's close, minimize and zoom buttons on the same row.
-        .padding(.leading, 78)
         .padding(.trailing, 14)
         .padding(.bottom, 8)
-        .background(WindowDragArea().padding(.top, -7))
         .contextMenu {
             if let space = store.activeSpace {
                 Button("Renommer l’espace…") {
                     if let name = promptText("Renommer l’espace", value: space.name) { store.renameSpace(space.id, to: name) }
                 }
+                Menu("Couleur") {
+                    ForEach(SpaceColor.presets, id: \.0) { name, color in
+                        Button {
+                            store.setSpaceColor(space.id, to: color)
+                        } label: {
+                            Label { Text(name) } icon: { Image(nsImage: Self.swatch(color)) }
+                        }
+                    }
+                    Divider()
+                    Button("Aucune") { store.setSpaceColor(space.id, to: nil) }
+                }
             }
             Button("Nouvel espace") { store.newSpace() }
             Divider()
-            Button("Importer depuis Arc") { store.importFromArc() }
+            Button("Importer depuis Arc") { Task { await store.importArc() } }
+        }
+    }
+
+    // Menus drop SwiftUI colors from their icons, so each swatch is drawn as a small image.
+    private static func swatch(_ color: SpaceColor) -> NSImage {
+        NSImage(size: NSSize(width: 12, height: 12), flipped: false) { rect in
+            NSColor(red: color.red, green: color.green, blue: color.blue, alpha: 1).setFill()
+            NSBezierPath(ovalIn: rect).fill()
+            return true
         }
     }
 
@@ -152,6 +190,7 @@ private struct SpaceButton: View {
                     if active {
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
                             .fill(Color.raised)
+                            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).fill((space.color?.color ?? .clear).opacity(0.3)))
                             .shadow(color: .black.opacity(0.1), radius: 1.5, y: 1)
                             .matchedGeometryEffect(id: "activeSpace", in: ns)
                     } else if hover {

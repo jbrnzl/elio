@@ -97,6 +97,12 @@ extension Store {
         showToast("Nouvel espace créé. Renomme-le d’un clic droit dans la barre latérale.")
     }
 
+    func setSpaceColor(_ id: UUID, to color: SpaceColor?) {
+        guard let i = spaces.firstIndex(where: { $0.id == id }) else { return }
+        withAnimation(.easeInOut(duration: 0.3)) { spaces[i].color = color }
+        save()
+    }
+
     func renameSpace(_ id: UUID, to name: String) {
         guard let i = spaces.firstIndex(where: { $0.id == id }), !name.trimmingCharacters(in: .whitespaces).isEmpty else { return }
         spaces[i].name = name

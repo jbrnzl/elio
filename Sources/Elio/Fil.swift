@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 
 struct Visit: Codable, Hashable, Identifiable {
     var id = UUID()
@@ -55,6 +56,26 @@ struct Space: Codable, Hashable, Identifiable {
     // Top-level sidebar order: pin and folder ids.
     var layout: [UUID] = []
     var lastActiveID: UUID?
+    var color: SpaceColor?
+}
+
+struct SpaceColor: Codable, Hashable {
+    var red: Double
+    var green: Double
+    var blue: Double
+
+    var color: Color { Color(red: red, green: green, blue: blue) }
+
+    static let presets: [(String, SpaceColor)] = [
+        ("Lavande", SpaceColor(red: 0.62, green: 0.52, blue: 0.97)),
+        ("Bleu", SpaceColor(red: 0.36, green: 0.62, blue: 0.96)),
+        ("Menthe", SpaceColor(red: 0.30, green: 0.75, blue: 0.62)),
+        ("Vert", SpaceColor(red: 0.45, green: 0.74, blue: 0.36)),
+        ("Ambre", SpaceColor(red: 0.96, green: 0.70, blue: 0.25)),
+        ("Corail", SpaceColor(red: 0.96, green: 0.48, blue: 0.40)),
+        ("Rose", SpaceColor(red: 0.93, green: 0.45, blue: 0.70)),
+        ("Graphite", SpaceColor(red: 0.50, green: 0.52, blue: 0.56)),
+    ]
 }
 
 struct Folder: Codable, Hashable, Identifiable {

@@ -76,6 +76,29 @@ enum OnboardingStep: Int, CaseIterable {
         }
     }
 
+    // Once ⌘T or ⌘L is open, the step says what to do in it.
+    func liveTitle(layerOpen: Bool) -> String {
+        guard layerOpen else { return title }
+        switch self {
+        case .newFil: return "Tape un sujet, puis Entrée"
+        case .ask: return "Choisis « Résumer cette page »"
+        default: return title
+        }
+    }
+
+    func liveDetail(layerOpen: Bool) -> String {
+        guard layerOpen else { return detail }
+        switch self {
+        case .newFil: return "Par exemple « recette de crêpes » ou « lemonde.fr ». Ton fil s’ouvre sur cette recherche."
+        case .ask: return "C’est la première ligne : clique dessus ou appuie sur Entrée."
+        default: return detail
+        }
+    }
+
+    func liveKeys(layerOpen: Bool) -> [String] {
+        layerOpen && (self == .newFil || self == .ask) ? ["↩"] : keys
+    }
+
     // Steps done with the pointer show where it goes instead of keys.
     var pointerSymbol: String? {
         switch self {
@@ -139,9 +162,9 @@ struct OnboardingCard: View {
                 .frame(width: 32, height: 32)
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(step.title)
+                    Text(step.liveTitle(layerOpen: store.coucheVisible))
                         .font(.system(size: 14, weight: .semibold))
-                    Text(step.detail)
+                    Text(step.liveDetail(layerOpen: store.coucheVisible))
                         .font(.system(size: 12.5))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -156,7 +179,7 @@ struct OnboardingCard: View {
                                 .background(Color.raised, in: .rect(cornerRadius: 7, style: .continuous))
                                 .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5))
                         }
-                        ForEach(step.keys, id: \.self) { KeyCap(key: $0) }
+                        ForEach(step.liveKeys(layerOpen: store.coucheVisible), id: \.self) { KeyCap(key: $0) }
                     }
                     if let gesture = step.gesture {
                         Text(gesture)

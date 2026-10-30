@@ -20,6 +20,10 @@ struct RootView: View {
     var body: some View {
         ZStack {
             SidebarMaterial()
+            // The active space's color tints the frame around the page, like Arc.
+            (store.activeSpace?.color?.color ?? .clear)
+                .opacity(0.16)
+                .animation(.easeInOut(duration: 0.3), value: store.activeSpaceID)
             Color(nsColor: .windowBackgroundColor)
                 .opacity(docked ? 0 : 1)
 
@@ -144,11 +148,12 @@ struct RootView: View {
 
             if let step = store.onboardingStep, step != .welcome, step != .done {
                 OnboardingCard(step: step)
+                    .animation(.snappy, value: store.coucheVisible)
                     .padding(.leading, store.showFrise ? 0 : pageInset)
                     .padding(store.showFrise ? .top : .bottom, store.showFrise ? 40 : 78)
                     .padding(.trailing, store.showFrise ? 40 : 0)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: store.showFrise ? .topTrailing : .bottom)
-                    .zIndex(5)
+                    .zIndex(8)
             }
 
             if store.coucheVisible {

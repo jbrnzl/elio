@@ -591,7 +591,7 @@ final class Store {
             SearchEngine.select(id)
             showToast("Tes recherches passent maintenant par \(SearchEngine.current.name).")
         case .importArc:
-            importFromArc()
+            Task { await importArc() }
         case .bang:
             break
         }

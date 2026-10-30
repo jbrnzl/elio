@@ -19,6 +19,7 @@ struct ArcImport {
         let emoji: String?
         let profile: String?
         let entries: [Entry]
+        var color: SpaceColor? = nil
     }
 
     var spaces: [ArcSpace] = []
@@ -77,12 +78,16 @@ struct ArcImport {
             let containerIDs = space["containerIDs"] as? [String] ?? []
             guard let p = containerIDs.firstIndex(of: "pinned"), containerIDs.indices.contains(p + 1) else { continue }
             let icon = (space["customInfo"] as? [String: Any])?["iconType"] as? [String: Any]
+            // Arc's theme color, in extended sRGB: clamp it back into the visible range.
+            let tone = ((((space["customInfo"] as? [String: Any])?["windowTheme"] as? [String: Any])?["primaryColorPalette"] as? [String: Any])?["midTone"]) as? [String: Any]
+            let channel = { (key: String) in min(max(tone?[key] as? Double ?? 0, 0), 1) }
+            let color = tone.map { _ in SpaceColor(red: channel("red"), green: channel("green"), blue: channel("blue")) }
             let profile = ((space["profile"] as? [String: Any])?["custom"] as? [String: Any])
                 .flatMap { ($0["_0"] as? [String: Any])?["directoryBasename"] as? String }
             result.spaces.append(ArcSpace(name: space["title"] as? String ?? "Espace",
                                           emoji: icon?["emoji_v2"] as? String,
                                           profile: profile,
-                                          entries: entries(in: containerIDs[p + 1])))
+                                          entries: entries(in: containerIDs[p + 1]), color: color))
         }
         for case let containerID as String in main["topAppsContainerIDs"] as? [Any] ?? [] {
             result.favorites += children(containerID).flatMap(tabs(in:))
@@ -120,11 +125,12 @@ extension Store {
             let spaceIndex: Int
             if let existing = spaces.firstIndex(where: { $0.name == arcSpace.name }) {
                 spaceIndex = existing
+                if spaces[existing].color == nil { spaces[existing].color = arcSpace.color }
             } else {
                 let profileID = arcSpace.profile.map { key in
                     profileIDs[key] ?? { let id = UUID(); profileIDs[key] = id; return id }()
                 }
-                spaces.append(Space(name: arcSpace.name, emoji: arcSpace.emoji, profileID: profileID))
+                spaces.append(Space(name: arcSpace.name, emoji: arcSpace.emoji, profileID: profileID, color: arcSpace.color))
                 spaceIndex = spaces.count - 1
                 addedSpaces += 1
             }
@@ -162,6 +168,15 @@ extension Store {
         save()
         if addedPins > 0 { sidebarPinned = true }
         return (addedSpaces, addedPins)
+    }
+
+    // Everything from Arc: spaces and pins, passwords and site logins.
+    func importArc() async {
+        if let arc = BrowserImport.available().first(where: { $0.id == "arc" }) {
+            await importFrom(arc)
+        } else {
+            importFromArc()
+        }
     }
 
     // Bookmarks (Arc's sidebar for Arc) and site logins, so sites stay signed in.

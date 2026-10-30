@@ -221,6 +221,16 @@ enum BrowserImport {
         return HTTPCookie(properties: properties)
     }
 
+    // How many passwords and signed-in sites there are, read without the keychain key.
+    static func loginCounts(from source: BrowserSource) -> (passwords: Int, sites: Int) {
+        guard case .chromium = source.engine else { return (0, 0) }
+        let passwords = SQLiteCopy(source.profile.appending(path: "Login Data"))?
+            .rows("SELECT COUNT(*) FROM logins WHERE blacklisted_by_user = 0") { Int($0.int(0)) }.first ?? 0
+        let sites = SQLiteCopy(source.profile.appending(path: "Cookies"))?
+            .rows("SELECT COUNT(DISTINCT LTRIM(host_key, '.')) FROM cookies") { Int($0.int(0)) }.first ?? 0
+        return (passwords, sites)
+    }
+
     // MARK: Passwords
 
     struct SavedLogin {

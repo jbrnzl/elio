@@ -138,6 +138,7 @@ private struct ArcPage: View {
     let arc: ArcImport
     let position: (index: Int, count: Int)
     let next: () -> Void
+    @State private var logins = (passwords: 0, sites: 0)
 
     private var pins: [ArcImport.Tab] {
         arc.favorites + arc.spaces.flatMap { space in
@@ -150,22 +151,14 @@ private struct ArcPage: View {
         }
     }
 
-    private var folders: [String] {
-        arc.spaces.flatMap { space in
-            space.entries.compactMap { entry in
-                if case .folder(let name, _) = entry { name } else { nil }
-            }
-        }
-    }
-
     var body: some View {
         IntroScaffold(
-            title: "Récupère tes espaces Arc",
-            subtitle: "Elio reprend tes espaces, tes dossiers et tes épingles tels qu’ils sont dans Arc. Arc n’est pas modifié.",
+            title: "Récupère tout ce que tu as dans Arc",
+            subtitle: "Tes espaces et leurs couleurs, tes épingles, tes mots de passe, et tes connexions : tu restes connecté à tes sites. macOS te demandera d’autoriser l’accès au trousseau d’Arc. Arc n’est pas modifié.",
             page: position,
             secondary: ("Continuer sans importer", next),
             primary: ("Importer depuis Arc", {
-                store.importFromArc()
+                Task { await store.importArc() }
                 next()
             })
         ) {
@@ -182,14 +175,21 @@ private struct ArcPage: View {
                         }
                     }
                 }
-                CountTile(count: folders.count, label: "dossiers") {
-                    Text(folders.prefix(2).joined(separator: ", ") + (folders.count > 2 ? "…" : ""))
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                if logins.passwords > 0 {
+                    CountTile(count: logins.passwords, label: "mots de passe") {
+                        Image(systemName: "key.fill").foregroundStyle(.secondary)
+                    }
+                }
+                CountTile(count: logins.sites, label: "sites connectés") {
+                    Image(systemName: "person.crop.circle.badge.checkmark").foregroundStyle(.secondary)
                 }
             }
-            .frame(maxWidth: 560)
+            .frame(maxWidth: 680)
+            .task {
+                if let source = BrowserImport.available().first(where: { $0.id == "arc" }) {
+                    logins = await Task.detached { BrowserImport.loginCounts(from: source) }.value
+                }
+            }
         }
     }
 }

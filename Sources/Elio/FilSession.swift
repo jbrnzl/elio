@@ -21,7 +21,7 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     init(filID: UUID, configuration: WKWebViewConfiguration) {
         self.filID = filID
-        webView = WKWebView(frame: .zero, configuration: configuration)
+        webView = PageWebView(frame: .zero, configuration: configuration)
         super.init()
         webView.navigationDelegate = self
         webView.uiDelegate = self
@@ -183,5 +183,28 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
         window.makeKeyAndOrderFront(nil)
         popups.append(window)
         return popup
+    }
+}
+
+// Adds Elio's own entries to a page's right-click menu.
+final class PageWebView: WKWebView {
+    override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
+        super.willOpenMenu(menu, with: event)
+        guard let url, url.scheme?.hasPrefix("http") == true, url.host()?.hasSuffix("translate.goog") == false else { return }
+        let language = Locale.current.language.languageCode?.identifier ?? "fr"
+        let name = Locale.current.localizedString(forLanguageCode: language) ?? language
+        let item = NSMenuItem(title: "Traduire la page en \(name)", action: #selector(translatePage(_:)), keyEquivalent: "")
+        item.target = self
+        item.representedObject = language
+        menu.insertItem(.separator(), at: 0)
+        menu.insertItem(item, at: 0)
+    }
+
+    @objc private func translatePage(_ sender: NSMenuItem) {
+        guard let url, let language = sender.representedObject as? String else { return }
+        var components = URLComponents(string: "https://translate.google.com/translate")
+        components?.queryItems = [URLQueryItem(name: "sl", value: "auto"), URLQueryItem(name: "tl", value: language),
+                                  URLQueryItem(name: "hl", value: language), URLQueryItem(name: "u", value: url.absoluteString)]
+        if let target = components?.url { load(URLRequest(url: target)) }
     }
 }
