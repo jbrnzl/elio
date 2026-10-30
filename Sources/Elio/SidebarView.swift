@@ -146,6 +146,7 @@ struct SidebarView: View {
 }
 
 private struct SpaceButton: View {
+    static let dragPrefix = "elio-space:"
     @Environment(Store.self) private var store
     let space: Space
     let active: Bool
@@ -177,20 +178,32 @@ private struct SpaceButton: View {
         .onHover { hover = $0 }
         .animation(.easeOut(duration: 0.15), value: hover)
         .contextMenu { SpaceMenu(space: space) }
+        .draggable(Self.dragPrefix + space.id.uuidString)
+        .dropDestination(for: String.self) { items, _ in
+            guard let item = items.first, item.hasPrefix(Self.dragPrefix),
+                  let id = UUID(uuidString: String(item.dropFirst(Self.dragPrefix.count))) else { return false }
+            store.moveSpace(id, to: space.id)
+            return true
+        }
     }
 }
 
-private struct SpaceMenu: View {
+struct SpaceMenu: View {
     @Environment(Store.self) private var store
     let space: Space?
+    var showsGeneral = true
 
     var body: some View {
         if let space {
+            let index = store.spaces.firstIndex { $0.id == space.id } ?? 0
             Button("Renommer l’espace…") {
                 if let name = promptText("Renommer l’espace", value: space.name) { store.renameSpace(space.id, to: name) }
             }
             Button("Changer l’emoji…") {
                 if let emoji = promptEmoji(value: space.emoji ?? "") { store.setSpaceEmoji(space.id, to: emoji) }
+            }
+            if space.emoji != nil {
+                Button("Retirer l’emoji") { store.setSpaceEmoji(space.id, to: nil) }
             }
             Menu("Couleur") {
                 ForEach(SpaceColor.presets, id: \.0) { name, color in
@@ -203,10 +216,47 @@ private struct SpaceMenu: View {
                 Divider()
                 Button("Aucune") { store.setSpaceColor(space.id, to: nil) }
             }
+            Divider()
+            Button("Déplacer à gauche") { store.moveSpace(space.id, by: -1) }
+                .disabled(index == 0)
+            Button("Déplacer à droite") { store.moveSpace(space.id, by: 1) }
+                .disabled(index == store.spaces.count - 1)
+            Divider()
         }
-        Button("Nouvel espace") { store.newSpace() }
-        Divider()
-        Button("Importer depuis Arc") { Task { await store.importArc() } }
+        if showsGeneral {
+            Button("Nouvel espace") { store.newSpace() }
+            Button("Importer depuis Arc") { Task { await store.importArc() } }
+        }
+        if let space {
+            if showsGeneral { Divider() }
+            Button("Supprimer l’espace…", role: .destructive) {
+                if confirmDelete(space) { store.deleteSpace(space.id) }
+            }
+            .disabled(store.spaces.count < 2)
+        }
+    }
+
+    private func confirmDelete(_ space: Space) -> Bool {
+        let pins = store.fils.filter { $0.spaceID == space.id && $0.kind == .pin && !$0.isFavorite }.count
+        let threads = store.fils.filter { $0.spaceID == space.id && $0.kind == .thread && !$0.archived }.count
+        let alert = NSAlert()
+        alert.messageText = "Supprimer l’espace « \(space.name) » ?"
+        var details: [String] = []
+        let folders = store.folders.filter { $0.spaceID == space.id }.count
+        var kept: [String] = []
+        if pins > 0 { kept.append(pins == 1 ? "sa page épinglée" : "ses \(pins) pages épinglées") }
+        if folders > 0 { kept.append(folders == 1 ? "son dossier" : "ses \(folders) dossiers") }
+        if !kept.isEmpty {
+            let list = kept.joined(separator: " et ")
+            let ending = (folders > 0 ? "supprimé" : "supprimée") + (pins + folders > 1 ? "s" : "")
+            details.append(list.prefix(1).uppercased() + list.dropFirst() + (pins + folders > 1 ? " seront " : " sera ") + ending + ".")
+        }
+        if threads > 0 { details.append(threads == 1 ? "Son fil ouvert sera fermé, mais restera dans la frise du temps." : "Ses \(threads) fils ouverts seront fermés, mais resteront dans la frise du temps.") }
+        alert.informativeText = details.isEmpty ? "Cet espace est vide." : details.joined(separator: " ")
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "Supprimer").hasDestructiveAction = true
+        alert.addButton(withTitle: "Annuler").keyEquivalent = "\u{1b}"
+        return alert.runModal() == .alertFirstButtonReturn
     }
 
     // Menus drop SwiftUI colors from their icons, so each swatch is drawn as a small image.
@@ -351,19 +401,43 @@ func promptText(_ title: String, value: String) -> String? {
 func promptEmoji(value: String) -> String? {
     let alert = NSAlert()
     alert.messageText = "Changer l’emoji"
-    alert.informativeText = "Choisis un emoji dans la palette, ou tape-en un."
+    alert.informativeText = "Clique sur un emoji, ou tape le tien (⌃⌘Espace ouvre tous les emojis)."
     alert.addButton(withTitle: "OK")
     alert.addButton(withTitle: "Annuler").keyEquivalent = "\u{1b}"
-    let field = NSTextField(string: value)
-    field.frame = NSRect(x: 0, y: 0, width: 60, height: 24)
-    field.font = .systemFont(ofSize: 15)
-    field.alignment = .center
-    alert.accessoryView = field
-    alert.window.initialFirstResponder = field
-    DispatchQueue.main.async {
-        field.currentEditor()?.selectAll(nil)
-        NSApp.orderFrontCharacterPalette(nil)
-    }
+    let chooser = EmojiChooser(value: value)
+    alert.accessoryView = chooser
+    alert.window.initialFirstResponder = chooser.field
     guard alert.runModal() == .alertFirstButtonReturn else { return nil }
-    return field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).last.map(String.init)
+    return chooser.field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).last.map(String.init)
+}
+
+private final class EmojiChooser: NSView {
+    static let emojis = Array("🪐🏠💼📚🎨🎮🎵🎬✈️🌍🍳🛒💡🧪🔬💻📷⚽️🏃🌱🐶❤️⭐️🔥🚀🎓💰🗂️🧘🎉☕️🌙").map(String.init)
+    let field: NSTextField
+
+    init(value: String) {
+        field = NSTextField(string: value)
+        field.font = .systemFont(ofSize: 18)
+        field.alignment = .center
+        let columns = 8, size: CGFloat = 30
+        let rows = (Self.emojis.count + columns - 1) / columns
+        let gridHeight = CGFloat(rows) * size
+        super.init(frame: NSRect(x: 0, y: 0, width: CGFloat(columns) * size, height: gridHeight + 38))
+        field.frame = NSRect(x: (bounds.width - 64) / 2, y: gridHeight + 8, width: 64, height: 28)
+        addSubview(field)
+        for (i, emoji) in Self.emojis.enumerated() {
+            let button = NSButton(title: emoji, target: self, action: #selector(pick(_:)))
+            button.isBordered = false
+            button.font = .systemFont(ofSize: 18)
+            button.frame = NSRect(x: CGFloat(i % columns) * size, y: gridHeight - CGFloat(i / columns + 1) * size, width: size, height: size)
+            addSubview(button)
+        }
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    @objc private func pick(_ sender: NSButton) {
+        field.stringValue = sender.title
+        NSApp.stopModal(withCode: .alertFirstButtonReturn)
+    }
 }

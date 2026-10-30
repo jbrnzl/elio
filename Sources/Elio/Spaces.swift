@@ -103,10 +103,60 @@ extension Store {
         save()
     }
 
-    func setSpaceEmoji(_ id: UUID, to emoji: String) {
+    func setSpaceEmoji(_ id: UUID, to emoji: String?) {
         guard let i = spaces.firstIndex(where: { $0.id == id }) else { return }
         spaces[i].emoji = emoji
         save()
+    }
+
+    func moveSpace(_ id: UUID, by offset: Int) {
+        guard let i = spaces.firstIndex(where: { $0.id == id }), spaces.indices.contains(i + offset) else { return }
+        withAnimation(.snappy(duration: 0.25)) { spaces.swapAt(i, i + offset) }
+        save()
+    }
+
+    func moveSpace(_ id: UUID, to target: UUID) {
+        guard id != target, let from = spaces.firstIndex(where: { $0.id == id }),
+              let to = spaces.firstIndex(where: { $0.id == target }) else { return }
+        withAnimation(.snappy(duration: 0.25)) {
+            spaces.move(fromOffsets: [from], toOffset: to > from ? to + 1 : to)
+        }
+        save()
+    }
+
+    // Pins and folders go with the space; its threads are archived into the neighbour, so the timeline keeps them.
+    func deleteSpace(_ id: UUID) {
+        guard spaces.count > 1, let index = spaces.firstIndex(where: { $0.id == id }) else { return }
+        let before = (spaces: spaces, folders: folders, fils: fils, activeSpaceID: activeSpaceID)
+        let space = spaces[index]
+        let heir = spaces[index == 0 ? 1 : index - 1].id
+        if activeSpaceID == id { switchSpace(to: heir) }
+        let gone = fils.filter { $0.spaceID == id && !$0.isFavorite }.map(\.id)
+        for filID in gone {
+            sessions[filID] = nil
+            awake.remove(filID)
+        }
+        withAnimation(.snappy(duration: 0.25)) {
+            fils.removeAll { $0.spaceID == id && !$0.isFavorite && $0.kind == .pin }
+            for i in fils.indices where fils[i].spaceID == id && !fils[i].isFavorite {
+                fils[i].spaceID = heir
+                fils[i].folderID = nil
+                fils[i].archived = true
+            }
+            folders.removeAll { $0.spaceID == id }
+            spaces.remove(at: index)
+        }
+        save()
+        showToast("Espace « \(space.name) » supprimé.", actionTitle: "Annuler", for: .seconds(8)) { [weak self] in
+            guard let self else { return }
+            withAnimation(.snappy(duration: 0.25)) {
+                spaces = before.spaces
+                folders = before.folders
+                fils = before.fils
+            }
+            if before.activeSpaceID == id { switchSpace(to: id) }
+            save()
+        }
     }
 
     func renameSpace(_ id: UUID, to name: String) {

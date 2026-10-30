@@ -89,6 +89,10 @@ struct ElioApp: App {
                 Button("Espace suivant") { store.stepSpace(1) }
                     .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
                 Button("Nouvel espace") { store.newSpace() }
+                Menu("Espace actuel") {
+                    SpaceMenu(space: store.activeSpace, showsGeneral: false)
+                        .environment(store)
+                }
             }
             CommandMenu("Page") {
                 Button("Rechercher dans la page") { store.toggleFind() }

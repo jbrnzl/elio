@@ -242,11 +242,11 @@ final class Store {
         }
     }
 
-    func showToast(_ text: String, actionTitle: String? = nil, action: (@MainActor () -> Void)? = nil) {
+    func showToast(_ text: String, actionTitle: String? = nil, for duration: Duration = .seconds(4), action: (@MainActor () -> Void)? = nil) {
         let toast = Toast(text: text, actionTitle: actionTitle, action: action)
         withAnimation(.spring(duration: 0.35, bounce: 0.25)) { self.toast = toast }
         Task {
-            try? await Task.sleep(for: .seconds(4))
+            try? await Task.sleep(for: duration)
             if self.toast?.id == toast.id {
                 withAnimation(.easeOut(duration: 0.25)) { self.toast = nil }
             }
