@@ -5,13 +5,18 @@ struct RootView: View {
     @Namespace private var ns
     @State private var monitor = EventMonitor()
 
+    // Pinned sidebar: the window turns into sidebar material and the page sits on it as a rounded card.
+    private var docked: Bool { store.sidebarPinned && !store.showFils && !store.showFrise }
+
     var body: some View {
         ZStack {
+            SidebarMaterial()
             Color(nsColor: .windowBackgroundColor)
+                .opacity(docked ? 0 : 1)
 
             Group {
                 if let session = store.activeSession {
-                    WebContainer(webView: session.webView)
+                    WebContainer(webView: session.webView, cornerRadius: docked ? 10 : 0)
                         .id(session.filID)
                         .opacity(store.showFils || store.showFrise || store.flipping ? 0 : 1)
                         .allowsHitTesting(!store.showFils && !store.showFrise)
@@ -24,8 +29,14 @@ struct RootView: View {
                         .transition(.opacity)
                 }
             }
-            .padding(.leading, store.sidebarPinned && !store.showFils && !store.showFrise ? 264 : 0)
-            .animation(.spring(duration: 0.3, bounce: 0.1), value: store.sidebarPinned)
+            // The web view rounds its own layer: a SwiftUI clip mask keeps its old size when the page grows back.
+            .background {
+                RoundedRectangle(cornerRadius: docked ? 10 : 0, style: .continuous)
+                    .fill(Color(nsColor: .windowBackgroundColor))
+                    .shadow(color: .black.opacity(docked ? 0.16 : 0), radius: 5, y: 1)
+            }
+            .padding(docked ? EdgeInsets(top: 8, leading: 260, bottom: 8, trailing: 8) : EdgeInsets())
+            .animation(.spring(duration: 0.3, bounce: 0.1), value: docked)
 
             if store.flipping, let id = store.activeID, let image = store.snapshots[id] {
                 Image(nsImage: image)

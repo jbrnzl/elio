@@ -4,9 +4,28 @@ import WebKit
 
 struct WebContainer: NSViewRepresentable {
     let webView: WKWebView
+    var cornerRadius: CGFloat = 0
 
     func makeNSView(context: Context) -> WKWebView { webView }
-    func updateNSView(_ nsView: WKWebView, context: Context) {}
+
+    func updateNSView(_ nsView: WKWebView, context: Context) {
+        nsView.wantsLayer = true
+        nsView.layer?.cornerRadius = cornerRadius
+        nsView.layer?.cornerCurve = .continuous
+        nsView.layer?.masksToBounds = cornerRadius > 0
+    }
+}
+
+struct SidebarMaterial: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = .sidebar
+        view.blendingMode = .behindWindow
+        view.state = .followsWindowActiveState
+        return view
+    }
+
+    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {}
 }
 
 struct WindowDragArea: NSViewRepresentable {
