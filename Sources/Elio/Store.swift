@@ -152,6 +152,8 @@ final class Store {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = profile.map { WKWebsiteDataStore(forIdentifier: $0) } ?? .default()
         configuration.preferences.isElementFullscreenEnabled = true
+        // Without Safari's token, sites like Google take Elio for an unknown browser and serve their basic pages.
+        configuration.applicationNameForUserAgent = "Version/\(ProcessInfo.processInfo.operatingSystemVersion.majorVersion).0 Safari/605.1.15"
         configurations[profile] = configuration
         return configuration
     }
