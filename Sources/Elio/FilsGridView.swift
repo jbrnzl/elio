@@ -60,7 +60,11 @@ private struct FilCard: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .onHover { h in withAnimation(.spring(duration: 0.35, bounce: 0.35)) { hover = h } }
+        .onHover { h in
+            withAnimation(.spring(duration: 0.35, bounce: 0.35)) { hover = h }
+            store.pointer(h, onFil: fil.id)
+        }
+        .onDisappear { store.pointer(false, onFil: fil.id) }
         .contextMenu {
             Button("Copier l’adresse") { store.copyURL(fil.id) }
             Divider()

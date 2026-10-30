@@ -121,6 +121,10 @@ extension Store {
         }
     }
 
+    func pointer(_ inside: Bool, onFil id: UUID) {
+        if inside { hoveredFilID = id } else if hoveredFilID == id { hoveredFilID = nil }
+    }
+
     func archive(_ id: UUID) {
         if id == activeID {
             closeActive()

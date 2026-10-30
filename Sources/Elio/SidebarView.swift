@@ -282,7 +282,11 @@ private struct ItemRow: View {
         .raised(active, hover: hover)
         .contentShape(.rect)
         .onTapGesture { store.select(fil.id) }
-        .onHover { hover = $0 }
+        .onHover { inside in
+            hover = inside
+            store.pointer(inside, onFil: fil.id)
+        }
+        .onDisappear { store.pointer(false, onFil: fil.id) }
         .contextMenu { ItemMenu(fil: fil) }
     }
 }

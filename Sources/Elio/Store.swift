@@ -46,6 +46,8 @@ final class Store {
     var findNoMatch = false
 
     @ObservationIgnored var lastUsed: [UUID: Date] = [:]
+    // The fil under the pointer in the sidebar or the fils view, so a middle click closes it.
+    @ObservationIgnored var hoveredFilID: UUID?
     @ObservationIgnored var profileIDs: [String: UUID] = [:]
     @ObservationIgnored private var configurations: [UUID?: WKWebViewConfiguration] = [:]
     @ObservationIgnored let downloads = DownloadManager()
