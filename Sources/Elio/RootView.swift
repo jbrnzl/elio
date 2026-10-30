@@ -213,6 +213,7 @@ struct RootView: View {
         .onAppear {
             monitor.install(store)
             NSApp.windows.forEach { $0.acceptsMouseMovedEvents = true }
+            store.announceFeedback()
         }
     }
 }

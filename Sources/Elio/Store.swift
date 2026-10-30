@@ -246,6 +246,18 @@ final class Store {
         }
     }
 
+    // Said once, a few seconds after a launch with no tour running, so everyone learns the feedback bubble exists.
+    func announceFeedback() {
+        guard !UserDefaults.standard.bool(forKey: "feedbackAnnounced") else { return }
+        Task {
+            try? await Task.sleep(for: .seconds(4))
+            guard onboardingStep == nil else { return }
+            UserDefaults.standard.set(true, forKey: "feedbackAnnounced")
+            showToast("Un bug, une idée ? Écris-moi depuis la bulle en bas de la barre latérale.", actionTitle: "Essayer",
+                      for: .seconds(10)) { [weak self] in self?.feedback = .idea }
+        }
+    }
+
     func showToast(_ text: String, actionTitle: String? = nil, for duration: Duration = .seconds(4), action: (@MainActor () -> Void)? = nil) {
         let toast = Toast(text: text, actionTitle: actionTitle, action: action)
         withAnimation(.spring(duration: 0.35, bounce: 0.25)) { self.toast = toast }

@@ -155,7 +155,16 @@ struct SidebarView: View {
             }
             .buttonStyle(IconButtonStyle(width: 30, height: 28))
             .help("Nouvel espace")
+            Spacer(minLength: 0)
+            Button { store.feedback = .bug } label: {
+                Image(systemName: "bubble.left")
+                    .font(.system(size: 13))
+                    .foregroundStyle(.tertiary)
+            }
+            .buttonStyle(IconButtonStyle(width: 30, height: 28))
+            .help("Un bug, une idée ? Écris-moi")
         }
+        .padding(.horizontal, 10)
         .frame(maxWidth: .infinity)
         .animation(.spring(duration: 0.3, bounce: 0.15), value: store.activeSpaceID)
         .padding(.top, 4)
