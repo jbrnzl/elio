@@ -25,6 +25,8 @@ struct FriseView: View {
             let height = width * geo.size.height / max(geo.size.width, 1)
             ZStack {
                 Color(nsColor: .underPageBackgroundColor)
+                    .contentShape(.rect)
+                    .onTapGesture { store.closeFrise() }
                 if entries.isEmpty {
                     VStack(spacing: 6) {
                         Text("Ta frise est vide")
@@ -107,7 +109,7 @@ struct FriseView: View {
             HStack {
                 Text(Self.time.string(from: entries[0].date))
                 Spacer()
-                Text("Défile ou ↑↓ pour remonter le temps · ↩ rouvrir · échap fermer")
+                Text("Défile ou ↑↓ pour remonter le temps · ↩ rouvrir · clic à côté ou échap pour revenir")
                     .foregroundStyle(.tertiary)
                 Spacer()
                 Text(Self.time.string(from: entries[entries.count - 1].date))

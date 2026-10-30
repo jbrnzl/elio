@@ -42,6 +42,14 @@ struct RootView: View {
                     .transition(.opacity)
             }
 
+            if store.showFils || store.showFrise {
+                ViewSwitcher()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .padding(.top, 12)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .zIndex(3)
+            }
+
             if store.showFrise {
                 FriseView()
                     .transition(.opacity)
