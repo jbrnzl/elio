@@ -81,7 +81,7 @@ struct AnswerPanel: View {
             AnswerBody(model: model)
         }
         .padding(20)
-        .frame(width: 620)
+        .frame(maxWidth: 620)
         .glassEffect(.regular, in: .rect(cornerRadius: 22))
     }
 }

@@ -71,7 +71,7 @@ struct CoucheView: View {
             .padding(.horizontal, 18)
             .padding(.vertical, 10)
         }
-        .frame(width: 620)
+        .frame(maxWidth: 620)
         .contentShape(.rect(cornerRadius: 22))
         .onTapGesture { focused = true }
         .glassEffect(.regular, in: .rect(cornerRadius: 22))

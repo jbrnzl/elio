@@ -8,6 +8,9 @@ struct RootView: View {
     // Pinned sidebar: the window turns into sidebar material and the page sits on it as a rounded card.
     private var docked: Bool { store.sidebarPinned && !store.showFils && !store.showFrise }
 
+    // Floating panels center on the page, not on the window, while the sidebar is pinned beside it.
+    private var pageInset: CGFloat { store.sidebarPinned && store.sidebarVisible && !store.showFrise ? 264 : 0 }
+
     var body: some View {
         ZStack {
             SidebarMaterial()
@@ -108,6 +111,9 @@ struct RootView: View {
                         .padding(.top, 84)
                     Spacer()
                 }
+                .padding(.horizontal, 16)
+                .padding(.leading, pageInset)
+                .zIndex(6)
                 .transition(.scale(scale: 0.96, anchor: .top).combined(with: .opacity))
             }
 
@@ -123,11 +129,15 @@ struct RootView: View {
                 Color.black.opacity(0.22)
                     .onTapGesture { store.closeCouche() }
                     .transition(.opacity)
+                    .zIndex(6)
                 VStack {
                     CoucheView()
                         .padding(.top, 84)
                     Spacer()
                 }
+                .padding(.horizontal, 16)
+                .padding(.leading, pageInset)
+                .zIndex(7)
                 .transition(.scale(scale: 0.96, anchor: .top).combined(with: .opacity))
             }
 
