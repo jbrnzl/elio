@@ -61,6 +61,12 @@ struct SidebarView: View {
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(SidebarDrag.space)) } action: { drag.listFrame = $0 }
             spacesBar
         }
+        .overlay(alignment: .topLeading) { DragGhost() }
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 4, coordinateSpace: .named(SidebarDrag.space))
+                .onChanged { drag.changed($0, store: store) }
+                .onEnded { _ in drag.ended(store: store) }
+        )
         .coordinateSpace(.named(SidebarDrag.space))
         .environment(drag)
         .padding(.bottom, 8)
@@ -130,7 +136,7 @@ struct SidebarView: View {
                     .onTapGesture { store.select(fil.id) }
                     .help(fil.title)
                     .contextMenu { ItemMenu(fil: fil) }
-                    .reorderable(.fil(fil.id), drag: drag, store: store)
+                    .reorderable(.fil(fil.id), drag: drag)
             }
         }
         .padding(.horizontal, 2)
@@ -323,12 +329,59 @@ private struct FolderSection: View {
                     if let name = promptText("Renommer le dossier", value: folder.name) { store.renameFolder(folder.id, to: name) }
                 }
             }
-            .reorderable(.folder(folder.id), drag: drag, store: store)
+            .reorderable(.folder(folder.id), drag: drag)
             if folder.isOpen {
                 ForEach(pins) { ItemRow(fil: $0, indent: 16) }
             }
         }
-        .zIndex(pins.contains { drag.dragged == .fil($0.id) } || drag.dragged == .folder(folder.id) ? 10 : 0)
+    }
+}
+
+// The carried element, drawn where the pointer holds it.
+private struct DragGhost: View {
+    @Environment(Store.self) private var store
+    @Environment(SidebarDrag.self) private var drag
+
+    var body: some View {
+        if let rect = drag.ghost {
+            Group {
+                switch drag.dragged {
+                case .fil(let id):
+                    if let fil = store.fils.first(where: { $0.id == id }) {
+                        if fil.isFavorite {
+                            FaviconView(url: fil.homeURL ?? fil.currentURL, title: fil.title, size: 22)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        } else {
+                            HStack(spacing: 8) {
+                                FaviconView(url: fil.homeURL ?? fil.currentURL, title: fil.title)
+                                Text(fil.title).lineLimit(1)
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.leading, 8)
+                        }
+                    }
+                case .folder(let id):
+                    if let folder = store.folders.first(where: { $0.id == id }) {
+                        HStack(spacing: 8) {
+                            Image(systemName: "folder").font(.system(size: 12)).frame(width: 16)
+                            Text(folder.name).lineLimit(1)
+                            Spacer(minLength: 0)
+                        }
+                        .foregroundStyle(.secondary)
+                        .padding(.leading, 8)
+                    }
+                default:
+                    EmptyView()
+                }
+            }
+            .font(.system(size: 13))
+            .frame(width: rect.width, height: rect.height)
+            .background(Color.raised, in: .rect(cornerRadius: 8, style: .continuous))
+            .shadow(color: .black.opacity(0.2), radius: 10, y: 4)
+            .scaleEffect(1.03)
+            .offset(x: rect.minX, y: rect.minY)
+            .allowsHitTesting(false)
+        }
     }
 }
 
@@ -372,7 +425,7 @@ private struct ItemRow: View {
         }
         .onDisappear { store.pointer(false, onFil: fil.id) }
         .contextMenu { ItemMenu(fil: fil) }
-        .reorderable(.fil(fil.id), drag: drag, store: store)
+        .reorderable(.fil(fil.id), drag: drag)
     }
 }
 

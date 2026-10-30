@@ -13,40 +13,67 @@ final class SidebarDrag {
     private var location = CGPoint.zero
     private var grab = CGSize.zero
     private var lastTarget: Item?
+    @ObservationIgnored private var lastMove = Date.distantPast
+    @ObservationIgnored private var ignoring = false
     var frames: [Item: CGRect] = [:]
     // The visible part of the scrolling list: rows scrolled out of sight are not targets.
     var listFrame = CGRect.infinite
 
-    func offset(of item: Item) -> CGSize {
-        guard dragged == item, let frame = frames[item] else { return .zero }
-        return CGSize(width: location.x - grab.width - frame.minX, height: location.y - grab.height - frame.minY)
+    // The lifted element is drawn above the sidebar from the pointer alone, so list reflows never make it jump.
+    var ghost: CGRect? {
+        guard let dragged, let size = frames[dragged]?.size else { return nil }
+        let x = min(grab.width, size.width - 8), y = min(grab.height, size.height - 8)
+        return CGRect(origin: CGPoint(x: location.x - x, y: location.y - y), size: size)
     }
 
-    func changed(_ item: Item, _ value: DragGesture.Value, store: Store) {
+    // One gesture for the whole sidebar: rows are rebuilt when a tab changes section, a gesture on a row would die with it.
+    func changed(_ value: DragGesture.Value, store: Store) {
         if dragged == nil {
-            guard let frame = frames[item] else { return }
-            dragged = item
-            grab = CGSize(width: value.startLocation.x - frame.minX, height: value.startLocation.y - frame.minY)
+            guard !ignoring else { return }
+            let picked = frames.first { entry in
+                switch entry.key {
+                case .fil, .folder: entry.value.contains(value.startLocation) && listFrame.contains(value.startLocation)
+                default: false
+                }
+            }
+            guard let picked else {
+                ignoring = true
+                return
+            }
+            grab = CGSize(width: value.startLocation.x - picked.value.minX, height: value.startLocation.y - picked.value.minY)
+            store.holdSaves = true
+            dragged = picked.key
         }
+        guard let item = dragged else { return }
         location = value.location
         let under = frames.filter { $0.key != item && $0.value.contains(location) }.map(\.key)
         let target = under.first { if case .space = $0 { true } else { false } }
             ?? (listFrame.contains(location) ? under.first : nil)
         hovered = target
-        guard target != lastTarget else { return }
+        // Right after a move the frames still describe the old order; wait for the new layout before aiming again.
+        guard target != lastTarget, Date.now.timeIntervalSince(lastMove) > 0.12 else { return }
         lastTarget = target
-        if let target { move(item, onto: target, store: store) }
+        guard let target else { return }
+        lastMove = .now
+        move(item, onto: target, store: store)
     }
 
-    func ended(_ item: Item, store: Store) {
+    func ended(store: Store) {
+        ignoring = false
+        guard let item = dragged else { return }
         if case .fil(let id) = item, case .space(let space) = hovered, space != store.activeSpaceID {
             store.move(id, toSpace: space)
+        } else if let hovered, hovered != lastTarget {
+            // The last aim may have come during the pause after a move: honour it on release.
+            move(item, onto: hovered, store: store)
         }
-        withAnimation(.snappy(duration: 0.22)) {
+        withAnimation(.snappy(duration: 0.2)) {
             dragged = nil
             hovered = nil
         }
         lastTarget = nil
+        store.holdSaves = false
+        store.save()
     }
 
     private func move(_ item: Item, onto target: Item, store: Store) {
@@ -93,27 +120,10 @@ private struct FrameReporter: ViewModifier {
 }
 
 extension View {
-    // Lets a sidebar element be picked up and reordered, and tells the others where it sits.
-    func reorderable(_ item: SidebarDrag.Item, drag: SidebarDrag, store: Store) -> some View {
-        let lifted = drag.dragged == item
-        return self
-            .modifier(FrameReporter(item: item, drag: drag))
-            .background {
-                if lifted {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(Color.raised)
-                        .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
-                }
-            }
-            .scaleEffect(lifted ? 1.03 : 1)
-            .offset(drag.offset(of: item))
-            .zIndex(lifted ? 10 : 0)
-            .transaction { if lifted { $0.animation = nil } }
-            .gesture(
-                DragGesture(minimumDistance: 4, coordinateSpace: .named(SidebarDrag.space))
-                    .onChanged { drag.changed(item, $0, store: store) }
-                    .onEnded { _ in drag.ended(item, store: store) }
-            )
+    // A sidebar element that can be picked up; while carried, its place in the list stays as a gap.
+    func reorderable(_ item: SidebarDrag.Item, drag: SidebarDrag) -> some View {
+        modifier(FrameReporter(item: item, drag: drag))
+            .opacity(drag.dragged == item ? 0 : 1)
     }
 
     // A place that accepts a dragged element without moving itself: the pins placeholder, the Fils heading, a space.

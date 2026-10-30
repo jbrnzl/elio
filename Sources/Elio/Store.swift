@@ -61,6 +61,8 @@ final class Store {
     @ObservationIgnored private var missingImages: Set<UUID> = []
     @ObservationIgnored var scrollAccumulator: CGFloat = 0
     @ObservationIgnored var spaceSwipe: CGFloat? = 0
+    // While a sidebar drag reorders things live, the file is written once, when the tab is dropped.
+    @ObservationIgnored var holdSaves = false
     private static let historyLimit = 400
     @ObservationIgnored private let folder = AppFolder.url
     @ObservationIgnored var pinch: CGFloat = 0
@@ -826,6 +828,7 @@ final class Store {
     }
 
     func save() {
+        guard !holdSaves else { return }
         let saved = Saved(fils: fils, activeID: activeID, history: history, spaces: spaces, folders: folders,
                           activeSpaceID: activeSpaceID, profileIDs: profileIDs)
         guard let data = try? JSONEncoder().encode(saved) else { return }
