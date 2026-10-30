@@ -97,6 +97,8 @@ struct RootView: View {
                             .opacity(store.dockShown ? 1 : 0)
                     }
                 }
+                .padding(.leading, pageInset)
+                .padding(.horizontal, 12)
                 .animation(.spring(duration: 0.4, bounce: 0.2), value: store.dockShown)
             }
 
