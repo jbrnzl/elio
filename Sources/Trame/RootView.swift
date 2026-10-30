@@ -9,19 +9,23 @@ struct RootView: View {
         ZStack {
             Color(nsColor: .windowBackgroundColor)
 
-            if let session = store.activeSession {
-                WebContainer(webView: session.webView)
-                    .id(session.filID)
-                    .opacity(store.showFils || store.showFrise || store.flipping ? 0 : 1)
-                    .allowsHitTesting(!store.showFils && !store.showFrise)
-            } else if !store.showFils && !store.showFrise {
-                EmptyStart()
-            }
+            Group {
+                if let session = store.activeSession {
+                    WebContainer(webView: session.webView)
+                        .id(session.filID)
+                        .opacity(store.showFils || store.showFrise || store.flipping ? 0 : 1)
+                        .allowsHitTesting(!store.showFils && !store.showFrise)
+                } else if !store.showFils && !store.showFrise {
+                    EmptyStart()
+                }
 
-            if let session = store.activeSession, session.offlineURL != nil, !store.showFils, !store.showFrise {
-                OfflineView(session: session)
-                    .transition(.opacity)
+                if let session = store.activeSession, session.offlineURL != nil, !store.showFils, !store.showFrise {
+                    OfflineView(session: session)
+                        .transition(.opacity)
+                }
             }
+            .padding(.leading, store.sidebarPinned && !store.showFils && !store.showFrise ? 280 : 0)
+            .animation(.spring(duration: 0.3, bounce: 0.1), value: store.sidebarPinned)
 
             if store.flipping, let id = store.activeID, let image = store.snapshots[id] {
                 Image(nsImage: image)
@@ -61,6 +65,21 @@ struct RootView: View {
                     }
                 }
                 .animation(.spring(duration: 0.4, bounce: 0.2), value: store.dockShown)
+            }
+
+            if store.findVisible && !store.showFils && !store.showFrise {
+                FindBar()
+                    .padding(.top, 14)
+                    .padding(.trailing, 16)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+
+            if store.sidebarVisible && !store.showFrise && store.onboardingStep != .welcome {
+                SidebarView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                    .transition(.move(edge: .leading).combined(with: .opacity))
+                    .zIndex(4)
             }
 
             if let answer = store.answer, !store.coucheVisible, !store.showFrise {
@@ -104,6 +123,7 @@ struct RootView: View {
             }
         }
         .ignoresSafeArea()
+        .animation(.spring(duration: 0.3, bounce: 0.12), value: store.sidebarVisible)
         .overlay(alignment: .topLeading) {
             WindowDragArea()
                 .frame(width: 140, height: 30)
@@ -117,11 +137,13 @@ struct RootView: View {
 }
 
 struct EmptyStart: View {
+    @Environment(Store.self) private var store
+
     var body: some View {
         VStack(spacing: 10) {
-            Text("Trame")
-                .font(.system(size: 44, weight: .semibold, design: .serif))
-            Text("⌘K pour ouvrir la couche, ⌘N pour commencer un fil")
+            Text(store.activeSpace.map { "\($0.emoji ?? "") \($0.name)" } ?? "Trame")
+                .font(.system(size: 40, weight: .semibold, design: .serif))
+            Text("⌘T pour un nouveau fil · ⌘S pour la barre latérale · ⌘K pour la couche")
                 .foregroundStyle(.secondary)
         }
     }

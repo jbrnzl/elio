@@ -16,7 +16,7 @@ struct FilsGridView: View {
                             .foregroundStyle(.secondary)
                     }
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 250), spacing: 28)], alignment: .leading, spacing: 32) {
-                        ForEach(store.fils) { fil in
+                        ForEach(store.threads) { fil in
                             FilCard(fil: fil, ratio: ratio, ns: ns)
                         }
                         NewFilCard(ratio: ratio)

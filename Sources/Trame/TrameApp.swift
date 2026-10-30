@@ -44,6 +44,35 @@ struct TrameApp: App {
             CommandGroup(replacing: .newItem) {
                 Button("Nouveau fil") { store.toggleCouche(.newFil) }
                     .keyboardShortcut("n")
+                Button("Ouvrir une page") { store.toggleCouche(.newFil) }
+                    .keyboardShortcut("t")
+                Divider()
+                Button("Importer depuis Arc") { store.importFromArc() }
+            }
+            CommandMenu("Espaces") {
+                Button(store.sidebarPinned ? "Masquer la barre latérale" : "Garder la barre latérale") { store.sidebarPinned.toggle() }
+                    .keyboardShortcut("s")
+                Button("Épingler ou désépingler la page") { store.togglePin() }
+                    .keyboardShortcut("d")
+                Button("Fermer la page") { store.closeActive() }
+                Divider()
+                Button("Espace précédent") { store.stepSpace(-1) }
+                    .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
+                Button("Espace suivant") { store.stepSpace(1) }
+                    .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
+                Button("Nouvel espace") { store.newSpace() }
+            }
+            CommandMenu("Page") {
+                Button("Rechercher dans la page") { store.toggleFind() }
+                Button("Copier l’adresse") { store.copyURL() }
+                    .keyboardShortcut("c", modifiers: [.command, .shift])
+                Divider()
+                Button("Zoom avant") { store.zoom(0.1) }
+                    .keyboardShortcut("=")
+                Button("Zoom arrière") { store.zoom(-0.1) }
+                    .keyboardShortcut("-")
+                Button("Taille réelle") { store.zoom(nil) }
+                    .keyboardShortcut("0")
             }
             CommandMenu("Navigation") {
                 Button("Couche d’intention") { store.toggleCouche() }

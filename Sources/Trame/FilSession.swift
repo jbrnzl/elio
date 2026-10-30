@@ -15,6 +15,7 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
     @ObservationIgnored var onFinish: ((FilSession) -> Void)?
     @ObservationIgnored var isOnline: () -> Bool = { true }
     @ObservationIgnored var onOpenInNewFil: ((URL) -> Void)?
+    @ObservationIgnored weak var downloads: DownloadManager?
     @ObservationIgnored private var popups: [NSWindow] = []
     @ObservationIgnored private var observations: [NSKeyValueObservation] = []
 
@@ -34,6 +35,8 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
             webView.observe(\.canGoForward) { [weak self] _, _ in MainActor.assumeIsolated { self?.sync() } },
         ]
     }
+
+    var hasOpenPopups: Bool { popups.contains(where: \.isVisible) }
 
     func load(_ url: URL) {
         if url.isFileURL {
@@ -99,7 +102,58 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
         return nil
     }
 
+    func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse) async -> WKNavigationResponsePolicy {
+        if !navigationResponse.canShowMIMEType { return .download }
+        if let http = navigationResponse.response as? HTTPURLResponse,
+           http.value(forHTTPHeaderField: "Content-Disposition")?.lowercased().hasPrefix("attachment") == true {
+            return .download
+        }
+        return .allow
+    }
+
+    func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
+        download.delegate = downloads
+    }
+
+    func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
+        download.delegate = downloads
+    }
+
+    func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo) async -> [URL]? {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+        panel.canChooseDirectories = parameters.allowsDirectories
+        panel.canChooseFiles = true
+        return panel.runModal() == .OK ? panel.urls : nil
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo) async {
+        _ = alert(message, frame: frame, buttons: ["OK"]).runModal()
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo) async -> Bool {
+        alert(message, frame: frame, buttons: ["OK", "Annuler"]).runModal() == .alertFirstButtonReturn
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?, initiatedByFrame frame: WKFrameInfo) async -> String? {
+        let panel = alert(prompt, frame: frame, buttons: ["OK", "Annuler"])
+        let field = NSTextField(string: defaultText ?? "")
+        field.frame = NSRect(x: 0, y: 0, width: 280, height: 24)
+        panel.accessoryView = field
+        panel.window.initialFirstResponder = field
+        return panel.runModal() == .alertFirstButtonReturn ? field.stringValue : nil
+    }
+
+    private func alert(_ message: String, frame: WKFrameInfo, buttons: [String]) -> NSAlert {
+        let alert = NSAlert()
+        alert.messageText = frame.securityOrigin.host.isEmpty ? "Cette page dit" : "\(frame.securityOrigin.host) dit"
+        alert.informativeText = message
+        buttons.forEach { alert.addButton(withTitle: $0) }
+        return alert
+    }
+
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
+        if navigationAction.shouldPerformDownload { return .download }
         if navigationAction.navigationType == .linkActivated,
            navigationAction.modifierFlags.contains(.command),
            let url = navigationAction.request.url {

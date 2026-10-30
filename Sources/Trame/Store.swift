@@ -24,17 +24,33 @@ final class Store {
     var pointerNearBottom = true
     var onboardingStep: OnboardingStep?
     var onboardingCompleted = false
+    var spaces: [Space] = []
+    var folders: [Folder] = []
+    var activeSpaceID: UUID?
+    var awake: Set<UUID> = []
+    var sidebarPinned = UserDefaults.standard.bool(forKey: "sidebarPinned") {
+        didSet { UserDefaults.standard.set(sidebarPinned, forKey: "sidebarPinned") }
+    }
+    var pointerAtLeftEdge = false
+    var sidebarHovered = false
+    var findVisible = false
+    var findQuery = ""
+    var findNoMatch = false
+
+    @ObservationIgnored var lastUsed: [UUID: Date] = [:]
+    @ObservationIgnored var profileIDs: [String: UUID] = [:]
+    @ObservationIgnored private var configurations: [UUID?: WKWebViewConfiguration] = [:]
+    @ObservationIgnored let downloads = DownloadManager()
 
     @ObservationIgnored private var pathMonitor: NWPathMonitor?
     @ObservationIgnored private var pageTexts: [UUID: String] = [:]
     @ObservationIgnored private let forceOffline = ProcessInfo.processInfo.environment["TRAME_FORCE_OFFLINE"] != nil
 
-    @ObservationIgnored private var sessions: [UUID: FilSession] = [:]
+    @ObservationIgnored var sessions: [UUID: FilSession] = [:]
     @ObservationIgnored private var historyImages: [UUID: NSImage] = [:]
     @ObservationIgnored private var missingImages: Set<UUID> = []
     @ObservationIgnored var scrollAccumulator: CGFloat = 0
     private static let historyLimit = 400
-    @ObservationIgnored private let configuration = WKWebViewConfiguration()
     @ObservationIgnored private let folder = URL.applicationSupportDirectory.appending(path: "Trame", directoryHint: .isDirectory)
     @ObservationIgnored var pinch: CGFloat = 0
     @ObservationIgnored var pinchHandled = false
@@ -53,6 +69,12 @@ final class Store {
         }
         load()
         startNetworkMonitor()
+        startSleepTimer()
+        downloads.onEvent = { [weak self] text, file in
+            self?.showToast(text, actionTitle: file == nil ? nil : "Afficher") {
+                if let file { NSWorkspace.shared.activateFileViewerSelecting([file]) }
+            }
+        }
         if let id = activeID { _ = session(for: id) }
         if !UserDefaults.standard.bool(forKey: Self.onboardingKey) {
             onboardingStep = .welcome
@@ -118,9 +140,23 @@ final class Store {
     var activeFil: Fil? { fils.first { $0.id == activeID } }
     var activeSession: FilSession? { activeID.flatMap { sessions[$0] } }
 
+    func configuration(for profile: UUID?) -> WKWebViewConfiguration {
+        if let existing = configurations[profile] { return existing }
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = profile.map { WKWebsiteDataStore(forIdentifier: $0) } ?? .default()
+        configuration.preferences.isElementFullscreenEnabled = true
+        configurations[profile] = configuration
+        return configuration
+    }
+
     func session(for id: UUID) -> FilSession {
+        lastUsed[id] = .now
         if let s = sessions[id] { return s }
-        let s = FilSession(filID: id, configuration: configuration)
+        let fil = fils.first { $0.id == id }
+        let profile = fil?.spaceID.flatMap { spaceID in spaces.first { $0.id == spaceID }?.profileID }
+        let s = FilSession(filID: id, configuration: configuration(for: profile))
+        s.downloads = downloads
+        awake.insert(id)
         s.onFinish = { [weak self] s in self?.didFinish(s) }
         s.isOnline = { [weak self] in self?.isOnline ?? true }
         s.onOpenInNewFil = { [weak self] url in self?.openInBackgroundFil(url) }
@@ -139,7 +175,7 @@ final class Store {
     }
 
     private func addFil(title: String, url: URL) {
-        let fil = Fil(title: title, currentURL: url)
+        let fil = Fil(title: title, currentURL: url, spaceID: activeSpaceID)
         fils.insert(fil, at: 0)
         _ = session(for: fil.id)
         activeID = fil.id
@@ -179,7 +215,7 @@ final class Store {
     }
 
     func openInBackgroundFil(_ url: URL) {
-        let fil = Fil(title: url.host() ?? url.absoluteString, currentURL: url)
+        let fil = Fil(title: url.host() ?? url.absoluteString, currentURL: url, spaceID: activeSpaceID)
         let index = fils.firstIndex { $0.id == activeID }.map { $0 + 1 } ?? 0
         fils.insert(fil, at: index)
         _ = session(for: fil.id)
@@ -218,13 +254,21 @@ final class Store {
     }
 
     func activate(_ id: UUID) {
+        guard let index = fils.firstIndex(where: { $0.id == id }) else { return }
+        if fils[index].archived { fils[index].archived = false }
+        if let spaceID = fils[index].spaceID, !fils[index].isFavorite, spaceID != activeSpaceID {
+            activeSpaceID = spaceID
+        }
         _ = session(for: id)
         activeID = id
+        if let s = spaces.firstIndex(where: { $0.id == activeSpaceID }) { spaces[s].lastActiveID = id }
         save()
     }
 
     func delete(_ id: UUID) {
         fils.removeAll { $0.id == id }
+        for i in spaces.indices { spaces[i].layout.removeAll { $0 == id } }
+        awake.remove(id)
         for entry in history where entry.filID == id { forgetHistoryImage(entry.id) }
         history.removeAll { $0.filID == id }
         sessions[id] = nil
@@ -232,7 +276,7 @@ final class Store {
         try? FileManager.default.removeItem(at: snapshotURL(id))
         if activeID == id {
             activeID = nil
-            if let next = fils.first?.id { activate(next) }
+            if let next = spaceItems.first?.id { activate(next) }
         }
         save()
     }
@@ -300,7 +344,10 @@ final class Store {
     }
 
     func openHistory(_ entry: HistoryEntry) {
-        guard fils.contains(where: { $0.id == entry.filID }) else { return }
+        guard fils.contains(where: { $0.id == entry.filID }) else {
+            showToast("Le fil de cette page a été supprimé.")
+            return
+        }
         activate(entry.filID)
         let s = session(for: entry.filID)
         if s.webView.url != entry.url { s.load(entry.url) }
@@ -515,6 +562,8 @@ final class Store {
         case .searchEngine(let id):
             SearchEngine.select(id)
             showToast("Tes recherches passent maintenant par \(SearchEngine.current.name).")
+        case .importArc:
+            importFromArc()
         }
     }
 
@@ -536,7 +585,7 @@ final class Store {
                 let current = activeSession?.url
                 rows += fil.visits.reversed().filter { $0.url != current }.prefix(5).map { visitRow($0, in: fil) }
             }
-            rows += fils.filter { $0.id != activeID }.prefix(3).map(filRow)
+            rows += threads.filter { $0.id != activeID }.prefix(3).map(filRow)
             rows.append(CoucheRow(id: "fils", icon: "square.grid.2x2", title: "Voir tous mes fils", badge: "⇧⌘F", action: .fils))
             if !history.isEmpty {
                 rows.append(CoucheRow(id: "frise", icon: "clock", title: "Rembobiner ma journée", badge: "⌘Y", action: .frise))
@@ -561,13 +610,17 @@ final class Store {
                 found += 1
             }
         }
-        rows += fils.filter { $0.id != activeID && matches($0.title) }.map(filRow)
+        rows += fils.filter { $0.id != activeID && !$0.archived && matches($0.title) }.prefix(8).map(filRow)
+        if words.contains("arc") || words.contains(where: { $0.count >= 4 && ("importer".hasPrefix($0) || $0.hasPrefix("import")) }) {
+            rows.insert(CoucheRow(id: "import-arc", icon: "square.and.arrow.down", title: "Importer mes espaces et épingles depuis Arc",
+                                  detail: "Ne modifie rien dans Arc", badge: "Import", action: .importArc), at: 0)
+        }
         let helpWords = ["aide", "visite", "tuto", "raccourci", "onboarding", "help", "guide"]
         if words.contains(where: { word in word.count >= 3 && helpWords.contains { $0.hasPrefix(word) || word.hasPrefix($0) } }) {
             rows.insert(CoucheRow(id: "tour", icon: "graduationcap", title: "Revoir la visite guidée",
                                   detail: "Les gestes et raccourcis à connaître", badge: "Aide", action: .tour), at: 0)
         }
-        let engineWords = ["moteur", "recherche", "engine"]
+        let engineWords = ["moteur", "engine"]
         if words.contains(where: { word in word.count >= 4 && engineWords.contains { $0.hasPrefix(word) || word.hasPrefix($0) } }) {
             let currentID = SearchEngine.current.id
             let engineRows = SearchEngine.all.map { engine in
@@ -596,9 +649,16 @@ final class Store {
     }
 
     private func filRow(_ fil: Fil) -> CoucheRow {
-        CoucheRow(id: "f-\(fil.id)", icon: "square.stack", title: fil.title,
-                  detail: "\(Self.count(fil.visits.count, "page")) · \(Self.relative.localizedString(for: fil.updatedAt, relativeTo: .now))",
-                  badge: "Fil", action: .fil(fil.id))
+        if fil.kind == .pin {
+            let space = spaces.first { $0.id == fil.spaceID }
+            return CoucheRow(id: "f-\(fil.id)", icon: "pin", title: fil.title,
+                             detail: [fil.homeURL?.host(), fil.isFavorite ? "Favori" : space.map { "\($0.emoji ?? "") \($0.name)" }]
+                                .compactMap { $0 }.joined(separator: " · "),
+                             badge: "Épingle", action: .fil(fil.id))
+        }
+        return CoucheRow(id: "f-\(fil.id)", icon: "square.stack", title: fil.title,
+                         detail: "\(Self.count(fil.visits.count, "page")) · \(Self.relative.localizedString(for: fil.updatedAt, relativeTo: .now))",
+                         badge: "Fil", action: .fil(fil.id))
     }
 
     func relativeDate(_ date: Date) -> String {
@@ -660,7 +720,7 @@ final class Store {
         }
     }
 
-    private func snapshotURL(_ id: UUID) -> URL {
+    func snapshotURL(_ id: UUID) -> URL {
         folder.appending(path: "snapshots/\(id.uuidString).jpg")
     }
 
@@ -690,14 +750,23 @@ final class Store {
         var fils: [Fil]
         var activeID: UUID?
         var history: [HistoryEntry]?
+        var spaces: [Space]?
+        var folders: [Folder]?
+        var activeSpaceID: UUID?
+        var profileIDs: [String: UUID]?
     }
 
     private var dataURL: URL { folder.appending(path: "fils.json") }
 
     private func load() {
+        defer { ensureSpace() }
         guard let data = try? Data(contentsOf: dataURL),
               let saved = try? JSONDecoder().decode(Saved.self, from: data) else { return }
         fils = saved.fils
+        spaces = saved.spaces ?? []
+        folders = saved.folders ?? []
+        activeSpaceID = saved.activeSpaceID
+        profileIDs = saved.profileIDs ?? [:]
         activeID = saved.activeID ?? saved.fils.first?.id
         history = saved.history ?? fils
             .flatMap { fil in fil.visits.map { HistoryEntry(filID: fil.id, url: $0.url, title: $0.title, date: $0.date) } }
@@ -707,8 +776,10 @@ final class Store {
         }
     }
 
-    private func save() {
-        guard let data = try? JSONEncoder().encode(Saved(fils: fils, activeID: activeID, history: history)) else { return }
+    func save() {
+        let saved = Saved(fils: fils, activeID: activeID, history: history, spaces: spaces, folders: folders,
+                          activeSpaceID: activeSpaceID, profileIDs: profileIDs)
+        guard let data = try? JSONEncoder().encode(saved) else { return }
         try? data.write(to: dataURL, options: .atomic)
     }
 

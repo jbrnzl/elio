@@ -27,6 +27,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>NSHighResolutionCapable</key><true/>
     <key>NSAppTransportSecurity</key>
     <dict><key>NSAllowsArbitraryLoadsInWebContent</key><true/></dict>
+    <key>NSCameraUsageDescription</key><string>Les sites que tu ouvres dans Trame (visio, appels) peuvent demander la caméra. Tu choisis à chaque fois.</string>
+    <key>NSMicrophoneUsageDescription</key><string>Les sites que tu ouvres dans Trame (visio, appels) peuvent demander le micro. Tu choisis à chaque fois.</string>
     <key>CFBundleURLTypes</key>
     <array>
         <dict>

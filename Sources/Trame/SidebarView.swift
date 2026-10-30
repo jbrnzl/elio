@@ -1,0 +1,257 @@
+import AppKit
+import SwiftUI
+
+struct SidebarView: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            header
+            ScrollView {
+                VStack(alignment: .leading, spacing: 1) {
+                    if !store.favorites.isEmpty {
+                        favoritesGrid
+                            .padding(.bottom, 8)
+                    }
+                    ForEach(store.sidebarEntries) { entry in
+                        switch entry {
+                        case .pin(let fil):
+                            ItemRow(fil: fil)
+                        case .folder(let folder, let pins):
+                            FolderSection(folder: folder, pins: pins)
+                        }
+                    }
+                    if store.sidebarEntries.isEmpty {
+                        Text("Aucune épingle dans cet espace. ⌘D épingle la page affichée.")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.tertiary)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 6)
+                    }
+                    Text("Fils")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.tertiary)
+                        .padding(.horizontal, 8)
+                        .padding(.top, 14)
+                        .padding(.bottom, 4)
+                    ForEach(store.threads) { ItemRow(fil: $0) }
+                    Button { store.toggleCouche(.newFil) } label: {
+                        Label("Nouveau fil", systemImage: "plus")
+                            .font(.system(size: 13))
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 8)
+                            .frame(height: 30)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 6)
+            }
+            .scrollIndicators(.never)
+            spacesBar
+        }
+        .padding(.top, 32)
+        .padding(.bottom, 8)
+        .frame(width: 264)
+        .frame(maxHeight: .infinity)
+        .glassEffect(.regular, in: .rect(cornerRadius: 18))
+        .padding(8)
+        .onHover { store.sidebarHovered = $0 }
+    }
+
+    private var header: some View {
+        HStack(spacing: 8) {
+            Text(store.activeSpace?.emoji ?? "✳️")
+            Text(store.activeSpace?.name ?? "")
+                .font(.system(size: 13, weight: .semibold))
+                .lineLimit(1)
+            Spacer()
+            Button { store.sidebarPinned.toggle() } label: {
+                Image(systemName: store.sidebarPinned ? "pin.fill" : "pin")
+                    .foregroundStyle(store.sidebarPinned ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+            }
+            .buttonStyle(.plain)
+            .help(store.sidebarPinned ? "Laisser la barre se cacher (⌘S)" : "Garder la barre ouverte (⌘S)")
+        }
+        .padding(.horizontal, 14)
+        .contextMenu {
+            if let space = store.activeSpace {
+                Button("Renommer l’espace…") {
+                    if let name = promptText("Renommer l’espace", value: space.name) { store.renameSpace(space.id, to: name) }
+                }
+            }
+            Button("Nouvel espace") { store.newSpace() }
+            Divider()
+            Button("Importer depuis Arc") { store.importFromArc() }
+        }
+    }
+
+    private var favoritesGrid: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
+            ForEach(store.favorites) { fil in
+                Button { store.select(fil.id) } label: {
+                    FaviconView(url: fil.homeURL ?? fil.currentURL, title: fil.title, size: 22)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 44)
+                        .background(store.activeID == fil.id ? AnyShapeStyle(.tint.opacity(0.18)) : AnyShapeStyle(.primary.opacity(0.06)),
+                                    in: .rect(cornerRadius: 10))
+                }
+                .buttonStyle(.plain)
+                .help(fil.title)
+                .contextMenu { ItemMenu(fil: fil) }
+            }
+        }
+        .padding(.horizontal, 2)
+    }
+
+    private var spacesBar: some View {
+        HStack(spacing: 4) {
+            ForEach(Array(store.spaces.enumerated()), id: \.element.id) { index, space in
+                Button { store.switchSpace(to: space.id) } label: {
+                    Text(space.emoji ?? String(space.name.prefix(1)))
+                        .font(.system(size: 14))
+                        .frame(width: 28, height: 28)
+                        .background(space.id == store.activeSpaceID ? AnyShapeStyle(.primary.opacity(0.12)) : AnyShapeStyle(.clear),
+                                    in: .circle)
+                }
+                .buttonStyle(.plain)
+                .help(index < 9 ? "\(space.name) (⌃\(index + 1))" : space.name)
+            }
+            Button { store.newSpace() } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 28, height: 28)
+            }
+            .buttonStyle(.plain)
+            .help("Nouvel espace")
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, 4)
+    }
+}
+
+private struct FolderSection: View {
+    @Environment(Store.self) private var store
+    let folder: Folder
+    let pins: [Fil]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Button { store.toggleFolder(folder.id) } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 9, weight: .semibold))
+                        .rotationEffect(.degrees(folder.isOpen ? 90 : 0))
+                        .frame(width: 16)
+                    Image(systemName: folder.isOpen ? "folder" : "folder.fill")
+                        .font(.system(size: 12))
+                    Text(folder.name)
+                        .lineLimit(1)
+                    Spacer()
+                    Text("\(pins.count)")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.tertiary)
+                }
+                .font(.system(size: 13))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 8)
+                .frame(height: 30)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .contextMenu {
+                Button("Renommer le dossier…") {
+                    if let name = promptText("Renommer le dossier", value: folder.name) { store.renameFolder(folder.id, to: name) }
+                }
+            }
+            if folder.isOpen {
+                ForEach(pins) { ItemRow(fil: $0, indent: 16) }
+            }
+        }
+    }
+}
+
+private struct ItemRow: View {
+    @Environment(Store.self) private var store
+    let fil: Fil
+    var indent: CGFloat = 0
+    @State private var hover = false
+
+    var body: some View {
+        let active = store.activeID == fil.id
+        let asleep = !store.awake.contains(fil.id)
+        HStack(spacing: 8) {
+            FaviconView(url: fil.homeURL ?? fil.currentURL, title: fil.title)
+            Text(fil.title)
+                .lineLimit(1)
+                .foregroundStyle(asleep && !active ? .secondary : .primary)
+            Spacer(minLength: 4)
+            if hover {
+                Button { store.archive(fil.id) } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 18, height: 18)
+                }
+                .buttonStyle(.plain)
+                .help(fil.kind == .pin ? "Mettre en veille" : "Fermer le fil")
+            }
+        }
+        .font(.system(size: 13))
+        .padding(.leading, 8 + indent)
+        .padding(.trailing, 6)
+        .frame(height: 30)
+        .background(active ? AnyShapeStyle(.tint.opacity(0.16)) : hover ? AnyShapeStyle(.primary.opacity(0.06)) : AnyShapeStyle(.clear),
+                    in: .rect(cornerRadius: 8))
+        .contentShape(.rect)
+        .onTapGesture { store.select(fil.id) }
+        .onHover { hover = $0 }
+        .contextMenu { ItemMenu(fil: fil) }
+    }
+}
+
+private struct ItemMenu: View {
+    @Environment(Store.self) private var store
+    let fil: Fil
+
+    var body: some View {
+        if fil.kind == .pin {
+            Button("Revenir à l’adresse épinglée") { store.resetPin(fil.id) }
+            Button(fil.isFavorite ? "Retirer des favoris" : "Ajouter aux favoris") { store.toggleFavorite(fil.id) }
+            Button("Ne plus épingler") { store.unpin(fil.id) }
+        } else {
+            Button("Épingler") { store.togglePin(fil.id) }
+            Button("Ajouter aux favoris") { store.toggleFavorite(fil.id) }
+        }
+        Button("Renommer…") {
+            if let name = promptText("Renommer", value: fil.title) { store.rename(fil.id, to: name) }
+        }
+        if store.spaces.count > 1 {
+            Menu("Déplacer vers") {
+                ForEach(store.spaces.filter { $0.id != fil.spaceID }) { space in
+                    Button("\(space.emoji ?? "") \(space.name)") { store.move(fil.id, toSpace: space.id) }
+                }
+            }
+        }
+        Divider()
+        Button(fil.kind == .pin ? "Mettre en veille" : "Fermer le fil") { store.archive(fil.id) }
+        Button("Supprimer", role: .destructive) { store.delete(fil.id) }
+    }
+}
+
+@MainActor
+func promptText(_ title: String, value: String) -> String? {
+    let alert = NSAlert()
+    alert.messageText = title
+    alert.addButton(withTitle: "OK")
+    alert.addButton(withTitle: "Annuler")
+    let field = NSTextField(string: value)
+    field.frame = NSRect(x: 0, y: 0, width: 260, height: 24)
+    alert.accessoryView = field
+    alert.window.initialFirstResponder = field
+    guard alert.runModal() == .alertFirstButtonReturn else { return nil }
+    let text = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+    return text.isEmpty ? nil : text
+}

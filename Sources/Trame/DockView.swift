@@ -34,7 +34,7 @@ struct DockView: View {
                 Button { store.toggleCouche(.newFil) } label: {
                     Label("Nouveau fil", systemImage: "plus")
                 }
-                Text("\(Store.count(store.fils.count, "fil")) · pince ou échap pour revenir")
+                Text("\(Store.count(store.threads.count, "fil")) · pince ou échap pour revenir")
                     .foregroundStyle(.secondary)
             } else if let session = store.activeSession {
                 Button { session.webView.goBack() } label: {

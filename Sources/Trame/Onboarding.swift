@@ -231,11 +231,13 @@ struct OnboardingDoneView: View {
 
     private let shortcuts: [([String], String)] = [
         (["⌘", "K"], "La couche : aller, chercher, retrouver, demander"),
-        (["⌘", "N"], "Nouveau fil"),
+        (["⌘", "T"], "Nouveau fil"),
+        (["⌘", "S"], "Barre latérale : espaces, épingles, fils (ou bord gauche)"),
+        (["⌘", "D"], "Épingler la page"),
+        (["⌘", "1…9"], "Ouvrir une épingle · ⌃1…9 : changer d’espace"),
         (["⇧", "⌘", "F"], "Vue des fils (ou pincer)"),
         (["⌘", "Y"], "Frise du temps"),
         (["⌘", "clic"], "Ouvrir un lien dans un nouveau fil"),
-        (["⌘", "["], "Page précédente (ou deux doigts vers la droite)"),
         (["échap"], "Fermer ce qui flotte au-dessus de la page"),
     ]
 

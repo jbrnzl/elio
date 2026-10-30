@@ -18,12 +18,26 @@ A frameless macOS web browser. No tabs, no address bar: the page fills the windo
 
 - **Search engine**: DuckDuckGo by default. Switch to Google, Qwant, Ecosia, Brave Search, Startpage, Bing or Kagi by typing « moteur » in the intent layer, or in Settings (`⌘,`), which also accepts a custom address with `%s`.
 
+- **Spaces, pins and folders**: pins are places you keep (Gmail, Notion…), threads are tasks. Each space has its own pins, folders and threads; a space can use its own browsing profile (cookies, logins). Favorites sit above every space.
+- **Arc import** (File › Importer depuis Arc, or type « arc » in the intent layer): copies spaces, pinned tabs, folders, favorites and Arc's per-space profiles. Arc is never modified; running it again only adds what is missing.
+- **Sidebar**: shows up when the pointer touches the left edge, or stays open with `⌘S`.
+- **Browser basics**: file uploads, downloads to `~/Downloads`, page dialogs (alert, confirm, prompt), camera and microphone (asked per site), find in page, zoom, full-screen video, sign-in popups.
+- **Page sleep**: a page you have not looked at for 15 minutes is released (at most 8 stay awake); it reloads when you come back. Pages playing media or with a sign-in popup open stay awake.
+
 ## Shortcuts
 
 | Shortcut | Action |
 | --- | --- |
 | `⌘K` / `⌘L` | Intent layer |
-| `⌘N` | New thread |
+| `⌘N` / `⌘T` | New thread |
+| `⌘S` | Keep the sidebar open |
+| `⌘D` | Pin or unpin the page |
+| `⌘W` | Close the thread (pins go to sleep) |
+| `⌘1`…`⌘9` | Open favorite or pin 1 to 9 |
+| `⌃1`…`⌃9`, `⌥⌘←/→` | Switch space |
+| `⌘F`, `⌘G` | Find in page |
+| `⌘+` / `⌘-` / `⌘0` | Zoom |
+| `⇧⌘C` | Copy the page address |
 | `⇧⌘F` / pinch | Threads view |
 | `⌘[` / `⌘]` / two-finger swipe | Back / forward |
 | `⌘Y` | Timeline |
@@ -44,4 +58,6 @@ The app icon (an open frame) is drawn by `scripts/make-icon.swift` (`swift scrip
 
 Data lives in `~/Library/Application Support/Trame` (threads, snapshots, and the text of visited pages).
 
-The local AI needs Apple Intelligence enabled. To try offline mode without cutting the network, launch with `open --env TRAME_FORCE_OFFLINE=1 build/Trame.app` and open an unreachable address such as `duckduckgo.invalid/?q=test`.
+The local AI needs Apple Intelligence enabled. To try offline mode without cutting the network, launch with `open --env TRAME_FORCE_OFFLINE=1 build/Trame.app` and open an unreachable address such as `duckduckgo.invalid/?q=test`. `TRAME_SLEEP_SECONDS=5` shortens the page sleep delay for testing.
+
+The first download asks macOS for access to your Downloads folder; Trame waits until you answer.

@@ -1,0 +1,261 @@
+import AppKit
+import SwiftUI
+import WebKit
+
+enum SidebarEntry: Identifiable {
+    case pin(Fil)
+    case folder(Folder, [Fil])
+
+    var id: UUID {
+        switch self {
+        case .pin(let fil): fil.id
+        case .folder(let folder, _): folder.id
+        }
+    }
+}
+
+extension Store {
+    var activeSpace: Space? { spaces.first { $0.id == activeSpaceID } }
+
+    var favorites: [Fil] { fils.filter { $0.isFavorite && !$0.archived } }
+
+    var threads: [Fil] {
+        fils.filter { $0.kind == .thread && !$0.archived && $0.spaceID == activeSpaceID }
+    }
+
+    var sidebarEntries: [SidebarEntry] {
+        guard let space = activeSpace else { return [] }
+        return space.layout.compactMap { id in
+            if let folder = folders.first(where: { $0.id == id }) {
+                return .folder(folder, fils.filter { $0.folderID == folder.id && !$0.archived })
+            }
+            if let pin = fils.first(where: { $0.id == id && !$0.archived }) { return .pin(pin) }
+            return nil
+        }
+    }
+
+    // Favorites, then pins in sidebar order (open folders only), then threads: the order ⌘1…⌘9 follow.
+    var spaceItems: [Fil] {
+        var items = favorites
+        for entry in sidebarEntries {
+            switch entry {
+            case .pin(let fil): items.append(fil)
+            case .folder(let folder, let pins): if folder.isOpen { items += pins }
+            }
+        }
+        return items + threads
+    }
+
+    var sidebarVisible: Bool { sidebarPinned || pointerAtLeftEdge || sidebarHovered }
+
+    func ensureSpace() {
+        if spaces.isEmpty {
+            spaces = [Space(name: "Trame", emoji: "✳️")]
+        }
+        if !spaces.contains(where: { $0.id == activeSpaceID }) { activeSpaceID = spaces[0].id }
+        for i in fils.indices where fils[i].spaceID == nil && !fils[i].isFavorite {
+            fils[i].spaceID = activeSpaceID
+        }
+    }
+
+    // MARK: Spaces
+
+    func switchSpace(to id: UUID) {
+        guard id != activeSpaceID, let space = spaces.first(where: { $0.id == id }) else { return }
+        closeCouche()
+        showFils = false
+        flipping = false
+        withAnimation(.easeInOut(duration: 0.2)) {
+            activeSpaceID = id
+            let candidates = spaceItems
+            let target = space.lastActiveID.flatMap { last in candidates.first { $0.id == last } } ?? candidates.first
+            if let target {
+                _ = session(for: target.id)
+                activeID = target.id
+            } else {
+                activeID = nil
+            }
+        }
+        save()
+    }
+
+    func selectSpace(at index: Int) {
+        guard spaces.indices.contains(index) else { return }
+        switchSpace(to: spaces[index].id)
+    }
+
+    func stepSpace(_ delta: Int) {
+        guard let current = spaces.firstIndex(where: { $0.id == activeSpaceID }), !spaces.isEmpty else { return }
+        selectSpace(at: (current + delta + spaces.count) % spaces.count)
+    }
+
+    func newSpace() {
+        let space = Space(name: "Espace \(spaces.count + 1)")
+        spaces.append(space)
+        switchSpace(to: space.id)
+        sidebarPinned = true
+        showToast("Nouvel espace créé. Renomme-le d’un clic droit dans la barre latérale.")
+    }
+
+    func renameSpace(_ id: UUID, to name: String) {
+        guard let i = spaces.firstIndex(where: { $0.id == id }), !name.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        spaces[i].name = name
+        save()
+    }
+
+    // MARK: Pins
+
+    func select(_ id: UUID) {
+        closeCouche()
+        closeFrise()
+        if showFils {
+            closeFils(to: id)
+        } else {
+            activate(id)
+        }
+    }
+
+    func archive(_ id: UUID) {
+        if id == activeID {
+            closeActive()
+            return
+        }
+        if let i = fils.firstIndex(where: { $0.id == id }), fils[i].kind == .thread { fils[i].archived = true }
+        sleep(id)
+        save()
+    }
+
+    func rename(_ id: UUID, to title: String) {
+        guard let i = fils.firstIndex(where: { $0.id == id }) else { return }
+        fils[i].title = title
+        save()
+    }
+
+    func selectItem(at index: Int) {
+        let items = spaceItems
+        guard items.indices.contains(index) else { return }
+        activate(items[index].id)
+    }
+
+    func togglePin(_ id: UUID? = nil) {
+        guard let id = id ?? activeID, let i = fils.firstIndex(where: { $0.id == id }) else { return }
+        if fils[i].kind == .pin {
+            unpin(id)
+            return
+        }
+        fils[i].kind = .pin
+        fils[i].homeURL = sessions[id]?.webView.url ?? fils[i].currentURL
+        if let title = sessions[id]?.webView.title, !title.isEmpty { fils[i].title = title }
+        if let s = spaces.firstIndex(where: { $0.id == fils[i].spaceID }) { spaces[s].layout.append(id) }
+        save()
+        showToast("Épinglé : \(fils[i].title)")
+    }
+
+    func unpin(_ id: UUID) {
+        guard let i = fils.firstIndex(where: { $0.id == id }) else { return }
+        fils[i].kind = .thread
+        fils[i].folderID = nil
+        fils[i].isFavorite = false
+        for s in spaces.indices { spaces[s].layout.removeAll { $0 == id } }
+        save()
+        showToast("« \(fils[i].title) » redevient un fil.")
+    }
+
+    func toggleFavorite(_ id: UUID) {
+        guard let i = fils.firstIndex(where: { $0.id == id }) else { return }
+        fils[i].isFavorite.toggle()
+        if fils[i].isFavorite {
+            if fils[i].kind == .thread {
+                fils[i].kind = .pin
+                fils[i].homeURL = fils[i].homeURL ?? fils[i].currentURL
+            }
+            for s in spaces.indices { spaces[s].layout.removeAll { $0 == id } }
+            fils[i].folderID = nil
+        } else if let s = spaces.firstIndex(where: { $0.id == fils[i].spaceID ?? activeSpaceID }) {
+            fils[i].spaceID = spaces[s].id
+            spaces[s].layout.append(id)
+        }
+        save()
+    }
+
+    func resetPin(_ id: UUID) {
+        guard let fil = fils.first(where: { $0.id == id }), let home = fil.homeURL else { return }
+        activate(id)
+        session(for: id).load(home)
+    }
+
+    func toggleFolder(_ id: UUID) {
+        guard let i = folders.firstIndex(where: { $0.id == id }) else { return }
+        withAnimation(.snappy(duration: 0.25)) { folders[i].isOpen.toggle() }
+        save()
+    }
+
+    func renameFolder(_ id: UUID, to name: String) {
+        guard let i = folders.firstIndex(where: { $0.id == id }), !name.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        folders[i].name = name
+        save()
+    }
+
+    func move(_ id: UUID, toSpace spaceID: UUID) {
+        guard let i = fils.firstIndex(where: { $0.id == id }) else { return }
+        for s in spaces.indices { spaces[s].layout.removeAll { $0 == id } }
+        fils[i].spaceID = spaceID
+        fils[i].folderID = nil
+        if fils[i].kind == .pin, let s = spaces.firstIndex(where: { $0.id == spaceID }) { spaces[s].layout.append(id) }
+        sessions[id] = nil
+        awake.remove(id)
+        if activeID == id { activeID = spaceItems.first?.id }
+        save()
+    }
+
+    // ⌘W: a thread is archived (still reachable from the timeline), a pin goes back to sleep.
+    func closeActive() {
+        guard let id = activeID, let i = fils.firstIndex(where: { $0.id == id }) else { return }
+        let candidates = Set(spaceItems.map(\.id))
+        let previous = lastUsed
+            .filter { entry in entry.key != id && awake.contains(entry.key) && candidates.contains(entry.key) }
+            .max { $0.value < $1.value }?.key
+        if fils[i].kind == .thread {
+            fils[i].archived = true
+            showToast("Fil fermé. Retrouve-le dans la frise (⌘Y).")
+        }
+        sleep(id)
+        if let previous {
+            activate(previous)
+        } else {
+            activeID = nil
+            save()
+        }
+    }
+
+    // MARK: Page tools
+
+    func zoom(_ step: CGFloat?) {
+        guard let webView = activeSession?.webView else { return }
+        webView.pageZoom = step.map { min(max(webView.pageZoom + $0, 0.5), 3) } ?? 1
+        showToast("Zoom \(Int((webView.pageZoom * 100).rounded())) %")
+    }
+
+    func copyURL() {
+        guard let url = activeSession?.webView.url else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(url.absoluteString, forType: .string)
+        showToast("Adresse copiée")
+    }
+
+    func toggleFind() {
+        withAnimation(.snappy(duration: 0.25)) { findVisible.toggle() }
+        if !findVisible { findNoMatch = false }
+    }
+
+    func find(backwards: Bool = false) {
+        guard let webView = activeSession?.webView, !findQuery.isEmpty else { return }
+        let configuration = WKFindConfiguration()
+        configuration.backwards = backwards
+        configuration.wraps = true
+        Task {
+            let result = try? await webView.find(findQuery, configuration: configuration)
+            findNoMatch = !(result?.matchFound ?? false)
+        }
+    }
+}

@@ -32,8 +32,43 @@ final class EventMonitor {
         guard tokens.isEmpty else { return }
         if let keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown, handler: { [weak store] event in
             let code = event.keyCode
+            let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting([.numericPad, .function, .capsLock])
+            let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
+            // Physical top-row keys, so ⌘1…⌘9 also work on AZERTY where the unshifted key is « & é " ' ( … ».
+            let digitKeyCodes: [UInt16: Int] = [18: 1, 19: 2, 20: 3, 21: 4, 23: 5, 22: 6, 26: 7, 28: 8, 25: 9]
+            let digit = digitKeyCodes[code]
             let consumed = MainActor.assumeIsolated { () -> Bool in
                 guard let store else { return false }
+                if flags == .command && key == "w" {
+                    if store.coucheVisible { store.closeCouche() } else if store.findVisible { store.toggleFind() } else { store.closeActive() }
+                    return true
+                }
+                if !store.coucheVisible && store.onboardingStep != .welcome {
+                    if flags == .command, let digit {
+                        store.selectItem(at: digit - 1)
+                        return true
+                    }
+                    if flags == .control, let digit {
+                        store.selectSpace(at: digit - 1)
+                        return true
+                    }
+                    if flags == [.command, .option] && (code == 123 || code == 124) {
+                        store.stepSpace(code == 123 ? -1 : 1)
+                        return true
+                    }
+                    if flags == .command && key == "f" {
+                        store.toggleFind()
+                        return true
+                    }
+                    if store.findVisible && key == "g" && (flags == .command || flags == [.command, .shift]) {
+                        store.find(backwards: flags.contains(.shift))
+                        return true
+                    }
+                }
+                if store.findVisible && code == 53 && !store.coucheVisible {
+                    store.toggleFind()
+                    return true
+                }
                 if store.coucheVisible {
                     switch code {
                     case 126: store.moveSelection(-1)
@@ -84,9 +119,16 @@ final class EventMonitor {
             tokens.append(scroll)
         }
         if let pointer = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged], handler: { [weak store] event in
-            let near = event.locationInWindow.y < 110
+            let location = event.locationInWindow
             MainActor.assumeIsolated {
-                if let store, store.pointerNearBottom != near { store.pointerNearBottom = near }
+                guard let store else { return }
+                let near = location.y < 110
+                if store.pointerNearBottom != near { store.pointerNearBottom = near }
+                if location.x < 6 && !store.pointerAtLeftEdge {
+                    store.pointerAtLeftEdge = true
+                } else if location.x > 300 && store.pointerAtLeftEdge {
+                    store.pointerAtLeftEdge = false
+                }
             }
             return event
         }) {
