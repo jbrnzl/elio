@@ -51,12 +51,12 @@ struct SidebarView: View {
             .scrollIndicators(.never)
             spacesBar
         }
-        .padding(.top, 32)
+        .padding(.top, 7)
         .padding(.bottom, 8)
         .frame(width: 264)
         .frame(maxHeight: .infinity)
-        .glassEffect(.regular, in: .rect(cornerRadius: 18))
-        .padding(8)
+        .glassEffect(.regular, in: UnevenRoundedRectangle(bottomTrailingRadius: 18, topTrailingRadius: 18))
+        .ignoresSafeArea()
         .onHover { store.sidebarHovered = $0 }
     }
 
@@ -74,7 +74,11 @@ struct SidebarView: View {
             .buttonStyle(.plain)
             .help(store.sidebarPinned ? "Laisser la barre se cacher (⌘S)" : "Garder la barre ouverte (⌘S)")
         }
-        .padding(.horizontal, 14)
+        .frame(height: 18)
+        // Leaves room for the window's close, minimize and zoom buttons on the same row.
+        .padding(.leading, 78)
+        .padding(.trailing, 14)
+        .padding(.bottom, 8)
         .contextMenu {
             if let space = store.activeSpace {
                 Button("Renommer l’espace…") {

@@ -24,7 +24,7 @@ struct RootView: View {
                         .transition(.opacity)
                 }
             }
-            .padding(.leading, store.sidebarPinned && !store.showFils && !store.showFrise ? 280 : 0)
+            .padding(.leading, store.sidebarPinned && !store.showFils && !store.showFrise ? 264 : 0)
             .animation(.spring(duration: 0.3, bounce: 0.1), value: store.sidebarPinned)
 
             if store.flipping, let id = store.activeID, let image = store.snapshots[id] {
