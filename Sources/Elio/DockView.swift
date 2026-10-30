@@ -58,6 +58,10 @@ struct DockView: View {
                     .lineLimit(1)
                     .padding(.horizontal, 4)
                 }
+                Button { store.copyURL() } label: {
+                    Image(systemName: "link")
+                }
+                .help("Copier le lien de la page (⇧⌘C)")
                 Button { store.openFils() } label: {
                     Image(systemName: "square.grid.2x2")
                 }

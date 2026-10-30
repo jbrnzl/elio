@@ -275,7 +275,7 @@ extension Store {
               let url = sessions[id]?.webView.url ?? fil.currentURL ?? fil.homeURL else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(url.absoluteString, forType: .string)
-        showToast("Adresse copiée")
+        showToast("Lien copié")
     }
 
     func toggleFind() {

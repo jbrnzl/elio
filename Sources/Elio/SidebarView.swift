@@ -82,6 +82,9 @@ struct SidebarView: View {
                 Button { session?.webView.reload() } label: { Image(systemName: "arrow.clockwise") }
                     .disabled(session == nil)
                     .help("Recharger (⌘R)")
+                Button { store.copyURL() } label: { Image(systemName: "link") }
+                    .disabled(session == nil)
+                    .help("Copier le lien de la page (⇧⌘C)")
             }
             .buttonStyle(.plain)
             .font(.system(size: 13, weight: .medium))
