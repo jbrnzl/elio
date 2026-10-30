@@ -35,14 +35,26 @@ struct CoucheView: View {
                         .padding(.top, 12)
                         .padding(.bottom, 4)
                 }
-                VStack(spacing: 2) {
-                    ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                        CoucheRowView(row: row, selected: index == store.coucheSelection)
-                            .onTapGesture { store.run(row.action) }
-                            .onHover { if $0 { store.coucheSelection = index } }
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        VStack(spacing: 2) {
+                            ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                                CoucheRowView(row: row, selected: index == store.coucheSelection)
+                                    .id(row.id)
+                                    .onTapGesture { store.run(row.action) }
+                                    .onHover { if $0 { store.coucheSelection = index } }
+                            }
+                        }
+                        .padding(6)
+                    }
+                    .scrollIndicators(.automatic)
+                    .frame(maxHeight: 420)
+                    // Lets the list shrink to its rows when there are few of them.
+                    .fixedSize(horizontal: false, vertical: true)
+                    .onChange(of: store.coucheSelection) { _, index in
+                        if rows.indices.contains(index) { proxy.scrollTo(rows[index].id) }
                     }
                 }
-                .padding(6)
             }
 
             Divider()
