@@ -48,7 +48,7 @@ struct RootView: View {
                     .fill(Color(nsColor: .windowBackgroundColor))
                     .shadow(color: .black.opacity(docked ? 0.16 : 0), radius: 5, y: 1)
             }
-            .padding(docked ? EdgeInsets(top: 8, leading: store.sidebarWidth - 4, bottom: 8, trailing: 8) : EdgeInsets())
+            .padding(docked ? EdgeInsets(top: 8, leading: store.sidebarWidth, bottom: 8, trailing: 8) : EdgeInsets())
             .animation(.spring(duration: 0.3, bounce: 0.1), value: docked)
 
             if store.flipping, let id = store.activeID, let image = store.snapshots[id] {
