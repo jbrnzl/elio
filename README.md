@@ -72,4 +72,4 @@ One-time setup:
 2. Notarization credentials: `xcrun notarytool store-credentials trame --apple-id <apple id> --team-id 8U28828DZ7` (with an app-specific password).
 3. The Sparkle signing key, already in the login keychain (account `fr.johann.trame`). Back it up with `.build/artifacts/sparkle/Sparkle/bin/generate_keys --account fr.johann.trame -x <file>`: without it, installed copies can no longer be updated.
 
-Then, from a clean commit: `./release.sh [version]` builds, notarizes, signs the update and publishes it as a GitHub release on `jbrnzl/trame-releases`. Testers download `Trame.zip` from the latest release once; later versions arrive automatically.
+Then, from a clean commit: `./release.sh [version]` builds, notarizes, signs the update and publishes it as a GitHub release on `jbrnzl/trame-releases`. Testers download `Trame.dmg` from the latest release once and drag Trame to Applications; later versions arrive automatically.

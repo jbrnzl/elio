@@ -23,16 +23,14 @@ APP=build/Trame.app
 VERSION=$(cat VERSION)
 BUILD=$(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" "$APP/Contents/Info.plist")
 TAG="v$VERSION-$BUILD"
-ZIP=build/Trame.zip
+DMG=build/Trame.dmg
 
-ditto -c -k --keepParent "$APP" "$ZIP"
-xcrun notarytool submit "$ZIP" --keychain-profile "$NOTARY_PROFILE" --wait
-xcrun stapler staple "$APP"
-spctl --assess --type execute --verbose "$APP"
-rm "$ZIP"
-ditto -c -k --keepParent "$APP" "$ZIP"
+scripts/make-dmg.sh "$APP" "$DMG" "$(scripts/signing-identity.sh "Developer ID Application")"
+xcrun notarytool submit "$DMG" --keychain-profile "$NOTARY_PROFILE" --wait
+xcrun stapler staple "$DMG"
+spctl --assess --type open --context context:primary-signature --verbose "$DMG"
 
-SIGNATURE=$("$SPARKLE_BIN/sign_update" --account fr.johann.trame "$ZIP")
+SIGNATURE=$("$SPARKLE_BIN/sign_update" --account fr.johann.trame "$DMG")
 cat > build/appcast.xml <<XML
 <?xml version="1.0" encoding="utf-8"?>
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
@@ -44,12 +42,12 @@ cat > build/appcast.xml <<XML
       <sparkle:version>$BUILD</sparkle:version>
       <sparkle:shortVersionString>$VERSION</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-      <enclosure url="https://github.com/$REPO/releases/download/$TAG/Trame.zip" type="application/octet-stream" $SIGNATURE />
+      <enclosure url="https://github.com/$REPO/releases/download/$TAG/Trame.dmg" type="application/octet-stream" $SIGNATURE />
     </item>
   </channel>
 </rss>
 XML
 
-gh release create "$TAG" "$ZIP" build/appcast.xml --repo "$REPO" --title "Trame $VERSION" --notes "Build $BUILD"
+gh release create "$TAG" "$DMG" build/appcast.xml --repo "$REPO" --title "Trame $VERSION" --notes "Build $BUILD"
 curl -fsSL "https://github.com/$REPO/releases/latest/download/appcast.xml" | grep -q "<sparkle:version>$BUILD<" \
     && echo "Published $TAG: installed copies will update within 6 hours."
