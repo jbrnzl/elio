@@ -32,7 +32,12 @@ struct WindowDragArea: NSViewRepresentable {
     final class DragView: NSView {
         override func mouseDown(with event: NSEvent) {
             if event.clickCount == 2 {
-                window?.performZoom(nil)
+                // Same choice as a real title bar: System Settings › Desktop & Dock › double-click a title bar.
+                switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") {
+                case "Minimize": window?.performMiniaturize(nil)
+                case "None", "Do Nothing": break
+                default: window?.performZoom(nil)
+                }
             } else {
                 window?.performDrag(with: event)
             }

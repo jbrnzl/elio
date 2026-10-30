@@ -159,6 +159,14 @@ struct RootView: View {
                 .frame(width: 140, height: 30)
                 .ignoresSafeArea()
         }
+        .overlay(alignment: .top) {
+            if docked {
+                WindowDragArea()
+                    .frame(height: 8)
+                    .padding(.leading, 264)
+                    .ignoresSafeArea()
+            }
+        }
         .onAppear {
             monitor.install(store)
             NSApp.windows.forEach { $0.acceptsMouseMovedEvents = true }

@@ -82,6 +82,7 @@ struct SidebarView: View {
         .padding(.leading, 78)
         .padding(.trailing, 14)
         .padding(.bottom, 8)
+        .background(WindowDragArea().padding(.top, -7))
         .contextMenu {
             if let space = store.activeSpace {
                 Button("Renommer l’espace…") {
