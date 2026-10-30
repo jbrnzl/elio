@@ -69,26 +69,32 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            Picker("Moteur de recherche", selection: $engineID) {
-                ForEach(SearchEngine.all) { Text($0.name).tag($0.id) }
-                Divider()
-                Text("Personnalisé").tag(SearchEngine.customID)
+            Section("Icône de l’app") {
+                AppIconPicker()
+                    .frame(maxWidth: .infinity)
             }
-            if engineID == SearchEngine.customID {
-                TextField("Adresse", text: $customTemplate, prompt: Text("https://exemple.com/search?q=%s"))
-                if !customTemplate.isEmpty && !SearchEngine.isValidTemplate(customTemplate) {
-                    Text("L’adresse doit être complète et contenir %s à la place de la recherche.")
-                        .font(.caption)
-                        .foregroundStyle(.red)
-                } else {
-                    Text("Mets %s à l’endroit où va ta recherche. Tant que l’adresse n’est pas valide, Trame utilise DuckDuckGo.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+            Section {
+                Picker("Moteur de recherche", selection: $engineID) {
+                    ForEach(SearchEngine.all) { Text($0.name).tag($0.id) }
+                    Divider()
+                    Text("Personnalisé").tag(SearchEngine.customID)
+                }
+                if engineID == SearchEngine.customID {
+                    TextField("Adresse", text: $customTemplate, prompt: Text("https://exemple.com/search?q=%s"))
+                    if !customTemplate.isEmpty && !SearchEngine.isValidTemplate(customTemplate) {
+                        Text("L’adresse doit être complète et contenir %s à la place de la recherche.")
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                    } else {
+                        Text("Mets %s à l’endroit où va ta recherche. Tant que l’adresse n’est pas valide, Trame utilise DuckDuckGo.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
         }
         .formStyle(.grouped)
         .scrollDisabled(true)
-        .frame(width: 460, height: engineID == SearchEngine.customID ? 200 : 96)
+        .frame(width: 460, height: engineID == SearchEngine.customID ? 316 : 212)
     }
 }

@@ -2,6 +2,7 @@
 //   swift scripts/make-icon.swift                    → Resources/AppIcon.icns
 //   swift scripts/make-icon.swift --beta             → Resources/AppIcon-Beta.icns (amber, with a « BÊTA » badge)
 //   swift scripts/make-icon.swift --preview out.png  → both icons side by side, framed like the Dock shows them
+//   swift scripts/make-icon.swift --variants         → Resources/Icons/*.png, the framed icons the app picks from at runtime
 import AppKit
 
 struct Theme {
@@ -18,6 +19,10 @@ let release = Theme(bgTop: c(0x2A0F47), bgBottom: c(0x0C0416), glow: c(0x7B3FD1,
                     holo: [c(0xFFF3FB), c(0xF2C6EC), c(0xC4B2FF), c(0x8E7BF2)])
 let beta = Theme(bgTop: c(0x2A2010), bgBottom: c(0x0E0A04), glow: c(0xB07A1F, 0.5),
                  holo: [c(0xFFF6DC), c(0xFFE08A), c(0xF5B731), c(0xC98A12)])
+let day = Theme(bgTop: c(0xFBF8FF), bgBottom: c(0xE6DDF8), glow: c(0xFFFFFF, 0.8),
+                holo: [c(0xD9CCFF), c(0xAE95F7), c(0x8463E8), c(0x5B39C9)])
+let graphite = Theme(bgTop: c(0x2C2C30), bgBottom: c(0x0F0F11), glow: c(0x8C8C94, 0.35),
+                     holo: [c(0xFFFFFF), c(0xE4E4E8), c(0xBDBDC4), c(0x8D8D96)])
 
 let sRGB = CGColorSpace(name: CGColorSpace.sRGB)!
 
@@ -171,6 +176,17 @@ if arguments.first == "--preview", arguments.count > 1 {
     }
     try png(ctx.makeImage()!).write(to: URL(fileURLWithPath: arguments[1]))
     print("OK → \(arguments[1])")
+    exit(0)
+}
+
+if arguments.first == "--variants" {
+    let folder = root.appending(path: "Resources/Icons")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    for (name, theme) in [("nuit", release), ("jour", day), ("ambre", beta), ("graphite", graphite)] {
+        try png(render(theme, pixels: 512, framed: true)).write(to: folder.appending(path: "\(name).png"))
+        try png(render(theme, pixels: 512, badgeText: "BÊTA", framed: true)).write(to: folder.appending(path: "\(name)-beta.png"))
+    }
+    print("OK → Resources/Icons")
     exit(0)
 }
 
