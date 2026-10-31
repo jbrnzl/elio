@@ -34,8 +34,8 @@ final class Store {
     var folders: [Folder] = []
     var activeSpaceID: UUID?
     var awake: Set<UUID> = []
-    var split = Split.saved() {
-        didSet { if split != oldValue { Split.save(split) } }
+    var splits = Split.saved() {
+        didSet { if splits != oldValue { Split.save(splits) } }
     }
     // Below 224 the window buttons and the four header buttons no longer fit.
     static let sidebarWidths: ClosedRange<CGFloat> = 224...440

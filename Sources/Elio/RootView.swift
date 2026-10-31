@@ -216,6 +216,7 @@ struct RootView: View {
             store.splitActiveChanged(from: previous)
         }
         .onChange(of: store.fils) { store.pruneSplit() }
+        .onChange(of: store.activeSpaceID) { store.restoreSplit() }
         .onAppear {
             store.restoreSplit()
             monitor.install(store)

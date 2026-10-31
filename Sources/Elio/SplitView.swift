@@ -8,40 +8,50 @@ struct Split: Codable, Equatable {
     var fraction = 0.5
 
     static let fractions: ClosedRange<Double> = 0.25...0.75
-    private static let key = "split"
+    private static let key = "splits"
 
-    static func saved() -> Split? {
-        UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(Split.self, from: $0) }
+    static func saved() -> [UUID: Split] {
+        UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode([UUID: Split].self, from: $0) } ?? [:]
     }
 
-    static func save(_ split: Split?) {
-        if let split, let data = try? JSONEncoder().encode(split) {
+    static func save(_ splits: [UUID: Split]) {
+        if let data = try? JSONEncoder().encode(splits) {
             UserDefaults.standard.set(data, forKey: key)
-        } else {
-            UserDefaults.standard.removeObject(forKey: key)
         }
     }
 }
 
 extension Store {
+    // Each space keeps its own split; leaving a space hides it, coming back shows it again.
+    var split: Split? {
+        get { activeSpaceID.flatMap { splits[$0] } }
+        set { if let activeSpaceID { splits[activeSpaceID] = newValue } }
+    }
+
     var splitPartner: FilSession? {
-        guard let split, split.otherID != activeID,
-              fils.contains(where: { $0.id == split.otherID && !$0.archived }) else { return nil }
+        guard let split, split.otherID != activeID, fitsSplit(split.otherID, in: activeSpaceID) else { return nil }
         return sessions[split.otherID]
     }
 
+    private func fitsSplit(_ id: UUID, in spaceID: UUID?) -> Bool {
+        fils.contains { $0.id == id && !$0.archived && ($0.isFavorite || $0.spaceID == spaceID) }
+    }
+
+    // At launch and on each space change: drop splits whose other fil is gone, and wake the one on screen.
     func restoreSplit() {
-        guard let split, split.otherID != activeID,
-              fils.contains(where: { $0.id == split.otherID && !$0.archived }) else {
+        pruneSplit()
+        guard let split else { return }
+        if split.otherID == activeID {
             self.split = nil
-            return
+        } else {
+            _ = session(for: split.otherID)
         }
-        _ = session(for: split.otherID)
     }
 
     func openBeside(_ id: UUID) {
         guard id != activeID, let i = fils.firstIndex(where: { $0.id == id }) else { return }
         if fils[i].archived { fils[i].archived = false }
+        guard fitsSplit(id, in: activeSpaceID) else { return activate(id) }
         _ = session(for: id)
         withAnimation(.spring(duration: 0.35, bounce: 0.12)) {
             split = Split(otherID: id, otherOnLeft: split?.otherOnLeft ?? false, fraction: split?.fraction ?? 0.5)
@@ -101,7 +111,7 @@ extension Store {
     // Picking the other side's fil elsewhere moves the focus there instead of showing one page twice.
     func splitActiveChanged(from previous: UUID?) {
         guard var split, split.otherID == activeID else { return }
-        guard let previous, fils.contains(where: { $0.id == previous && !$0.archived }) else {
+        guard let previous, fitsSplit(previous, in: activeSpaceID) else {
             self.split = nil
             return
         }
@@ -111,8 +121,8 @@ extension Store {
     }
 
     func pruneSplit() {
-        guard let split, !fils.contains(where: { $0.id == split.otherID && !$0.archived }) else { return }
-        self.split = nil
+        let kept = splits.filter { space, split in spaces.contains { $0.id == space } && fitsSplit(split.otherID, in: space) }
+        if kept != splits { splits = kept }
     }
 
     func runSelectedBeside() {
