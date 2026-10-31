@@ -88,7 +88,7 @@ enum Retrieval {
     }
 
     // BM25 over the passages of every page, then the best passages of the best pages until the budget is spent.
-    // The pinned page, the one on screen, always comes first and keeps up to `pinnedShare` of the budget.
+    // The pinned page, the one on screen, comes first and keeps up to `pinnedShare` of the budget.
     static func select(question: String, pages: [PreparedPage], pinned: URL? = nil, host: String? = nil,
                        budget: Int, maxPages: Int = 5, perPage: Int = 3, pinnedShare: Double = 0.45,
                        now: Date = .now) -> [Retrieved] {
@@ -109,6 +109,7 @@ enum Retrieval {
 
         struct Scored { let page: PreparedPage; let score: Double; let passages: [(index: Int, score: Double)] }
         var scored: [Scored] = []
+        var pinnedOffTopic = false
         for page in pages {
             let passages = page.counts.indices.map { i -> (index: Int, score: Double) in
                 let length = Double(page.lengths[i])
@@ -124,12 +125,15 @@ enum Retrieval {
             let isPinned = page.record.url == pinned
             let isHost = host != nil && page.record.url.host() == host
             if isHost { score += 50 }
+            if isPinned && score == 0 { pinnedOffTopic = true }
             guard score > 0 || isPinned else { continue }
             let days = max(0, now.timeIntervalSince(page.record.date) / 86400)
             score *= 1 + 0.2 * exp(-days / 7)
             let chosen = hits.isEmpty ? [(index: 0, score: 0.0)] : hits
             scored.append(Scored(page: page, score: isPinned ? .infinity : score, passages: chosen))
         }
+        // The page on screen stays as context unless another page answers and it does not.
+        if pinnedOffTopic && scored.count > 1 { scored.removeAll { $0.page.record.url == pinned } }
         let best = scored.sorted { $0.score > $1.score }.prefix(maxPages)
 
         var picked: [[Int]] = Array(repeating: [], count: best.count)
