@@ -110,6 +110,8 @@ struct ElioApp: App {
                     .keyboardShortcut("0")
             }
             CommandMenu("Navigation") {
+                Button("Couche d’intention") { store.toggleCouche() }
+                    .keyboardShortcut("k")
                 Button("Changer de page") { store.toggleCouche() }
                     .keyboardShortcut("l")
                 Button("Vue des fils") { store.toggleFils() }
