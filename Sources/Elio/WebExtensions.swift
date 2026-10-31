@@ -32,6 +32,9 @@ final class WebExtensions: NSObject, WKWebExtensionControllerDelegate {
     @ObservationIgnored private var tabs: [UUID: ExtensionTab] = [:]
     @ObservationIgnored private lazy var window = ExtensionWindow(extensions: self)
     @ObservationIgnored private var managerWindow: NSWindow?
+    @ObservationIgnored private var pageWindows: [String: NSWindow] = [:]
+    @ObservationIgnored private var asking: [String: Task<Bool, Never>] = [:]
+    @ObservationIgnored private var refused: Set<String> = []
 
     func start(with store: Store) {
         self.store = store
@@ -88,6 +91,7 @@ final class WebExtensions: NSObject, WKWebExtensionControllerDelegate {
             if !context.isLoaded { try? controller.load(context) }
         } else {
             disabled.insert(id)
+            pageWindows.removeValue(forKey: id)?.close()
             if context.isLoaded { try? controller.unload(context) }
         }
         UserDefaults.standard.set(disabled.sorted(), forKey: "disabledExtensions")
@@ -97,9 +101,10 @@ final class WebExtensions: NSObject, WKWebExtensionControllerDelegate {
         text.firstMatch(of: /[a-p]{32}/).map { String($0.output) }
     }
 
-    // A stable address keeps an options page saved in a thread working after a relaunch.
+    // A stable address keeps the extension's own links to its pages valid across launches.
     @discardableResult
     private func load(_ folder: URL) async throws -> WKWebExtensionContext {
+        Self.addCompatibility(to: folder)
         let webExtension = try await WKWebExtension(resourceBaseURL: folder)
         let context = WKWebExtensionContext(for: webExtension)
         let id = folder.lastPathComponent
@@ -114,6 +119,61 @@ final class WebExtensions: NSObject, WKWebExtensionControllerDelegate {
         return context
     }
 
+    // MARK: Compatibility
+
+    private static let compatFile = "elio-compat.js"
+    private static let compatCode = """
+        /* elio-compat */
+        (() => {
+            const api = globalThis.chrome ?? globalThis.browser;
+            if (!api) return;
+            // WebKit rebuilds these objects once nothing holds them, losing what is added below.
+            globalThis.__elioCompat = [api, api.scripting, api.permissions];
+            if (api.scripting && !api.scripting.ExecutionWorld) {
+                try { Object.defineProperty(api.scripting, "ExecutionWorld", { value: Object.freeze({ ISOLATED: "ISOLATED", MAIN: "MAIN" }) }) } catch {}
+            }
+            const contains = api.permissions?.contains?.bind(api.permissions);
+            if (contains) {
+                api.permissions.contains = (query, callback) => {
+                    let answer;
+                    try { answer = Promise.resolve(contains(query)).catch(() => false) } catch { answer = Promise.resolve(false) }
+                    if (!callback) return answer;
+                    answer.then(callback);
+                };
+            }
+        })();
+        /* elio-compat end */
+
+        """
+
+    // Fills small gaps between WebKit and Chrome before the extension's own code runs.
+    static func addCompatibility(to folder: URL) {
+        let files = FileManager.default
+        try? compatCode.write(to: folder.appending(path: compatFile), atomically: true, encoding: .utf8)
+        if let data = try? Data(contentsOf: folder.appending(path: "manifest.json")),
+           let manifest = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let worker = (manifest["background"] as? [String: Any])?["service_worker"] as? String {
+            let url = folder.appending(path: worker.trimmingPrefix("/"))
+            if var code = try? String(contentsOf: url, encoding: .utf8), !code.hasPrefix(compatCode) {
+                if code.hasPrefix("/* elio-compat */"), let end = code.firstRange(of: "/* elio-compat end */\n\n") {
+                    code.removeSubrange(..<end.upperBound)
+                }
+                try? (compatCode + code).write(to: url, atomically: true, encoding: .utf8)
+            }
+        }
+        let pages = files.enumerator(at: folder, includingPropertiesForKeys: nil)?.compactMap { $0 as? URL }.filter { $0.pathExtension == "html" } ?? []
+        for page in pages {
+            guard var html = try? String(contentsOf: page, encoding: .utf8), !html.contains(compatFile) else { continue }
+            let tag = "<script src=\"/\(compatFile)\"></script>"
+            if let head = html.firstRange(of: /<head[^>]*>/.ignoresCase()) {
+                html.insert(contentsOf: tag, at: head.upperBound)
+            } else {
+                html = tag + html
+            }
+            try? html.write(to: page, atomically: true, encoding: .utf8)
+        }
+    }
+
     // MARK: Access
 
     private static func accessKey(_ id: String) -> String { "extensionAccess.\(id)" }
@@ -125,8 +185,8 @@ final class WebExtensions: NSObject, WKWebExtensionControllerDelegate {
     // What the user accepted when adding the extension, then every answer given since; optional access waits to be asked.
     private func restoreAccess(_ context: WKWebExtensionContext) {
         let webExtension = context.webExtension
+        for permission in webExtension.requestedPermissions { context.setPermissionStatus(.grantedExplicitly, for: permission) }
         guard let saved = UserDefaults.standard.dictionary(forKey: Self.accessKey(context.uniqueIdentifier)) as? [String: [String]] else {
-            for permission in webExtension.requestedPermissions { context.setPermissionStatus(.grantedExplicitly, for: permission) }
             for pattern in Self.requiredSites(of: webExtension) { context.setPermissionStatus(.grantedExplicitly, for: pattern) }
             saveAccess(context)
             return
@@ -156,6 +216,8 @@ final class WebExtensions: NSObject, WKWebExtensionControllerDelegate {
         let label: String
         let granted: Bool
         let required: Bool
+        // A required API permission stays on: the extension would break without it.
+        var editable = true
         let set: (Bool) -> Void
     }
 
@@ -167,14 +229,26 @@ final class WebExtensions: NSObject, WKWebExtensionControllerDelegate {
         let siteItems = sites.map { pattern in
             AccessItem(id: "site:" + pattern.string, label: Self.label(for: pattern),
                        granted: context.permissionStatus(for: pattern).rawValue > 1, required: required.contains(pattern)) { on in
-                context.setPermissionStatus(on ? .grantedExplicitly : .deniedExplicitly, for: pattern)
+                // Setting `.unknown` leaves a manifest pattern granted; dropping it from the dictionary does not.
+                if on {
+                    context.setPermissionStatus(.grantedExplicitly, for: pattern)
+                } else {
+                    context.grantedPermissionMatchPatterns = context.grantedPermissionMatchPatterns.filter { $0.key.string != pattern.string }
+                }
+                self.saveAccess(context)
+                self.refused = self.refused.filter { !$0.hasPrefix(context.uniqueIdentifier + "|") }
+                self.revision += 1
             }
         }
         let permissionItems = permissions.map { permission in
-            AccessItem(id: permission.rawValue, label: Self.label(for: permission),
+            let required = webExtension.requestedPermissions.contains(permission)
+            return AccessItem(id: permission.rawValue, label: Self.label(for: permission),
                        granted: context.permissionStatus(for: permission).rawValue > 1,
-                       required: webExtension.requestedPermissions.contains(permission)) { on in
-                context.setPermissionStatus(on ? .grantedExplicitly : .deniedExplicitly, for: permission)
+                       required: required, editable: !required) { on in
+                context.setPermissionStatus(on ? .grantedExplicitly : .unknown, for: permission)
+                self.saveAccess(context)
+                self.refused = self.refused.filter { !$0.hasPrefix(context.uniqueIdentifier + "|") }
+                self.revision += 1
             }
         }
         return siteItems + permissionItems
@@ -205,7 +279,8 @@ final class WebExtensions: NSObject, WKWebExtensionControllerDelegate {
         case .declarativeNetRequestFeedback: "Voir les requêtes bloquées"
         case .nativeMessaging: "Parler à une app du Mac"
         case .scripting: "Ajouter du code aux pages"
-        case .storage, .unlimitedStorage: "Garder ses données"
+        case .storage: "Garder ses données"
+        case .unlimitedStorage: "Garder des données sans limite de taille"
         case .tabs: "Voir les pages ouvertes"
         case .webNavigation: "Suivre la navigation"
         case .webRequest: "Observer les requêtes"
@@ -315,6 +390,7 @@ final class WebExtensions: NSObject, WKWebExtensionControllerDelegate {
         let id = context.uniqueIdentifier
         contexts.removeAll { $0 === context }
         anchors[id] = nil
+        pageWindows.removeValue(forKey: id)?.close()
         disabled.remove(id)
         UserDefaults.standard.set(disabled.sorted(), forKey: "disabledExtensions")
         UserDefaults.standard.removeObject(forKey: Self.accessKey(id))
@@ -390,9 +466,35 @@ final class WebExtensions: NSObject, WKWebExtensionControllerDelegate {
     }
 
     func openOptions(_ context: WKWebExtensionContext) {
-        guard let store, let url = context.optionsPageURL else { return }
-        _ = store.openFil(url, inBackground: false)
-        store.activeSession?.webView.window?.makeKeyAndOrderFront(nil)
+        if let url = context.optionsPageURL { openPage(url, of: context) }
+    }
+
+    // Extension pages only load in a web view built from their own context's configuration.
+    func openPage(_ url: URL, of context: WKWebExtensionContext) {
+        let id = context.uniqueIdentifier
+        if let window = pageWindows[id], window.isVisible, let webView = window.contentView as? WKWebView {
+            if webView.url != url { webView.load(URLRequest(url: url)) }
+            window.makeKeyAndOrderFront(nil)
+            return
+        }
+        guard let configuration = context.webViewConfiguration else { return }
+        let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 900, height: 680), configuration: configuration)
+        webView.isInspectable = true
+        let window = NSWindow(contentRect: webView.frame, styleMask: [.titled, .closable, .resizable, .miniaturizable],
+                              backing: .buffered, defer: false)
+        window.title = context.webExtension.displayName ?? "Extension"
+        window.contentView = webView
+        window.isReleasedWhenClosed = false
+        place(window)
+        context.loadBackgroundContent { _ in webView.load(URLRequest(url: url)) }
+        pageWindows[id] = window
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    private func place(_ window: NSWindow) {
+        guard let main = store?.activeSession?.webView.window ?? NSApp.mainWindow else { return window.center() }
+        let frame = main.frame, size = window.frame.size
+        window.setFrameOrigin(CGPoint(x: frame.midX - size.width / 2, y: frame.midY - size.height / 2))
     }
 
     func showManager() {
@@ -402,15 +504,17 @@ final class WebExtensions: NSObject, WKWebExtensionControllerDelegate {
             window.title = "Extensions"
             window.isReleasedWhenClosed = false
             window.contentView = NSHostingView(rootView: ExtensionsManager(extensions: self))
-            window.center()
+            place(window)
             managerWindow = window
         }
         managerWindow?.makeKeyAndOrderFront(nil)
     }
 
+    // An idle background is unloaded by WebKit, and the popup's first messages would find no one: wake it first.
     func performAction(_ context: WKWebExtensionContext) {
-        if let tab = activeTab { context.userGesturePerformed(in: tab) }
-        context.performAction(for: activeTab)
+        let tab = activeTab
+        if let tab { context.userGesturePerformed(in: tab) }
+        context.loadBackgroundContent { _ in context.performAction(for: tab) }
     }
 
     // MARK: Delegate
@@ -426,6 +530,10 @@ final class WebExtensions: NSObject, WKWebExtensionControllerDelegate {
     func webExtensionController(_ controller: WKWebExtensionController, openNewTabUsing configuration: WKWebExtension.TabConfiguration,
                                 for extensionContext: WKWebExtensionContext) async throws -> (any WKWebExtensionTab)? {
         guard let store, let url = configuration.url else { return nil }
+        if url.scheme == "webkit-extension" {
+            openPage(url, of: extensionContext)
+            return nil
+        }
         let id = store.openFil(url, inBackground: !configuration.shouldBeActive)
         return store.sessions[id].map(tab(for:))
     }
@@ -434,31 +542,51 @@ final class WebExtensions: NSObject, WKWebExtensionControllerDelegate {
         openOptions(extensionContext)
     }
 
-    // Extra access asked for while running: the answer is kept until changed in Extensions › Gérer les extensions.
+    // Extra access asked for while running: a yes is kept, a no lasts until Elio quits; both can be changed in Gérer les extensions.
     func webExtensionController(_ controller: WKWebExtensionController, promptForPermissions permissions: Set<WKWebExtension.Permission>,
                                 in tab: (any WKWebExtensionTab)?, for extensionContext: WKWebExtensionContext) async -> (Set<WKWebExtension.Permission>, Date?) {
-        let asked = permissions.map(Self.label(for:)).sorted()
-        guard Self.allow(extensionContext, asked) else {
-            permissions.forEach { extensionContext.setPermissionStatus(.deniedExplicitly, for: $0) }
-            return ([], nil)
-        }
+        let missing = permissions.filter { extensionContext.permissionStatus(for: $0).rawValue <= 1 }
+        let keys = missing.map(\.rawValue)
+        guard !missing.isEmpty else { return (permissions, nil) }
+        guard await ask(extensionContext, keys, missing.map(Self.label(for:))) else { return ([], nil) }
         return (permissions, nil)
     }
 
     func webExtensionController(_ controller: WKWebExtensionController, promptForPermissionToAccess urls: Set<URL>,
                                 in tab: (any WKWebExtensionTab)?, for extensionContext: WKWebExtensionContext) async -> (Set<URL>, Date?) {
-        let hosts = Set(urls.compactMap { $0.host() }).sorted().map { "Lire et modifier \($0)" }
-        return (Self.allow(extensionContext, hosts) ? urls : [], nil)
+        let hosts = Set(urls.filter { !extensionContext.hasAccess(to: $0) }.compactMap { $0.host() })
+        guard !hosts.isEmpty else { return (urls, nil) }
+        guard await ask(extensionContext, Array(hosts), hosts.map { "Lire et modifier \($0)" }) else { return ([], nil) }
+        for host in hosts {
+            if let pattern = try? WKWebExtension.MatchPattern(scheme: "*", host: host, path: "/*") {
+                extensionContext.setPermissionStatus(.grantedExplicitly, for: pattern)
+            }
+        }
+        return (urls, nil)
     }
 
     func webExtensionController(_ controller: WKWebExtensionController, promptForPermissionMatchPatterns matchPatterns: Set<WKWebExtension.MatchPattern>,
                                 in tab: (any WKWebExtensionTab)?, for extensionContext: WKWebExtensionContext) async -> (Set<WKWebExtension.MatchPattern>, Date?) {
-        let asked = Set(matchPatterns.map { "Lire et modifier : " + Self.label(for: $0) }).sorted()
-        guard Self.allow(extensionContext, asked) else {
-            matchPatterns.forEach { extensionContext.setPermissionStatus(.deniedExplicitly, for: $0) }
-            return ([], nil)
-        }
+        let missing = matchPatterns.filter { extensionContext.permissionStatus(for: $0).rawValue <= 1 }
+        guard !missing.isEmpty else { return (matchPatterns, nil) }
+        let asked = missing.map { "Lire et modifier : " + Self.label(for: $0) }
+        guard await ask(extensionContext, missing.map(\.string), asked) else { return ([], nil) }
         return (matchPatterns, nil)
+    }
+
+    // Several requests can arrive at once: they share one dialog, and a refusal is not asked again until Elio quits.
+    private func ask(_ context: WKWebExtensionContext, _ keys: [String], _ asked: [String]) async -> Bool {
+        let id = context.uniqueIdentifier
+        let scoped = Set(keys.map { id + "|" + $0 })
+        if scoped.isSubset(of: refused) { return false }
+        let key = scoped.sorted().joined(separator: ",")
+        if let pending = asking[key] { return await pending.value }
+        let question = Task { Self.allow(context, Set(asked).sorted()) }
+        asking[key] = question
+        let answer = await question.value
+        asking[key] = nil
+        if !answer { refused.formUnion(scoped) }
+        return answer
     }
 
     private static func allow(_ context: WKWebExtensionContext, _ asked: [String]) -> Bool {

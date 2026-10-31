@@ -83,15 +83,21 @@ private struct ExtensionRow: View {
             if showsAccess {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(extensions.accessItems(context)) { item in
-                        Toggle(isOn: Binding(get: { item.granted }, set: { item.set($0) })) {
-                            HStack(spacing: 4) {
-                                Text(item.label)
-                                if !item.required {
-                                    Text("facultatif").font(.system(size: 11)).foregroundStyle(.tertiary)
-                                }
+                        HStack(spacing: 4) {
+                            Text(item.label)
+                            if !item.required {
+                                Text("facultatif").font(.system(size: 11)).foregroundStyle(.tertiary)
+                            }
+                            Spacer()
+                            if item.editable {
+                                Toggle(item.label, isOn: Binding(get: { item.granted }, set: { item.set($0) }))
+                                    .toggleStyle(.switch)
+                                    .controlSize(.mini)
+                                    .labelsHidden()
+                            } else {
+                                Text("Nécessaire").font(.system(size: 11)).foregroundStyle(.tertiary)
                             }
                         }
-                        .toggleStyle(.checkbox)
                     }
                     if extensions.accessItems(context).isEmpty {
                         Text("Elle ne demande aucun accès particulier.").foregroundStyle(.secondary)
