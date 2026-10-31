@@ -20,6 +20,7 @@ final class WebExtensions: NSObject, WKWebExtensionControllerDelegate {
     }()
     @ObservationIgnored weak var store: Store?
     private(set) var contexts: [WKWebExtensionContext] = []
+    private(set) var disabled = Set(UserDefaults.standard.stringArray(forKey: "disabledExtensions") ?? [])
     private(set) var installing: String?
     // The extension whose popup is open: the dock stays up under it.
     private(set) var openPopup: String?
@@ -30,10 +31,27 @@ final class WebExtensions: NSObject, WKWebExtensionControllerDelegate {
     @ObservationIgnored private var waiting: [() -> Void] = []
     @ObservationIgnored private var tabs: [UUID: ExtensionTab] = [:]
     @ObservationIgnored private lazy var window = ExtensionWindow(extensions: self)
+    @ObservationIgnored private var managerWindow: NSWindow?
 
     func start(with store: Store) {
         self.store = store
         controller.delegate = self
+        let changes: [Notification.Name] = [
+            WKWebExtensionContext.permissionsWereGrantedNotification, WKWebExtensionContext.permissionsWereDeniedNotification,
+            WKWebExtensionContext.grantedPermissionsWereRemovedNotification, WKWebExtensionContext.deniedPermissionsWereRemovedNotification,
+            WKWebExtensionContext.permissionMatchPatternsWereGrantedNotification, WKWebExtensionContext.permissionMatchPatternsWereDeniedNotification,
+            WKWebExtensionContext.grantedPermissionMatchPatternsWereRemovedNotification, WKWebExtensionContext.deniedPermissionMatchPatternsWereRemovedNotification,
+        ]
+        for name in changes {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+                let context = note.object as? WKWebExtensionContext
+                MainActor.assumeIsolated {
+                    guard let self, let context, self.contexts.contains(where: { $0 === context }) else { return }
+                    self.saveAccess(context)
+                    self.revision += 1
+                }
+            }
+        }
         let folders = (try? FileManager.default.contentsOfDirectory(at: Self.folder, includingPropertiesForKeys: nil)) ?? []
         Task {
             for folder in folders where folder.hasDirectoryPath {
@@ -59,28 +77,140 @@ final class WebExtensions: NSObject, WKWebExtensionControllerDelegate {
 
     func installed(_ id: String) -> Bool { contexts.contains { $0.uniqueIdentifier == id } }
 
+    var enabled: [WKWebExtensionContext] { contexts.filter { !disabled.contains($0.uniqueIdentifier) } }
+
+    func isEnabled(_ context: WKWebExtensionContext) -> Bool { !disabled.contains(context.uniqueIdentifier) }
+
+    func setEnabled(_ context: WKWebExtensionContext, _ on: Bool) {
+        let id = context.uniqueIdentifier
+        if on {
+            disabled.remove(id)
+            if !context.isLoaded { try? controller.load(context) }
+        } else {
+            disabled.insert(id)
+            if context.isLoaded { try? controller.unload(context) }
+        }
+        UserDefaults.standard.set(disabled.sorted(), forKey: "disabledExtensions")
+    }
+
     static func extensionID(in text: String) -> String? {
         text.firstMatch(of: /[a-p]{32}/).map { String($0.output) }
     }
 
-    // Permissions were accepted when the extension was added.
+    // A stable address keeps an options page saved in a thread working after a relaunch.
     @discardableResult
     private func load(_ folder: URL) async throws -> WKWebExtensionContext {
         let webExtension = try await WKWebExtension(resourceBaseURL: folder)
         let context = WKWebExtensionContext(for: webExtension)
-        context.uniqueIdentifier = folder.lastPathComponent
+        let id = folder.lastPathComponent
+        context.uniqueIdentifier = id
+        if let base = URL(string: "webkit-extension://\(id)/") { context.baseURL = base }
         context.isInspectable = true
-        for permission in webExtension.requestedPermissions {
-            context.setPermissionStatus(.grantedExplicitly, for: permission)
-        }
-        for pattern in webExtension.allRequestedMatchPatterns {
-            context.setPermissionStatus(.grantedExplicitly, for: pattern)
-        }
-        try controller.load(context)
+        restoreAccess(context)
+        if !disabled.contains(id) { try controller.load(context) }
         contexts.removeAll { $0.uniqueIdentifier == context.uniqueIdentifier }
         contexts.append(context)
         contexts.sort { ($0.webExtension.displayName ?? "") < ($1.webExtension.displayName ?? "") }
         return context
+    }
+
+    // MARK: Access
+
+    private static func accessKey(_ id: String) -> String { "extensionAccess.\(id)" }
+
+    static func requiredSites(of webExtension: WKWebExtension) -> Set<WKWebExtension.MatchPattern> {
+        webExtension.requestedPermissionMatchPatterns.union(webExtension.allRequestedMatchPatterns)
+    }
+
+    // What the user accepted when adding the extension, then every answer given since; optional access waits to be asked.
+    private func restoreAccess(_ context: WKWebExtensionContext) {
+        let webExtension = context.webExtension
+        guard let saved = UserDefaults.standard.dictionary(forKey: Self.accessKey(context.uniqueIdentifier)) as? [String: [String]] else {
+            for permission in webExtension.requestedPermissions { context.setPermissionStatus(.grantedExplicitly, for: permission) }
+            for pattern in Self.requiredSites(of: webExtension) { context.setPermissionStatus(.grantedExplicitly, for: pattern) }
+            saveAccess(context)
+            return
+        }
+        for (key, status) in [("granted", WKWebExtensionContext.PermissionStatus.grantedExplicitly), ("denied", .deniedExplicitly)] {
+            for name in saved[key] ?? [] { context.setPermissionStatus(status, for: WKWebExtension.Permission(rawValue: name)) }
+        }
+        for (key, status) in [("grantedSites", WKWebExtensionContext.PermissionStatus.grantedExplicitly), ("deniedSites", .deniedExplicitly)] {
+            for string in saved[key] ?? [] {
+                if let pattern = try? WKWebExtension.MatchPattern(string: string) { context.setPermissionStatus(status, for: pattern) }
+            }
+        }
+    }
+
+    private func saveAccess(_ context: WKWebExtensionContext) {
+        let access: [String: [String]] = [
+            "granted": context.grantedPermissions.keys.map(\.rawValue).sorted(),
+            "denied": context.deniedPermissions.keys.map(\.rawValue).sorted(),
+            "grantedSites": context.grantedPermissionMatchPatterns.keys.map(\.string).sorted(),
+            "deniedSites": context.deniedPermissionMatchPatterns.keys.map(\.string).sorted(),
+        ]
+        UserDefaults.standard.set(access, forKey: Self.accessKey(context.uniqueIdentifier))
+    }
+
+    struct AccessItem: Identifiable {
+        let id: String
+        let label: String
+        let granted: Bool
+        let required: Bool
+        let set: (Bool) -> Void
+    }
+
+    func accessItems(_ context: WKWebExtensionContext) -> [AccessItem] {
+        let webExtension = context.webExtension
+        let required = Self.requiredSites(of: webExtension)
+        let sites = required.union(webExtension.optionalPermissionMatchPatterns).sorted { $0.string < $1.string }
+        let permissions = webExtension.requestedPermissions.union(webExtension.optionalPermissions).sorted { $0.rawValue < $1.rawValue }
+        let siteItems = sites.map { pattern in
+            AccessItem(id: "site:" + pattern.string, label: Self.label(for: pattern),
+                       granted: context.permissionStatus(for: pattern).rawValue > 1, required: required.contains(pattern)) { on in
+                context.setPermissionStatus(on ? .grantedExplicitly : .deniedExplicitly, for: pattern)
+            }
+        }
+        let permissionItems = permissions.map { permission in
+            AccessItem(id: permission.rawValue, label: Self.label(for: permission),
+                       granted: context.permissionStatus(for: permission).rawValue > 1,
+                       required: webExtension.requestedPermissions.contains(permission)) { on in
+                context.setPermissionStatus(on ? .grantedExplicitly : .deniedExplicitly, for: permission)
+            }
+        }
+        return siteItems + permissionItems
+    }
+
+    func accessSummary(_ context: WKWebExtensionContext) -> String {
+        if context.hasAccessToAllHosts || context.hasAccessToAllURLs { return "Peut lire et modifier tous les sites" }
+        let hosts = Set(context.currentPermissionMatchPatterns.compactMap(\.host).filter { !$0.isEmpty })
+        if hosts.isEmpty { return "N’agit que lorsque tu cliques sur son icône" }
+        return hosts.count == 1 ? "Peut lire et modifier \(hosts.first!)" : "Peut lire et modifier \(hosts.count) sites"
+    }
+
+    static func label(for pattern: WKWebExtension.MatchPattern) -> String {
+        if pattern.matchesAllURLs || pattern.matchesAllHosts || pattern.host == "*" {
+            return pattern.scheme == "http" ? "Tous les sites (http)" : pattern.scheme == "https" ? "Tous les sites (https)" : "Tous les sites"
+        }
+        return pattern.host.map { $0.replacing("*.", with: "") } ?? pattern.string
+    }
+
+    static func label(for permission: WKWebExtension.Permission) -> String {
+        switch permission {
+        case .activeTab: "La page affichée, quand tu cliques sur son icône"
+        case .alarms: "Se réveiller à heure fixe"
+        case .clipboardWrite: "Écrire dans le presse-papiers"
+        case .contextMenus, .menus: "Ajouter des menus"
+        case .cookies: "Lire et modifier les cookies"
+        case .declarativeNetRequest, .declarativeNetRequestWithHostAccess: "Bloquer ou modifier des requêtes"
+        case .declarativeNetRequestFeedback: "Voir les requêtes bloquées"
+        case .nativeMessaging: "Parler à une app du Mac"
+        case .scripting: "Ajouter du code aux pages"
+        case .storage, .unlimitedStorage: "Garder ses données"
+        case .tabs: "Voir les pages ouvertes"
+        case .webNavigation: "Suivre la navigation"
+        case .webRequest: "Observer les requêtes"
+        default: permission.rawValue
+        }
     }
 
     // MARK: Installing
@@ -99,6 +229,7 @@ final class WebExtensions: NSObject, WKWebExtensionControllerDelegate {
                 defer { try? FileManager.default.removeItem(at: staged) }
                 let candidate = try await WKWebExtension(resourceBaseURL: staged)
                 guard Self.confirm(candidate) else { return }
+                UserDefaults.standard.removeObject(forKey: Self.accessKey(id))
                 let context = try await replace(id, with: staged)
                 store?.showToast("\(context.webExtension.displayName ?? "L’extension") est ajoutée : son icône est dans la barre du bas.")
             } catch {
@@ -119,7 +250,7 @@ final class WebExtensions: NSObject, WKWebExtensionControllerDelegate {
 
     private static func confirm(_ webExtension: WKWebExtension) -> Bool {
         let name = webExtension.displayName ?? "cette extension"
-        let patterns = webExtension.allRequestedMatchPatterns
+        let patterns = requiredSites(of: webExtension)
         let hosts = patterns.compactMap(\.host).filter { !$0.isEmpty && $0 != "*" }
         let reach: String
         if patterns.contains(where: \.matchesAllHosts) || patterns.contains(where: { $0.host == "*" }) {
@@ -173,10 +304,30 @@ final class WebExtensions: NSObject, WKWebExtensionControllerDelegate {
     }
 
     func uninstall(_ context: WKWebExtensionContext) {
-        try? controller.unload(context)
+        let name = context.webExtension.displayName ?? "cette extension"
+        let alert = NSAlert()
+        alert.messageText = "Retirer « \(name) » ?"
+        alert.informativeText = "Ses réglages et les données qu’elle garde seront effacés."
+        if let icon = context.webExtension.icon(for: CGSize(width: 64, height: 64)) { alert.icon = icon }
+        alert.addButton(withTitle: "Retirer").hasDestructiveAction = true
+        alert.addButton(withTitle: "Annuler").keyEquivalent = "\u{1b}"
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let id = context.uniqueIdentifier
         contexts.removeAll { $0 === context }
-        try? FileManager.default.removeItem(at: Self.folder.appending(path: context.uniqueIdentifier, directoryHint: .isDirectory))
-        store?.showToast("\(context.webExtension.displayName ?? "L’extension") est retirée.")
+        anchors[id] = nil
+        disabled.remove(id)
+        UserDefaults.standard.set(disabled.sorted(), forKey: "disabledExtensions")
+        UserDefaults.standard.removeObject(forKey: Self.accessKey(id))
+        try? FileManager.default.removeItem(at: Self.folder.appending(path: id, directoryHint: .isDirectory))
+        Task {
+            let types: Set<WKWebExtension.DataType> = [.local, .session, .synchronized]
+            if !context.isLoaded { try? controller.load(context) }
+            if let record = await controller.dataRecord(ofTypes: types, for: context) {
+                await controller.removeData(ofTypes: types, from: [record])
+            }
+            try? controller.unload(context)
+        }
+        store?.showToast("\(name) est retirée.")
     }
 
     // MARK: Updates
@@ -238,6 +389,25 @@ final class WebExtensions: NSObject, WKWebExtensionControllerDelegate {
         context.action(for: activeTab)
     }
 
+    func openOptions(_ context: WKWebExtensionContext) {
+        guard let store, let url = context.optionsPageURL else { return }
+        _ = store.openFil(url, inBackground: false)
+        store.activeSession?.webView.window?.makeKeyAndOrderFront(nil)
+    }
+
+    func showManager() {
+        if managerWindow == nil {
+            let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 560, height: 480),
+                                  styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+            window.title = "Extensions"
+            window.isReleasedWhenClosed = false
+            window.contentView = NSHostingView(rootView: ExtensionsManager(extensions: self))
+            window.center()
+            managerWindow = window
+        }
+        managerWindow?.makeKeyAndOrderFront(nil)
+    }
+
     func performAction(_ context: WKWebExtensionContext) {
         if let tab = activeTab { context.userGesturePerformed(in: tab) }
         context.performAction(for: activeTab)
@@ -261,30 +431,42 @@ final class WebExtensions: NSObject, WKWebExtensionControllerDelegate {
     }
 
     func webExtensionController(_ controller: WKWebExtensionController, openOptionsPageFor extensionContext: WKWebExtensionContext) async throws {
-        guard let store, let url = extensionContext.optionsPageURL else { return }
-        _ = store.openFil(url, inBackground: false)
+        openOptions(extensionContext)
     }
 
-    // Extra access asked for while running: the user decides, for this session.
+    // Extra access asked for while running: the answer is kept until changed in Extensions › Gérer les extensions.
     func webExtensionController(_ controller: WKWebExtensionController, promptForPermissions permissions: Set<WKWebExtension.Permission>,
                                 in tab: (any WKWebExtensionTab)?, for extensionContext: WKWebExtensionContext) async -> (Set<WKWebExtension.Permission>, Date?) {
-        (Self.allow(extensionContext, "de nouvelles autorisations") ? permissions : [], nil)
+        let asked = permissions.map(Self.label(for:)).sorted()
+        guard Self.allow(extensionContext, asked) else {
+            permissions.forEach { extensionContext.setPermissionStatus(.deniedExplicitly, for: $0) }
+            return ([], nil)
+        }
+        return (permissions, nil)
     }
 
     func webExtensionController(_ controller: WKWebExtensionController, promptForPermissionToAccess urls: Set<URL>,
                                 in tab: (any WKWebExtensionTab)?, for extensionContext: WKWebExtensionContext) async -> (Set<URL>, Date?) {
-        let hosts = urls.compactMap { $0.host() }.joined(separator: ", ")
-        return (Self.allow(extensionContext, "l’accès à \(hosts)") ? urls : [], nil)
+        let hosts = Set(urls.compactMap { $0.host() }).sorted().map { "Lire et modifier \($0)" }
+        return (Self.allow(extensionContext, hosts) ? urls : [], nil)
     }
 
     func webExtensionController(_ controller: WKWebExtensionController, promptForPermissionMatchPatterns matchPatterns: Set<WKWebExtension.MatchPattern>,
                                 in tab: (any WKWebExtensionTab)?, for extensionContext: WKWebExtensionContext) async -> (Set<WKWebExtension.MatchPattern>, Date?) {
-        (Self.allow(extensionContext, "l’accès à d’autres sites") ? matchPatterns : [], nil)
+        let asked = Set(matchPatterns.map { "Lire et modifier : " + Self.label(for: $0) }).sorted()
+        guard Self.allow(extensionContext, asked) else {
+            matchPatterns.forEach { extensionContext.setPermissionStatus(.deniedExplicitly, for: $0) }
+            return ([], nil)
+        }
+        return (matchPatterns, nil)
     }
 
-    private static func allow(_ context: WKWebExtensionContext, _ what: String) -> Bool {
+    private static func allow(_ context: WKWebExtensionContext, _ asked: [String]) -> Bool {
         let alert = NSAlert()
-        alert.messageText = "\(context.webExtension.displayName ?? "Une extension") demande \(what)."
+        alert.messageText = "« \(context.webExtension.displayName ?? "Une extension") » demande plus d’accès"
+        alert.informativeText = asked.map { "• \($0)" }.joined(separator: "\n")
+            + "\n\nTu pourras changer d’avis dans Extensions › Gérer les extensions."
+        if let icon = context.webExtension.icon(for: CGSize(width: 64, height: 64)) { alert.icon = icon }
         alert.addButton(withTitle: "Autoriser")
         alert.addButton(withTitle: "Refuser").keyEquivalent = "\u{1b}"
         return alert.runModal() == .alertFirstButtonReturn
@@ -400,10 +582,14 @@ struct ExtensionMenu: View {
     let context: WKWebExtensionContext
 
     var body: some View {
-        if context.optionsPageURL != nil {
-            Button("Options") { if let url = context.optionsPageURL { _ = extensions.store?.openFil(url, inBackground: false) } }
+        let on = extensions.isEnabled(context)
+        if on, context.optionsPageURL != nil {
+            Button("Options") { extensions.openOptions(context) }
         }
-        Button("Retirer « \(context.webExtension.displayName ?? "l’extension") »", role: .destructive) { extensions.uninstall(context) }
+        Button(on ? "Désactiver" : "Activer") { extensions.setEnabled(context, !on) }
+        Button("Autorisations…") { extensions.showManager() }
+        Divider()
+        Button("Retirer « \(context.webExtension.displayName ?? "l’extension") »…", role: .destructive) { extensions.uninstall(context) }
     }
 }
 
@@ -449,6 +635,7 @@ struct ExtensionsCommands: View {
     let store: Store
 
     var body: some View {
+        Button("Gérer les extensions…") { extensions.showManager() }
         Button("Trouver des extensions…") { _ = store.openFil(WebExtensions.store, inBackground: false) }
         Button("Ajouter depuis un lien…") {
             if let link = promptText("Lien de l’extension dans le Chrome Web Store", value: "") { extensions.install(from: link) }
@@ -456,7 +643,7 @@ struct ExtensionsCommands: View {
         if !extensions.contexts.isEmpty { Divider() }
         ForEach(extensions.contexts, id: \.uniqueIdentifier) { context in
             Menu(context.webExtension.displayName ?? context.uniqueIdentifier) {
-                Button("Ouvrir") { extensions.performAction(context) }
+                if extensions.isEnabled(context) { Button("Ouvrir") { extensions.performAction(context) } }
                 ExtensionMenu(extensions: extensions, context: context)
             }
         }
