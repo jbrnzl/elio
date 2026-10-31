@@ -762,10 +762,13 @@ final class Store {
             rows.insert(contentsOf: engineRows, at: 0)
         }
         let browserWords = ["defaut", "navigateur", "default", "browser"]
-        if words.contains(where: { word in word.count >= 4 && browserWords.contains { $0.hasPrefix(word) || word.hasPrefix($0) } }) {
-            rows.insert(CoucheRow(id: "default-browser", icon: "safari", title: "Faire d’Elio mon navigateur par défaut",
-                                  detail: isDefaultBrowser ? "C’est déjà le cas" : "macOS te demandera de confirmer",
-                                  badge: "Réglage", action: .defaultBrowser), at: 0)
+        let isBrowserWord = { (word: String) in word.count >= 4 && browserWords.contains { $0.hasPrefix(word) || word.hasPrefix($0) } }
+        if words.contains(where: isBrowserWord) {
+            let row = CoucheRow(id: "default-browser", icon: "safari", title: "Faire d’Elio mon navigateur par défaut",
+                                detail: isDefaultBrowser ? "C’est déjà le cas" : "macOS te demandera de confirmer",
+                                badge: "Réglage", action: .defaultBrowser)
+            let onlyKeywords = words.allSatisfy { $0.count < 4 || isBrowserWord($0) }
+            if onlyKeywords { rows.insert(row, at: 0) } else { rows.append(row) }
         }
         rows.append(CoucheRow(id: "new", icon: "plus", title: "Nouveau fil « \(q) »", badge: "Créer", action: .newFil(q)))
         rows.insert(contentsOf: splitRows(q), at: 0)
