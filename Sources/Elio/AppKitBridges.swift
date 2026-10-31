@@ -131,6 +131,10 @@ final class EventMonitor {
                     if store.coucheVisible { store.closeCouche() } else if store.findVisible { store.toggleFind() } else { store.closeActive() }
                     return true
                 }
+                if flags == .command && key == "n" {
+                    store.toggleCouche(.newFil)
+                    return true
+                }
                 if flags == .command && key == "z" && !store.coucheVisible && store.canReopen {
                     let responder = NSApp.keyWindow?.firstResponder
                     if responder is NSTextView { return false }
