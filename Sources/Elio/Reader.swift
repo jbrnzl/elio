@@ -66,13 +66,14 @@ enum Reader {
       const most = Math.max(0, ...candidates.map(c => c.n));
       let root = candidates.filter(c => c.n >= most * 0.7 && c.n > 0)
         .find(c => !candidates.some(o => o !== c && o.n >= most * 0.7 && c.el.contains(o.el)))?.el;
+      let best = most;
       if (!root || most < 300) {
         const parents = new Map();
         for (const p of document.querySelectorAll('p')) parents.set(p.parentElement, (parents.get(p.parentElement) || 0) + clean(p.textContent).length);
-        let best = 0;
+        best = 0;
         for (const [el, n] of parents) if (n > best) { best = n; root = el; }
       }
-      root = root || document.body;
+      if (!root || best < 200) return '';
 
       const escape = s => s.replace(/[\\`*_\[\]<>#]/g, '\\$&');
       const inline = node => {
@@ -125,12 +126,14 @@ enum Reader {
       };
       walk(root);
 
-      const title = meta('og:title') || clean(root.querySelector('h1')?.textContent) || clean(document.title);
       const fold = s => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+      const h1 = clean(document.querySelector('h1')?.textContent);
+      const named = meta('og:title') || clean(document.title);
+      const title = h1 && (!named || fold(named).startsWith(fold(h1))) ? h1 : named || h1;
       const first = blocks.findIndex(b => b.kind === 'h');
       if (first >= 0 && first < 3 && fold(blocks[first].text) === fold(title)) blocks.splice(first, 1);
       const byline = meta('author') || clean(root.querySelector('[rel=author], .author, .byline')?.textContent).slice(0, 80);
-      const date = meta('article:published_time') || document.querySelector('time[datetime]')?.getAttribute('datetime') || '';
+      const date = meta('article:published_time') || root.querySelector('time[datetime]')?.getAttribute('datetime') || '';
       const og = meta('og:image');
       const hero = /^https?:/.test(og) && !blocks.slice(0, 4).some(b => b.kind === 'img') ? og : null;
       return JSON.stringify({
