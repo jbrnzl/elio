@@ -9,7 +9,8 @@ A frameless macOS web browser. No tabs, no address bar: the page fills the windo
 - **Threads** (`fils`) replace tabs. Each thread keeps its own web view and history, and is saved between launches.
 - **Threads view** (`⇧⌘F`, or pinch on the trackpad): the page shrinks into its card among your other threads.
 - **Timeline** (`⌘Y`): every page you visited, stacked in depth with a snapshot. Scroll, arrow keys or the slider go back in time; click the front page to reopen it in its thread.
-- **Local AI** (Apple Foundation Models, on-device): "Résumer cette page" and "Demander à Elio" in the intent layer answer from the current page and pages you already visited, with numbered sources. Nothing leaves the Mac.
+- **Local AI** (Apple Foundation Models, on-device): "Résumer cette page" and "Demander à Elio" in the intent layer answer from the current page and pages you already visited, with numbered sources. Elio searches the saved text of every page you read, across all threads and spaces (the last 2,000 pages, kept after they leave the timeline), ranks the passages on the Mac and fits the best ones in the model's context. Clicking a source reopens the page; right-click to see it in the timeline. Deleting a thread forgets its texts. Nothing leaves the Mac.
+- **Reader mode** (`⇧⌘R`, or « Mode lecture » in the intent layer): the page as clean text, with its title, images and links, in Elio's style. "Résumer" summarizes it in place. `⇧⌘R` or Escape goes back to the page.
 - **Offline mode**: when the network is down, a page that fails to load shows what your saved pages say about it instead of an error, and reloads by itself when the connection is back.
 
 - **Guided tour**: on first launch, a short tour has you do each gesture for real (new thread, intent layer, threads view, timeline, local AI) and checks it off. Replay it from the Help menu, or type « aide » in the intent layer.
@@ -40,6 +41,7 @@ A frameless macOS web browser. No tabs, no address bar: the page fills the windo
 | `⌘F`, `⌘G` | Find in page |
 | `⌘+` / `⌘-` / `⌘0` | Zoom |
 | `⇧⌘C` | Copy the page address |
+| `⇧⌘R` | Reader mode |
 | `⇧⌘F` / pinch | Threads view |
 | `⌘[` / `⌘]` / two-finger swipe | Back / forward |
 | `⌘Y` | Timeline |
