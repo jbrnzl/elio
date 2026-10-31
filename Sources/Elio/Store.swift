@@ -24,6 +24,7 @@ final class Store {
     var toast: Toast?
     var feedback: FeedbackKind?
     @ObservationIgnored var feedbackContext: FeedbackContext?
+    @ObservationIgnored let extensions = WebExtensions()
     @ObservationIgnored private var crashedHosts: Set<String> = []
     var pointerNearBottom = true
     var onboardingStep: OnboardingStep?
@@ -91,6 +92,7 @@ final class Store {
             try? FileManager.default.createDirectory(at: folder.appending(path: dir), withIntermediateDirectories: true)
         }
         load()
+        extensions.start(with: self)
         startNetworkMonitor()
         startSleepTimer()
         downloads.onEvent = { [weak self] text, file in
@@ -175,6 +177,7 @@ final class Store {
         // Without Safari's token, sites like Google take Elio for an unknown browser and serve their basic pages.
         configuration.applicationNameForUserAgent = "Version/\(ProcessInfo.processInfo.operatingSystemVersion.majorVersion).0 Safari/605.1.15"
         LoginAssistant.shared.install(in: configuration.userContentController)
+        configuration.webExtensionController = extensions.controller
         configurations[profile] = configuration
         return configuration
     }
@@ -245,6 +248,16 @@ final class Store {
         }
     }
 
+    func openFil(_ url: URL, inBackground: Bool) -> UUID {
+        let fil = Fil(title: url.host() ?? url.absoluteString, currentURL: url, spaceID: activeSpaceID)
+        let index = fils.firstIndex { $0.id == activeID }.map { $0 + 1 } ?? 0
+        fils.insert(fil, at: index)
+        _ = session(for: fil.id)
+        if !inBackground { activate(fil.id) }
+        save()
+        return fil.id
+    }
+
     func openInBackgroundFil(_ url: URL) {
         let fil = Fil(title: url.host() ?? url.absoluteString, currentURL: url, spaceID: activeSpaceID)
         let index = fils.firstIndex { $0.id == activeID }.map { $0 + 1 } ?? 0
@@ -256,7 +269,6 @@ final class Store {
         }
     }
 
-    // Said once, a few seconds after a launch with no tour running, so everyone learns the feedback bubble exists.
     func report(_ prompt: String, diagnostic: String) {
         feedbackContext = FeedbackContext(prompt: prompt, diagnostic: diagnostic)
         feedback = .bug

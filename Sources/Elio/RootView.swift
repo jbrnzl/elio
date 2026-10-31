@@ -211,7 +211,10 @@ struct RootView: View {
         .sheet(item: Bindable(store).feedback, onDismiss: { store.feedbackContext = nil }) {
             FeedbackView(kind: $0, context: store.feedbackContext).environment(store)
         }
-        .onChange(of: store.activeID) { LoginAssistant.shared.dismiss() }
+        .onChange(of: store.activeID) { previous, _ in
+            LoginAssistant.shared.dismiss()
+            store.extensions.activeChanged(from: previous)
+        }
         .onAppear {
             monitor.install(store)
             NSApp.windows.forEach { $0.acceptsMouseMovedEvents = true }

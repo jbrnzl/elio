@@ -94,6 +94,9 @@ struct ElioApp: App {
                         .environment(store)
                 }
             }
+            CommandMenu("Extensions") {
+                ExtensionsMenu(extensions: store.extensions, store: store)
+            }
             CommandMenu("Page") {
                 Button("Rechercher dans la page") { store.toggleFind() }
                 Button("Copier l’adresse") { store.copyURL() }
