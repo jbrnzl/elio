@@ -454,9 +454,9 @@ extension Store {
         if !findVisible { findNoMatch = false }
     }
 
-    func find(backwards: Bool = false) {
+    func find(backwards: Bool = false, fromCurrent: Bool = false) {
         if let s = activeSession, let page = s.reader {
-            return findInReader(s, page, backwards: backwards)
+            return findInReader(s, page, backwards: backwards, fromCurrent: fromCurrent)
         }
         guard let webView = activeSession?.webView, !findQuery.isEmpty else { return }
         let configuration = WKFindConfiguration()
@@ -468,11 +468,11 @@ extension Store {
         }
     }
 
-    private func findInReader(_ s: FilSession, _ page: ReaderPage, backwards: Bool) {
+    private func findInReader(_ s: FilSession, _ page: ReaderPage, backwards: Bool, fromCurrent: Bool) {
         let hits = findQuery.isEmpty ? [] : page.blocks.indices.filter { page.blocks[$0].contains(findQuery) }
         findNoMatch = !findQuery.isEmpty && hits.isEmpty
         guard !hits.isEmpty else { s.readerHit = nil; return }
-        let current = s.readerHit
+        let current = s.readerHit.map { fromCurrent ? $0 - 1 : $0 }
         s.readerHit = backwards
             ? hits.last { $0 < (current ?? .max) } ?? hits.last
             : hits.first { $0 > (current ?? -1) } ?? hits.first

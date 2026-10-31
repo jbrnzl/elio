@@ -32,7 +32,7 @@ struct FindBar: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 9)
         .glassEffect(.regular, in: .capsule)
-        .onChange(of: store.findQuery) { store.find() }
+        .onChange(of: store.findQuery) { store.find(fromCurrent: true) }
         .task {
             for _ in 0..<12 {
                 if let window = NSApp.keyWindow, !(window.firstResponder is NSTextView) { window.makeFirstResponder(nil) }
