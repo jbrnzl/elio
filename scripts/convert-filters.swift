@@ -1,8 +1,9 @@
 import Foundation
 import WebKit
 
-// Usage: convert-filters <output folder> [--all]
+// Usage: convert-filters <output folder> [--all] [--require]
 // Downloads the bundled filter lists (all of them with --all), converts them and checks that WebKit compiles every chunk.
+// --require fails when a list has neither a fresh download nor a cached copy.
 @main
 struct ConvertFilters {
     static func main() async throws {
@@ -25,6 +26,7 @@ struct ConvertFilters {
             }
             guard let text = try? String(contentsOf: file, encoding: .utf8) else {
                 print("\(list.id): no copy, skipped")
+                if arguments.contains("--require") { exit(1) }
                 continue
             }
             texts.append(text)

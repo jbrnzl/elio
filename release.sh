@@ -23,6 +23,10 @@ scripts/signing-identity.sh "Developer ID Application" > /dev/null || {
 
 ELIO_RELEASE=1 ./build-app.sh
 APP=build/Elio.app
+if ! ls "$APP/Contents/Resources/Filters"/net-*.json(N) | grep -q .; then
+    echo "The app has no filter lists: check the network or .build/filters." >&2
+    exit 1
+fi
 VERSION=$(cat VERSION)
 BUILD=$(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" "$APP/Contents/Info.plist")
 TAG="v$VERSION-$BUILD"

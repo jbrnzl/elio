@@ -30,7 +30,7 @@ ditto .build/release/Sparkle.framework "$APP/Contents/Frameworks/Sparkle.framewo
 cp "Resources/$ICON.icns" "$APP/Contents/Resources/AppIcon.icns"
 rm -rf "$APP/Contents/Resources/Icons" && cp -R Resources/Icons "$APP/Contents/Resources/Icons"
 swiftc -O -parse-as-library Sources/Elio/FilterConverter.swift scripts/convert-filters.swift -o .build/convert-filters
-.build/convert-filters "$APP/Contents/Resources/Filters"
+.build/convert-filters "$APP/Contents/Resources/Filters" $([[ $RELEASE == 1 ]] && echo --require)
 cp Resources/Filters/LICENSES "$APP/Contents/Resources/Filters/LICENSES"
 
 cat > "$APP/Contents/Info.plist" <<PLIST
