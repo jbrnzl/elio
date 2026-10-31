@@ -23,6 +23,7 @@ A frameless macOS web browser. No tabs, no address bar: the page fills the windo
 - **Sidebar**: shows up when the pointer touches the left edge, or stays open with `⌘S`.
 - **Browser basics**: file uploads, downloads to `~/Downloads`, page dialogs (alert, confirm, prompt), camera and microphone (asked per site), find in page, zoom, full-screen video, sign-in popups.
 - **Page sleep**: a page you have not looked at for 15 minutes is released (at most 8 stay awake); it reloads when you come back. Pages playing media or with a sign-in popup open stay awake.
+- **Web extensions** (Chrome Web Store, through WebKit): on an extension's store page, « Ajouter à Elio » installs it after showing what it can access; its icon sits in the dock and opens its popup. Extensions › Gérer les extensions lists them: turn one off, open its options, remove it, or change its site access and optional permissions. Access an extension asks for later is shown in a dialog; a yes is kept, a no lasts until Elio quits. Extensions update themselves once a day unless the new version wants more access. Tested with uBlock Origin Lite and Bitwarden.
 
 ## Shortcuts
 

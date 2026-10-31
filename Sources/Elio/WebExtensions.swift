@@ -265,7 +265,9 @@ final class WebExtensions: NSObject, WKWebExtensionControllerDelegate {
         if pattern.matchesAllURLs || pattern.matchesAllHosts || pattern.host == "*" {
             return pattern.scheme == "http" ? "Tous les sites (http)" : pattern.scheme == "https" ? "Tous les sites (https)" : "Tous les sites"
         }
-        return pattern.host.map { $0.replacing("*.", with: "") } ?? pattern.string
+        if pattern.scheme == "file" { return "Fichiers ouverts dans Elio" }
+        guard let host = pattern.host, !host.isEmpty else { return pattern.string }
+        return host.replacing("*.", with: "")
     }
 
     static func label(for permission: WKWebExtension.Permission) -> String {
@@ -278,6 +280,7 @@ final class WebExtensions: NSObject, WKWebExtensionControllerDelegate {
         case .declarativeNetRequest, .declarativeNetRequestWithHostAccess: "Bloquer ou modifier des requêtes"
         case .declarativeNetRequestFeedback: "Voir les requêtes bloquées"
         case .nativeMessaging: "Parler à une app du Mac"
+        case WKWebExtension.Permission(rawValue: "notifications"): "Afficher des notifications"
         case .scripting: "Ajouter du code aux pages"
         case .storage: "Garder ses données"
         case .unlimitedStorage: "Garder des données sans limite de taille"
