@@ -67,7 +67,7 @@ final class Store {
     @ObservationIgnored let downloads = DownloadManager()
 
     @ObservationIgnored private var pathMonitor: NWPathMonitor?
-    @ObservationIgnored private var pageTexts: [UUID: String] = [:]
+    @ObservationIgnored let pages = PageIndex(folder: AppFolder.url)
     @ObservationIgnored private let forceOffline = ProcessInfo.processInfo.environment["ELIO_FORCE_OFFLINE"] != nil
 
     @ObservationIgnored var sessions: [UUID: FilSession] = [:]
@@ -363,6 +363,7 @@ final class Store {
         awake.remove(id)
         for entry in history where entry.filID == id { forgetHistoryImage(entry.id) }
         history.removeAll { $0.filID == id }
+        pages.forget(filID: id)
         sessions[id] = nil
         snapshots[id] = nil
         try? FileManager.default.removeItem(at: snapshotURL(id))
@@ -385,8 +386,7 @@ final class Store {
         Task { await Favicons.shared.harvest(from: s.webView) }
         Task {
             guard let text = await pageText(of: s), !text.isEmpty, s.webView.url == url else { return }
-            pageTexts[entryID] = text
-            try? text.write(to: textURL(entryID), atomically: true, encoding: .utf8)
+            pages.record(HistoryEntry(id: entryID, filID: s.filID, url: url, title: title, date: .now), text: text)
         }
         Task {
             try? await Task.sleep(for: .milliseconds(700))
@@ -469,9 +469,7 @@ final class Store {
 
     private func forgetHistoryImage(_ id: UUID) {
         historyImages[id] = nil
-        pageTexts[id] = nil
         try? FileManager.default.removeItem(at: historyURL(id))
-        try? FileManager.default.removeItem(at: textURL(id))
     }
 
     // MARK: Local AI
@@ -509,45 +507,6 @@ final class Store {
         }
     }
 
-    private func textURL(_ id: UUID) -> URL {
-        folder.appending(path: "text/\(id.uuidString).txt")
-    }
-
-    private func savedText(_ id: UUID) -> String? {
-        if let text = pageTexts[id] { return text }
-        guard let text = try? String(contentsOf: textURL(id), encoding: .utf8) else { return nil }
-        pageTexts[id] = text
-        return text
-    }
-
-    static func words(_ text: String) -> [String] {
-        fold(text).split { !$0.isLetter && !$0.isNumber }.map(String.init).filter { $0.count >= 4 }
-    }
-
-    static func excerpt(_ text: String, words: [String], length: Int = 1800) -> String {
-        let match = words.lazy.compactMap { text.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive]) }.first
-        guard let match else { return String(text.prefix(length)) }
-        let offset = max(0, text.distance(from: text.startIndex, to: match.lowerBound) - length / 3)
-        return String(text[text.index(text.startIndex, offsetBy: offset)...].prefix(length))
-    }
-
-    func sources(for question: String, host: String? = nil, excluding: URL? = nil, limit: Int = 3) -> [Source] {
-        let words = Self.words(question)
-        var seen = Set<URL>()
-        var scored: [(entry: HistoryEntry, text: String, score: Int)] = []
-        for entry in history.reversed() where entry.url != excluding && !seen.contains(entry.url) {
-            seen.insert(entry.url)
-            guard let text = savedText(entry.id) else { continue }
-            let haystack = Self.fold(entry.title + " " + entry.title + " " + text)
-            var score = words.reduce(0) { $0 + haystack.components(separatedBy: $1).count - 1 }
-            if let host, entry.url.host() == host { score += 100 }
-            if score > 0 { scored.append((entry, text, score)) }
-        }
-        return scored.sorted { $0.score > $1.score }.prefix(limit).enumerated().map { index, item in
-            Source(number: index + 1, entry: item.entry, excerpt: Self.excerpt(item.text, words: words))
-        }
-    }
-
     func offlineIntent(_ url: URL) -> (heading: String, question: String, host: String?, isSearch: Bool) {
         if let query = SearchEngine.query(in: url) {
             return ("Tu voulais chercher « \(query) »", query, nil, true)
@@ -564,24 +523,33 @@ final class Store {
         withAnimation(.spring(duration: 0.32, bounce: 0.2)) { answer = model }
         onboard(.answerShown)
         Task {
-            var sources: [Source] = []
+            var current: (entry: HistoryEntry, text: String)?
             if let text = await pageText(of: s), !text.isEmpty, let url = s.webView.url {
                 let entry = history.last { $0.url == url }
                     ?? HistoryEntry(filID: s.filID, url: url, title: s.webView.title ?? url.host() ?? "", date: .now)
-                let length = summarize ? 5000 : 2400
-                sources.append(Source(number: 1, entry: entry, excerpt: Self.excerpt(text, words: Self.words(question), length: length)))
+                current = (entry, text)
             }
-            if !summarize {
-                for var other in self.sources(for: question, excluding: s.webView.url, limit: 2) {
-                    other.number = sources.count + 1
-                    sources.append(other)
+            if summarize {
+                guard let current else { return model.fail("Je n’arrive pas à lire le texte de cette page.") }
+                model.run(question: "Résume la page [1] en 3 points courts.") { budget in
+                    [Source(number: 1, entry: current.entry, excerpt: String(current.text.prefix(budget)))]
+                }
+            } else {
+                model.run(question: question) { [pages] budget in
+                    await pages.search(question, current: current, budget: budget)
                 }
             }
-            if summarize && sources.isEmpty {
-                model.fail("Je n’arrive pas à lire le texte de cette page.")
-                return
-            }
-            model.run(question: summarize ? "Résume la page [1] en 3 points courts." : question, sources: sources)
+        }
+    }
+
+    func openSource(_ entry: HistoryEntry) {
+        closeAnswer()
+        if fils.contains(where: { $0.id == entry.filID }) {
+            activate(entry.filID)
+            let s = session(for: entry.filID)
+            if s.webView.url != entry.url { s.load(entry.url) }
+        } else {
+            addFil(title: entry.title.isEmpty ? (entry.url.host() ?? "") : entry.title, url: entry.url)
         }
     }
 
@@ -912,6 +880,7 @@ final class Store {
         history = saved.history ?? fils
             .flatMap { fil in fil.visits.map { HistoryEntry(filID: fil.id, url: $0.url, title: $0.title, date: $0.date) } }
             .sorted { $0.date < $1.date }
+        pages.adopt(history)
         for fil in fils {
             if let image = NSImage(contentsOf: snapshotURL(fil.id)) { snapshots[fil.id] = image }
         }

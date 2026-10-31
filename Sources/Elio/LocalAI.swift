@@ -48,6 +48,10 @@ enum LocalAI {
         }
     }
 
+    // Room left for page passages once the instructions and the answer are set aside, at about three characters a token.
+    static var promptTokens: Int { max(1200, SystemLanguageModel.default.contextSize - 1000) }
+    static var promptBudget: Int { promptTokens * 3 }
+
     static func prompt(question: String, sources: [Source]) -> String {
         var text = "Question : \(question)\n\n"
         if sources.isEmpty {
@@ -82,13 +86,15 @@ final class AnswerModel {
     }
 
     func run(question: String, sources: [Source]) {
-        self.sources = sources
+        run(question: question) { _ in sources }
+    }
+
+    func run(question: String, ifEmpty: String? = nil, build: @escaping (Int) async -> [Source]) {
         if let reason = LocalAI.unavailableReason {
             state = .failed(reason)
             return
         }
-        let prompt = LocalAI.prompt(question: question, sources: sources)
-        task = Task { await generate(prompt) }
+        task = Task { await generate(question: question, ifEmpty: ifEmpty, build: build) }
     }
 
     func fail(_ message: String) {
@@ -99,26 +105,54 @@ final class AnswerModel {
         task?.cancel()
     }
 
-    private func generate(_ prompt: String) async {
+    private func generate(question: String, ifEmpty: String?, build: (Int) async -> [Source]) async {
+        var budget = LocalAI.promptBudget
+        while true {
+            let sources = await build(budget)
+            guard !Task.isCancelled else { return }
+            if sources.isEmpty, let ifEmpty {
+                state = .failed(ifEmpty)
+                return
+            }
+            self.sources = sources
+            let prompt = LocalAI.prompt(question: question, sources: sources)
+            if #available(macOS 26.4, *), budget > 1500,
+               let count = try? await SystemLanguageModel.default.tokenCount(for: prompt), count > LocalAI.promptTokens {
+                budget = Int(Double(budget) * Double(LocalAI.promptTokens) / Double(count) * 0.9)
+                continue
+            }
+            do {
+                try await stream(prompt)
+                return
+            } catch LanguageModelSession.GenerationError.exceededContextWindowSize where budget > 1500 {
+                budget /= 2
+                text = ""
+                state = .thinking
+            } catch {
+                report(error)
+                return
+            }
+        }
+    }
+
+    private func stream(_ prompt: String) async throws {
         let session = LanguageModelSession(instructions: LocalAI.instructions)
-        do {
-            for try await partial in session.streamResponse(to: prompt) {
-                text = partial.content
-                state = .streaming
-            }
-            state = .done
-        } catch let error as LanguageModelSession.GenerationError {
-            switch error {
-            case .exceededContextWindowSize:
-                state = .failed("Trop de texte pour le modèle local.")
-            case .guardrailViolation:
-                state = .failed("Le modèle local a refusé de répondre sur ce sujet.")
-            default:
-                state = .failed(error.localizedDescription)
-            }
-        } catch is CancellationError {
+        for try await partial in session.streamResponse(to: prompt) {
+            text = partial.content
+            state = .streaming
+        }
+        state = .done
+    }
+
+    private func report(_ error: any Error) {
+        switch error {
+        case is CancellationError:
             return
-        } catch {
+        case LanguageModelSession.GenerationError.exceededContextWindowSize:
+            state = .failed("Trop de texte pour le modèle local.")
+        case LanguageModelSession.GenerationError.guardrailViolation:
+            state = .failed("Le modèle local a refusé de répondre sur ce sujet.")
+        default:
             state = .failed(error.localizedDescription)
         }
     }

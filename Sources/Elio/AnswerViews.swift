@@ -30,7 +30,7 @@ struct AnswerBody: View {
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(.secondary)
                     ForEach(model.sources) { source in
-                        Button { store.openFrise(at: source.entry.id) } label: {
+                        Button { store.openSource(source.entry) } label: {
                             HStack(spacing: 8) {
                                 Text("[\(source.number)]")
                                     .font(.system(size: 12, weight: .medium))
@@ -46,7 +46,13 @@ struct AnswerBody: View {
                             .contentShape(.rect)
                         }
                         .buttonStyle(.plain)
-                        .help("Voir dans la frise")
+                        .help(source.entry.url.absoluteString)
+                        .contextMenu {
+                            Button("Ouvrir la page") { store.openSource(source.entry) }
+                            if store.history.contains(where: { $0.id == source.entry.id }) {
+                                Button("Voir dans la frise") { store.openFrise(at: source.entry.id) }
+                            }
+                        }
                     }
                 }
             }
@@ -129,11 +135,9 @@ struct OfflineView: View {
         heading = intent.heading
         let answer = AnswerModel(title: intent.heading)
         model = answer
-        let sources = store.sources(for: intent.question, host: intent.host)
-        if sources.isEmpty && !intent.isSearch {
-            answer.fail("Tu n’as encore jamais ouvert ce site dans Elio, je n’en ai donc aucune copie.")
-        } else {
-            answer.run(question: intent.question, sources: sources)
+        let empty = intent.isSearch ? nil : "Tu n’as encore jamais ouvert ce site dans Elio, je n’en ai donc aucune copie."
+        answer.run(question: intent.question, ifEmpty: empty) { [pages = store.pages] budget in
+            await pages.search(intent.question, host: intent.host, budget: budget)
         }
     }
 }
