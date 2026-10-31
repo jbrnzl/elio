@@ -84,7 +84,10 @@ extension Store {
     }
 
     func swapSplitSides() {
-        withAnimation(.spring(duration: 0.35, bounce: 0.12)) { split?.otherOnLeft.toggle() }
+        guard var split else { return }
+        split.otherOnLeft.toggle()
+        split.fraction = 1 - split.fraction
+        withAnimation(.spring(duration: 0.35, bounce: 0.12)) { self.split = split }
     }
 
     func closeSide(_ id: UUID?) {
@@ -177,7 +180,8 @@ struct SplitPages: View {
     let split: Split
     let docked: Bool
     @State private var dragFraction: Double?
-    @State private var monitor: Any?
+    @State private var pointer: CGPoint?
+    @State private var monitors: [Any] = []
 
     private static let gap: CGFloat = 8
     private var radius: CGFloat { docked ? 10 : 0 }
@@ -188,9 +192,16 @@ struct SplitPages: View {
             let available = max(proxy.size.width - Self.gap, 0)
             let leftWidth = (available * fraction).rounded()
             let (left, right) = split.otherOnLeft ? (partner, focused) : (focused, partner)
+            let frame = proxy.frame(in: .global)
             HStack(spacing: 0) {
-                pane(left).frame(width: leftWidth)
+                pane(left, controls: controlsShown(minX: frame.minX, width: leftWidth, top: frame.minY))
+                    .frame(width: leftWidth)
+                Color.clear.frame(width: Self.gap)
+                pane(right, controls: controlsShown(minX: frame.minX + leftWidth + Self.gap, width: available - leftWidth, top: frame.minY))
+            }
+            .overlay(alignment: .leading) {
                 SplitDivider()
+                    .offset(x: leftWidth + Self.gap / 2 - SplitDivider.width / 2)
                     .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .named("split"))
                         .onChanged { value in
                             guard available > 0 else { return }
@@ -201,16 +212,21 @@ struct SplitPages: View {
                             if let dragFraction { store.split?.fraction = dragFraction }
                             dragFraction = nil
                         })
-                    .onTapGesture(count: 2) { store.split?.fraction = 0.5 }
-                pane(right)
+                    .simultaneousGesture(TapGesture(count: 2).onEnded { store.split?.fraction = 0.5 })
             }
             .coordinateSpace(.named("split"))
         }
-        .onAppear(perform: installMonitor)
-        .onDisappear(perform: removeMonitor)
+        .onAppear(perform: installMonitors)
+        .onDisappear(perform: removeMonitors)
     }
 
-    private func pane(_ session: FilSession) -> some View {
+    // Hover is tracked by hand: over a web view, SwiftUI never sees the pointer.
+    private func controlsShown(minX: CGFloat, width: CGFloat, top: CGFloat) -> Bool {
+        guard let pointer, dragFraction == nil else { return false }
+        return abs(pointer.x - (minX + width / 2)) < 90 && pointer.y >= top && pointer.y < top + 44
+    }
+
+    private func pane(_ session: FilSession, controls: Bool) -> some View {
         let isFocused = session === focused
         return PageView(session: session, cornerRadius: radius, focused: isFocused)
             .id(session.filID)
@@ -224,13 +240,22 @@ struct SplitPages: View {
                     .strokeBorder(Color.accentColor.opacity(isFocused ? 0.55 : 0), lineWidth: 2)
                     .allowsHitTesting(false)
             }
-            .overlay(alignment: .top) { SplitPaneControls(filID: session.filID) }
+            .overlay(alignment: .top) { SplitPaneControls(filID: session.filID, visible: controls) }
     }
 
     // A click into the other page gives it the focus, and the click still reaches the page.
-    private func installMonitor() {
-        guard monitor == nil else { return }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak store] event in
+    private func installMonitors() {
+        guard monitors.isEmpty else { return }
+        if let moves = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved], handler: { event in
+            MainActor.assumeIsolated {
+                guard let content = event.window?.contentView else { return }
+                pointer = CGPoint(x: event.locationInWindow.x, y: content.bounds.height - event.locationInWindow.y)
+            }
+            return event
+        }) {
+            monitors.append(moves)
+        }
+        if let clicks = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown], handler: { [weak store] event in
             MainActor.assumeIsolated {
                 guard let store, let webView = store.splitPartner?.webView, let window = event.window, window === webView.window,
                       !store.coucheVisible, !store.showFils, !store.showFrise,
@@ -239,22 +264,25 @@ struct SplitPages: View {
                 store.focusSplitPartner()
             }
             return event
+        }) {
+            monitors.append(clicks)
         }
     }
 
-    private func removeMonitor() {
-        if let monitor { NSEvent.removeMonitor(monitor) }
-        monitor = nil
+    private func removeMonitors() {
+        monitors.forEach(NSEvent.removeMonitor)
+        monitors = []
     }
 }
 
 private struct SplitDivider: View {
+    static let width: CGFloat = 20
     @State private var hovered = false
 
     var body: some View {
         Rectangle()
             .fill(.clear)
-            .frame(width: 8)
+            .frame(width: Self.width)
             .overlay {
                 Capsule()
                     .fill(.secondary.opacity(hovered ? 0.6 : 0.25))
@@ -272,7 +300,7 @@ private struct SplitDivider: View {
 private struct SplitPaneControls: View {
     @Environment(Store.self) private var store
     let filID: UUID
-    @State private var hovered = false
+    let visible: Bool
 
     var body: some View {
         HStack(spacing: 2) {
@@ -281,12 +309,10 @@ private struct SplitPaneControls: View {
         }
         .padding(3)
         .glassEffect(.regular, in: .capsule)
-        .opacity(hovered ? 1 : 0.001)
         .padding(.top, 6)
-        .frame(width: 160, height: 44, alignment: .top)
-        .contentShape(.rect)
-        .onHover { hovered = $0 }
-        .animation(.easeOut(duration: 0.15), value: hovered)
+        .opacity(visible ? 1 : 0)
+        .allowsHitTesting(visible)
+        .animation(.easeOut(duration: 0.15), value: visible)
     }
 
     private func button(_ icon: String, help: String, action: @escaping () -> Void) -> some View {
