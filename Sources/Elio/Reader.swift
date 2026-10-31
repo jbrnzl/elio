@@ -57,6 +57,15 @@ enum Reader {
         return length >= minimumText ? page : nil
     }
 
+    // Images come from the thread's own data store, so a logged-in site serves them as it does to the page.
+    @MainActor
+    static func imageSession(for webView: WKWebView) async -> URLSession {
+        let cookies = await webView.configuration.websiteDataStore.httpCookieStore.allCookies()
+        let configuration = URLSessionConfiguration.ephemeral
+        for cookie in cookies { configuration.httpCookieStorage?.setCookie(cookie) }
+        return URLSession(configuration: configuration)
+    }
+
     static let script = #"""
     (() => {
       const clean = s => (s || '').replace(/\s+/g, ' ').trim();

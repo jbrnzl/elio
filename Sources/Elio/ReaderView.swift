@@ -17,6 +17,7 @@ struct ReaderView: View {
     let session: FilSession
     let page: ReaderPage
     @State private var summary: AnswerModel?
+    @State private var images: URLSession?
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -34,6 +35,7 @@ struct ReaderView: View {
         })
         .onChange(of: page) { summary?.cancel(); summary = nil }
         .onDisappear { summary?.cancel() }
+        .task(id: session.filID) { images = await Reader.imageSession(for: session.webView) }
     }
 
     private var content: some View {
@@ -60,10 +62,10 @@ struct ReaderView: View {
                 }
                 VStack(alignment: .leading, spacing: 18) {
                     if let hero = page.hero.flatMap(URL.init(string:)) {
-                        ReaderImage(url: hero, alt: nil)
+                        ReaderImage(url: hero, alt: nil, loader: images, referer: page.url)
                     }
                     ForEach(page.blocks.indices, id: \.self) { index in
-                        ReaderBlock(block: page.blocks[index], query: store.findVisible ? store.findQuery : "",
+                        ReaderBlock(block: page.blocks[index], loader: images, referer: page.url, query: store.findVisible ? store.findQuery : "",
                                     isHit: session.readerHit == index)
                             .id(index)
                     }
@@ -129,6 +131,8 @@ struct ReaderView: View {
 
 private struct ReaderBlock: View {
     let block: ReaderPage.Block
+    let loader: URLSession?
+    let referer: URL
     let query: String
     let isHit: Bool
 
@@ -186,7 +190,7 @@ private struct ReaderBlock: View {
             .background(.background.secondary, in: .rect(cornerRadius: 10))
         case .image:
             if let url = block.src.flatMap(URL.init(string:)) {
-                ReaderImage(url: url, alt: block.text)
+                ReaderImage(url: url, alt: block.text, loader: loader, referer: referer)
             }
         case .caption:
             Text(text)
@@ -199,17 +203,27 @@ private struct ReaderBlock: View {
 private struct ReaderImage: View {
     let url: URL
     let alt: String?
+    let loader: URLSession?
+    let referer: URL
+    @State private var image: NSImage?
 
     var body: some View {
-        AsyncImage(url: url) { phase in
-            if let image = phase.image {
-                image
+        ZStack {
+            if let image {
+                Image(nsImage: image)
                     .resizable()
                     .scaledToFit()
                     .clipShape(.rect(cornerRadius: 12))
                     .frame(maxWidth: .infinity)
                     .accessibilityLabel(alt ?? "")
             }
+        }
+        .task(id: loader == nil) {
+            guard let loader, image == nil else { return }
+            var request = URLRequest(url: url)
+            request.setValue(referer.absoluteString, forHTTPHeaderField: "Referer")
+            guard let (data, _) = try? await loader.data(for: request) else { return }
+            image = NSImage(data: data)
         }
     }
 }
