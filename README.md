@@ -20,6 +20,7 @@ A frameless macOS web browser. No tabs, no address bar: the page fills the windo
 
 - **Spaces, pins and folders**: pins are places you keep (Gmail, Notion…), threads are tasks. Each space has its own pins, folders and threads; a space can use its own browsing profile (cookies, logins). Favorites sit above every space.
 - **Arc import** (File › Importer depuis Arc, or type « arc » in the intent layer): copies spaces, pinned tabs, folders, favorites and Arc's per-space profiles. Arc is never modified; running it again only adds what is missing.
+- **Split view** (`⌥⌘N`): two threads side by side, each a live page, with a draggable divider (double-click it to go back to half and half). Open a page beside the current one with `⌥⌘`-click on a link, « Ouvrir à côté » in a sidebar row's menu, or `⌥↩` on a row of the intent layer. Click a page to focus it: the dock, find in page, zoom and shortcuts follow the focused side. Hover the top of a page to swap or close a side; the split comes back after a relaunch.
 - **Sidebar**: shows up when the pointer touches the left edge, or stays open with `⌘S`.
 - **Browser basics**: file uploads, downloads to `~/Downloads`, page dialogs (alert, confirm, prompt), camera and microphone (asked per site), find in page, zoom, full-screen video, sign-in popups.
 - **Page sleep**: a page you have not looked at for 15 minutes is released (at most 8 stay awake); it reloads when you come back. Pages playing media or with a sign-in popup open stay awake.
@@ -33,7 +34,7 @@ A frameless macOS web browser. No tabs, no address bar: the page fills the windo
 | `⌘T` | New thread |
 | `⌘S` | Keep the sidebar open |
 | `⌘D` | Pin or unpin the page |
-| `⌘W` | Close the thread (pins go to sleep) |
+| `⌘W` | Close the thread (pins go to sleep); in split view, the other side fills the window |
 | `⌘1`…`⌘9` | Open favorite or pin 1 to 9 |
 | `⌃1`…`⌃9`, `⌥⌘←/→` | Switch space |
 | `⌘F`, `⌘G` | Find in page |
@@ -43,6 +44,8 @@ A frameless macOS web browser. No tabs, no address bar: the page fills the windo
 | `⌘[` / `⌘]` / two-finger swipe | Back / forward |
 | `⌘Y` | Timeline |
 | `⌘`-click a link | Open it in a new thread, in the background |
+| `⌥⌘N` | Split view on or off |
+| `⌥⌘`-click a link, `⌥↩` in the intent layer | Open it beside the current page |
 | `⌘R` | Reload |
 | `Esc` | Close the layer or the threads view |
 
