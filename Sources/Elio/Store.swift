@@ -553,6 +553,20 @@ final class Store {
         }
     }
 
+    func toggleReader() {
+        guard let s = activeSession, s.url != nil else { return }
+        guard s.reader == nil else {
+            withAnimation(.spring(duration: 0.3, bounce: 0.1)) { s.reader = nil }
+            return
+        }
+        Task {
+            guard let page = await Reader.extract(from: s.webView) else {
+                return showToast("Pas assez de texte sur cette page pour le mode lecture.")
+            }
+            withAnimation(.spring(duration: 0.35, bounce: 0.1)) { s.reader = page }
+        }
+    }
+
     func closeAnswer() {
         answer?.cancel()
         withAnimation(.spring(duration: 0.28, bounce: 0.1)) { answer = nil }
@@ -630,6 +644,8 @@ final class Store {
             ask(question)
         case .summarize:
             ask("Résume cette page", summarize: true)
+        case .reader:
+            toggleReader()
         case .tour:
             startOnboarding()
         case .feedback(let kind):
@@ -646,6 +662,13 @@ final class Store {
         case .split:
             toggleSplit()
         }
+    }
+
+    private var readerRow: CoucheRow? {
+        guard let s = activeSession, s.url != nil else { return nil }
+        return s.reader == nil
+            ? CoucheRow(id: "reader", icon: "doc.plaintext", title: "Mode lecture", detail: "Le texte de la page, sans le reste", badge: "⇧⌘R", action: .reader)
+            : CoucheRow(id: "reader", icon: "doc.plaintext", title: "Quitter le mode lecture", badge: "⇧⌘R", action: .reader)
     }
 
     var coucheRows: [CoucheRow] {
@@ -675,6 +698,7 @@ final class Store {
             if canAsk {
                 rows.append(CoucheRow(id: "summary", icon: "sparkles", title: "Résumer cette page", detail: aiStatus ?? "Sur ton Mac, sans connexion", badge: "Local", action: .summarize))
             }
+            if let row = readerRow { rows.append(row) }
             if let fil = activeFil {
                 let current = activeSession?.url
                 rows += fil.visits.reversed().filter { $0.url != current }.prefix(5).map { visitRow($0, in: fil) }
@@ -710,6 +734,10 @@ final class Store {
         if words.contains("arc") || words.contains(where: { $0.count >= 4 && ("importer".hasPrefix($0) || $0.hasPrefix("import")) }) {
             rows.insert(CoucheRow(id: "import-arc", icon: "square.and.arrow.down", title: "Importer mes espaces et épingles depuis Arc",
                                   detail: "Ne modifie rien dans Arc", badge: "Import", action: .importArc), at: 0)
+        }
+        let readerWords = ["lecture", "lire", "lecteur", "reader"]
+        if let row = readerRow, words.contains(where: { word in word.count >= 3 && readerWords.contains { $0.hasPrefix(word) } }) {
+            rows.insert(row, at: 0)
         }
         let helpWords = ["aide", "visite", "tuto", "raccourci", "onboarding", "help", "guide"]
         if words.contains(where: { word in word.count >= 3 && helpWords.contains { $0.hasPrefix(word) || word.hasPrefix($0) } }) {

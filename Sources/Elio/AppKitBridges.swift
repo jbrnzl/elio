@@ -207,6 +207,10 @@ final class EventMonitor {
                     store.closeFils(to: store.activeID)
                     return true
                 }
+                if code == 53, store.activeSession?.reader != nil {
+                    store.toggleReader()
+                    return true
+                }
                 return false
             }
             return consumed ? nil : event

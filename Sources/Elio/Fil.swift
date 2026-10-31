@@ -106,6 +106,7 @@ enum CoucheAction {
     case frise
     case ask(String)
     case summarize
+    case reader
     case tour
     case feedback(FeedbackKind)
     case defaultBrowser

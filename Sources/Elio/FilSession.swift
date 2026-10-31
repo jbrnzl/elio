@@ -12,6 +12,7 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
     var canGoBack = false
     var canGoForward = false
     var offlineURL: URL?
+    var reader: ReaderPage?
     @ObservationIgnored var onFinish: ((FilSession) -> Void)?
     @ObservationIgnored var isOnline: () -> Bool = { true }
     @ObservationIgnored var onOpenInNewFil: ((URL) -> Void)?
@@ -66,6 +67,7 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         offlineURL = nil
+        reader = nil
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {

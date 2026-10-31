@@ -101,6 +101,8 @@ struct ElioApp: App {
                 Button("Rechercher dans la page") { store.toggleFind() }
                 Button("Copier l’adresse") { store.copyURL() }
                     .keyboardShortcut("c", modifiers: [.command, .shift])
+                Button("Mode lecture") { store.toggleReader() }
+                    .keyboardShortcut("r", modifiers: [.command, .shift])
                 Divider()
                 Button("Zoom avant") { store.zoom(0.1) }
                     .keyboardShortcut("=")
