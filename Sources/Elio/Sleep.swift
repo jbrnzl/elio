@@ -17,12 +17,12 @@ extension Store {
 
     func sleepInactivePages() async {
         let candidates = sessions.keys
-            .filter { $0 != activeID }
+            .filter { $0 != activeID && $0 != split?.otherID }
             .sorted { (lastUsed[$0] ?? .distantPast) > (lastUsed[$1] ?? .distantPast) }
         for (rank, id) in candidates.enumerated() {
             guard let session = sessions[id], !session.isLoading, !session.hasOpenPopups else { continue }
             func shouldSleep() -> Bool {
-                id != activeID && (Date.now.timeIntervalSince(lastUsed[id] ?? .distantPast) > Self.sleepAfter || rank >= Self.maxAwake)
+                id != activeID && id != split?.otherID && (Date.now.timeIntervalSince(lastUsed[id] ?? .distantPast) > Self.sleepAfter || rank >= Self.maxAwake)
             }
             guard shouldSleep() else { continue }
             if await session.webView.requestMediaPlaybackState() == .playing { continue }

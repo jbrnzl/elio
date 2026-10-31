@@ -29,17 +29,18 @@ struct RootView: View {
 
             Group {
                 if let session = store.activeSession {
-                    WebContainer(webView: session.webView, cornerRadius: docked ? 10 : 0)
-                        .id(session.filID)
-                        .opacity(store.showFils || store.showFrise || store.flipping ? 0 : 1)
-                        .allowsHitTesting(!store.showFils && !store.showFrise)
+                    Group {
+                        if let partner = store.splitPartner, let split = store.split {
+                            SplitPages(focused: session, partner: partner, split: split, docked: docked)
+                        } else {
+                            PageView(session: session, cornerRadius: docked ? 10 : 0)
+                                .id(session.filID)
+                        }
+                    }
+                    .opacity(store.showFils || store.showFrise || store.flipping ? 0 : 1)
+                    .allowsHitTesting(!store.showFils && !store.showFrise)
                 } else if !store.showFils && !store.showFrise {
                     EmptyStart()
-                }
-
-                if let session = store.activeSession, session.offlineURL != nil, !store.showFils, !store.showFrise {
-                    OfflineView(session: session)
-                        .transition(.opacity)
                 }
             }
             // The web view rounds its own layer: a SwiftUI clip mask keeps its old size when the page grows back.
@@ -47,6 +48,7 @@ struct RootView: View {
                 RoundedRectangle(cornerRadius: docked ? 10 : 0, style: .continuous)
                     .fill(Color(nsColor: .windowBackgroundColor))
                     .shadow(color: .black.opacity(docked ? 0.16 : 0), radius: 5, y: 1)
+                    .opacity(store.splitPartner == nil ? 1 : 0)
             }
             .padding(docked ? EdgeInsets(top: 8, leading: store.sidebarWidth, bottom: 8, trailing: 8) : EdgeInsets())
             .animation(.spring(duration: 0.3, bounce: 0.1), value: docked)
@@ -124,14 +126,6 @@ struct RootView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                     .zIndex(3)
-            }
-
-            if store.findVisible && !store.showFils && !store.showFrise {
-                FindBar()
-                    .padding(.top, 14)
-                    .padding(.trailing, 16)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                    .transition(.move(edge: .top).combined(with: .opacity))
             }
 
             if store.sidebarVisible && !store.showFrise && store.onboardingStep != .welcome {
@@ -219,8 +213,11 @@ struct RootView: View {
         .onChange(of: store.activeID) { previous, _ in
             LoginAssistant.shared.dismiss()
             store.extensions.activeChanged(from: previous)
+            store.splitActiveChanged(from: previous)
         }
+        .onChange(of: store.fils) { store.pruneSplit() }
         .onAppear {
+            store.restoreSplit()
             monitor.install(store)
             NSApp.windows.forEach { $0.acceptsMouseMovedEvents = true }
             store.checkLaunch()

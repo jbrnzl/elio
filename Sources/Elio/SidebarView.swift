@@ -488,6 +488,9 @@ private struct ItemMenu: View {
 
     var body: some View {
         Button("Copier l’adresse") { store.copyURL(fil.id) }
+        if fil.id != store.activeID {
+            Button("Ouvrir à côté") { store.openBeside(fil.id) }
+        }
         Divider()
         if fil.kind == .pin {
             Button("Revenir à l’adresse épinglée") { store.resetPin(fil.id) }

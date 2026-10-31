@@ -16,6 +16,7 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
     @ObservationIgnored var isOnline: () -> Bool = { true }
     @ObservationIgnored var onOpenInNewFil: ((URL) -> Void)?
     @ObservationIgnored var onCrash: ((FilSession) -> Void)?
+    @ObservationIgnored var onOpenBeside: ((URL) -> Void)?
     @ObservationIgnored weak var downloads: DownloadManager?
     @ObservationIgnored private var popups: [NSWindow] = []
     @ObservationIgnored private var observations: [NSKeyValueObservation] = []
@@ -96,6 +97,10 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
         for navigationAction: WKNavigationAction,
         windowFeatures: WKWindowFeatures
     ) -> WKWebView? {
+        if navigationAction.modifierFlags.isSuperset(of: [.command, .option]), let url = navigationAction.request.url {
+            onOpenBeside?(url)
+            return nil
+        }
         if navigationAction.modifierFlags.contains(.command), let url = navigationAction.request.url {
             onOpenInNewFil?(url)
             return nil
@@ -158,6 +163,12 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
+        if navigationAction.navigationType == .linkActivated,
+           navigationAction.modifierFlags.isSuperset(of: [.command, .option]),
+           let url = navigationAction.request.url {
+            onOpenBeside?(url)
+            return .cancel
+        }
         if navigationAction.shouldPerformDownload { return .download }
         if navigationAction.navigationType == .linkActivated,
            navigationAction.modifierFlags.contains(.command),

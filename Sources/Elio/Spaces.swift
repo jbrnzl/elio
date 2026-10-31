@@ -414,7 +414,9 @@ extension Store {
     func closeActive() {
         guard let id = activeID, let i = fils.firstIndex(where: { $0.id == id }) else { return }
         let candidates = Set(spaceItems.map(\.id))
-        let previous = lastUsed
+        let partner = splitPartner?.filID
+        split = nil
+        let previous = partner ?? lastUsed
             .filter { entry in entry.key != id && awake.contains(entry.key) && candidates.contains(entry.key) }
             .max { $0.value < $1.value }?.key
         if fils[i].kind == .thread {

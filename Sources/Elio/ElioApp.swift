@@ -108,6 +108,13 @@ struct ElioApp: App {
                     .keyboardShortcut("-")
                 Button("Taille réelle") { store.zoom(nil) }
                     .keyboardShortcut("0")
+                Divider()
+                Button(store.split == nil ? "Diviser l’écran" : "Revenir à une seule page") { store.toggleSplit() }
+                    .keyboardShortcut("n", modifiers: [.command, .option])
+                Button("Passer à l’autre côté") { store.focusSplitPartner() }
+                    .disabled(store.split == nil)
+                Button("Échanger les côtés") { store.swapSplitSides() }
+                    .disabled(store.split == nil)
             }
             CommandMenu("Navigation") {
                 Button("Couche d’intention") { store.toggleCouche() }

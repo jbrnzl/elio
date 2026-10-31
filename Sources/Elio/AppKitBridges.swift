@@ -172,6 +172,10 @@ final class EventMonitor {
                     store.toggleFind()
                     return true
                 }
+                if store.coucheVisible && code == 36 && flags == .option {
+                    store.runSelectedBeside()
+                    return true
+                }
                 if store.coucheVisible {
                     switch code {
                     case 126: store.moveSelection(-1)

@@ -112,6 +112,7 @@ enum CoucheAction {
     case searchEngine(String)
     case importArc
     case bang(Bang)
+    case split
 }
 
 struct Toast: Identifiable {

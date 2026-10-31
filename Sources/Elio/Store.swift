@@ -34,6 +34,9 @@ final class Store {
     var folders: [Folder] = []
     var activeSpaceID: UUID?
     var awake: Set<UUID> = []
+    var split = Split.saved() {
+        didSet { if split != oldValue { Split.save(split) } }
+    }
     // Below 224 the window buttons and the four header buttons no longer fit.
     static let sidebarWidths: ClosedRange<CGFloat> = 224...440
     static let defaultSidebarWidth: CGFloat = 264
@@ -194,6 +197,7 @@ final class Store {
         s.isOnline = { [weak self] in self?.isOnline ?? true }
         s.onOpenInNewFil = { [weak self] url in self?.openInBackgroundFil(url) }
         s.onCrash = { [weak self] s in self?.pageCrashed(s) }
+        s.onOpenBeside = { [weak self] url in self?.openBeside(url) }
         sessions[id] = s
         if let url = fils.first(where: { $0.id == id })?.currentURL { extensions.whenReady { s.load(url) } }
         return s
@@ -297,7 +301,7 @@ final class Store {
     // A page whose web process died: shown, it is reloaded and the crash offered for reporting once per site;
     // hidden (often macOS reclaiming memory), it simply reloads the next time it is opened.
     private func pageCrashed(_ session: FilSession) {
-        guard session.filID == activeID else {
+        guard session.filID == activeID || session.filID == split?.otherID else {
             sessions[session.filID] = nil
             awake.remove(session.filID)
             return
@@ -671,6 +675,8 @@ final class Store {
             Task { await importArc() }
         case .bang:
             break
+        case .split:
+            toggleSplit()
         }
     }
 
@@ -710,6 +716,7 @@ final class Store {
             if !history.isEmpty {
                 rows.append(CoucheRow(id: "frise", icon: "clock", title: "Rembobiner ma journée", badge: "⌘Y", action: .frise))
             }
+            rows += splitRows(q)
             return rows
         }
         rows.append(CoucheRow(id: "direct", icon: address ? "arrow.right" : "magnifyingglass",
@@ -765,6 +772,7 @@ final class Store {
                                   badge: "Réglage", action: .defaultBrowser), at: 0)
         }
         rows.append(CoucheRow(id: "new", icon: "plus", title: "Nouveau fil « \(q) »", badge: "Créer", action: .newFil(q)))
+        rows.insert(contentsOf: splitRows(q), at: 0)
         return rows
     }
 
