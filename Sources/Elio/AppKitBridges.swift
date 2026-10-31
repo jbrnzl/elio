@@ -227,7 +227,9 @@ final class EventMonitor {
             let location = event.locationInWindow
             MainActor.assumeIsolated {
                 guard let store else { return }
-                let near = location.y < 110
+                // The dock belongs to the page: low over the sidebar does not count.
+                let overSidebar = store.sidebarVisible && location.x < store.sidebarWidth
+                let near = location.y < 110 && !overSidebar
                 if store.pointerNearBottom != near {
                     store.pointerNearBottom = near
                     if near { store.onboard(.dockRevealed) }
