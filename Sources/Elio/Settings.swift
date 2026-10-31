@@ -8,6 +8,8 @@ struct SettingsView: View {
                 .tabItem { Label("Général", systemImage: "gearshape") }
             PasswordSettings()
                 .tabItem { Label("Mots de passe", systemImage: "key") }
+            ContentBlockerSettings()
+                .tabItem { Label("Blocage", systemImage: "shield") }
         }
     }
 }

@@ -96,6 +96,7 @@ final class Store {
         }
         load()
         extensions.start(with: self)
+        ContentBlocker.shared.start()
         startNetworkMonitor()
         startSleepTimer()
         downloads.onEvent = { [weak self] text, file in
@@ -180,6 +181,7 @@ final class Store {
         // Without Safari's token, sites like Google take Elio for an unknown browser and serve their basic pages.
         configuration.applicationNameForUserAgent = "Version/\(ProcessInfo.processInfo.operatingSystemVersion.majorVersion).0 Safari/605.1.15"
         LoginAssistant.shared.install(in: configuration.userContentController)
+        ContentBlocker.shared.install(in: configuration.userContentController)
         configuration.webExtensionController = extensions.controller
         configurations[profile] = configuration
         return configuration
@@ -199,7 +201,7 @@ final class Store {
         s.onCrash = { [weak self] s in self?.pageCrashed(s) }
         s.onOpenBeside = { [weak self] url in self?.openBeside(url) }
         sessions[id] = s
-        if let url = fils.first(where: { $0.id == id })?.currentURL { extensions.whenReady { s.load(url) } }
+        if let url = fils.first(where: { $0.id == id })?.currentURL { extensions.whenReady { ContentBlocker.shared.whenReady { s.load(url) } } }
         return s
     }
 
@@ -657,6 +659,8 @@ final class Store {
             showToast("Tes recherches passent maintenant par \(SearchEngine.current.name).")
         case .importArc:
             Task { await importArc() }
+        case .toggleBlocking:
+            toggleBlocking()
         case .bang:
             break
         case .split:
@@ -669,6 +673,15 @@ final class Store {
         return s.reader == nil
             ? CoucheRow(id: "reader", icon: "doc.plaintext", title: "Mode lecture", detail: "Le texte de la page, sans le reste", badge: "⇧⌘R", action: .reader)
             : CoucheRow(id: "reader", icon: "doc.plaintext", title: "Quitter le mode lecture", badge: "⇧⌘R", action: .reader)
+    }
+
+    func toggleBlocking() {
+        guard let session = activeSession, let site = ContentBlocker.site(of: session.url) else { return }
+        let wasAllowed = ContentBlocker.shared.isAllowed(session.url)
+        ContentBlocker.shared.toggle(session.url) { [weak self] in
+            session.webView.reload()
+            self?.showToast(wasAllowed ? "Pubs bloquées à nouveau sur \(site)." : "Pubs autorisées sur \(site).")
+        }
     }
 
     var coucheRows: [CoucheRow] {
@@ -769,6 +782,15 @@ final class Store {
                                 badge: "Réglage", action: .defaultBrowser)
             let onlyKeywords = words.allSatisfy { $0.count < 4 || isBrowserWord($0) }
             if onlyKeywords { rows.insert(row, at: 0) } else { rows.append(row) }
+        }
+        let blockWords = ["pub", "publicite", "bloqueur", "blocage", "adblock", "traqueur", "tracker", "ublock"]
+        if let site = ContentBlocker.site(of: activeSession?.url),
+           words.contains(where: { word in word.count >= 3 && blockWords.contains { $0.hasPrefix(word) || word.hasPrefix($0) } }) {
+            let allowed = ContentBlocker.shared.isAllowed(activeSession?.url)
+            rows.insert(CoucheRow(id: "blocking", icon: allowed ? "shield" : "shield.slash",
+                                  title: allowed ? "Bloquer les pubs sur \(site)" : "Ne plus bloquer les pubs sur \(site)",
+                                  detail: ContentBlocker.shared.enabled ? "Recharge la page" : "Le blocage est coupé dans les Réglages",
+                                  badge: "Réglage", action: .toggleBlocking), at: 0)
         }
         rows.append(CoucheRow(id: "new", icon: "plus", title: "Nouveau fil « \(q) »", badge: "Créer", action: .newFil(q)))
         rows.insert(contentsOf: splitRows(q), at: 0)

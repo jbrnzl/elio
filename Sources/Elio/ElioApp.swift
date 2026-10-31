@@ -103,6 +103,7 @@ struct ElioApp: App {
                     .keyboardShortcut("c", modifiers: [.command, .shift])
                 Button("Mode lecture") { store.toggleReader() }
                     .keyboardShortcut("r", modifiers: [.command, .shift])
+                Button("Bloquer ou autoriser les pubs sur ce site") { store.toggleBlocking() }
                 Divider()
                 Button("Zoom avant") { store.zoom(0.1) }
                     .keyboardShortcut("=")

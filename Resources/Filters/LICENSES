@@ -1,0 +1,26 @@
+Elio's built-in blocker ships rules converted from these filter lists. The converted rules keep the licence of their list.
+
+EasyList
+  Authors: The EasyList authors (https://easylist.to)
+  Licence: Creative Commons Attribution-ShareAlike 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), chosen from the GPL-3.0 / CC BY-SA dual licence
+  Source: https://easylist.to/easylist/easylist.txt
+
+EasyPrivacy
+  Authors: The EasyList authors (https://easylist.to)
+  Licence: Creative Commons Attribution-ShareAlike 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), chosen from the GPL-3.0 / CC BY-SA dual licence
+  Source: https://easylist.to/easylist/easyprivacy.txt
+
+Liste FR
+  Authors: The EasyList authors (https://github.com/easylist/listefr)
+  Licence: Creative Commons Attribution-ShareAlike 3.0 (https://creativecommons.org/licenses/by-sa/3.0/)
+  Source: https://raw.githubusercontent.com/easylist/listefr/master/liste_fr.txt
+
+Peter Lowe's Ad and tracking server list
+  Author: Peter Lowe (https://pgl.yoyo.org/adservers/)
+  Licence: no formal licence; the author allows combining and republishing the list
+  Source: https://pgl.yoyo.org/adservers/serverlist.php?hostformat=adblockplus
+
+Downloaded at run time, never shipped in the app:
+uBlock filters and uBlock filters – Privacy
+  Authors: Raymond Hill and the uAssets contributors (https://github.com/uBlockOrigin/uAssets)
+  Licence: GPL-3.0

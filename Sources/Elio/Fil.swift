@@ -112,6 +112,7 @@ enum CoucheAction {
     case defaultBrowser
     case searchEngine(String)
     case importArc
+    case toggleBlocking
     case bang(Bang)
     case split
 }

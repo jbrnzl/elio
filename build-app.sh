@@ -29,6 +29,9 @@ cp .build/release/Elio "$APP/Contents/MacOS/Elio"
 ditto .build/release/Sparkle.framework "$APP/Contents/Frameworks/Sparkle.framework"
 cp "Resources/$ICON.icns" "$APP/Contents/Resources/AppIcon.icns"
 rm -rf "$APP/Contents/Resources/Icons" && cp -R Resources/Icons "$APP/Contents/Resources/Icons"
+swiftc -O -parse-as-library Sources/Elio/FilterConverter.swift scripts/convert-filters.swift -o .build/convert-filters
+.build/convert-filters "$APP/Contents/Resources/Filters"
+cp Resources/Filters/LICENSES "$APP/Contents/Resources/Filters/LICENSES"
 
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
