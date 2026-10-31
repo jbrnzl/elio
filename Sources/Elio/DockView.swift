@@ -80,6 +80,9 @@ struct DockView: View {
                 }
                 .help("Frise du temps")
                 .buttonStyle(IconButtonStyle(width: 30, height: 26))
+                ForEach(store.extensions.contexts, id: \.uniqueIdentifier) { context in
+                    ExtensionButton(extensions: store.extensions, context: context)
+                }
             } else {
                 Button { store.toggleCouche(.newFil) } label: {
                     Label("Nouveau fil", systemImage: "plus")

@@ -195,7 +195,7 @@ final class Store {
         s.onOpenInNewFil = { [weak self] url in self?.openInBackgroundFil(url) }
         s.onCrash = { [weak self] s in self?.pageCrashed(s) }
         sessions[id] = s
-        if let url = fils.first(where: { $0.id == id })?.currentURL { s.load(url) }
+        if let url = fils.first(where: { $0.id == id })?.currentURL { extensions.whenReady { s.load(url) } }
         return s
     }
 
@@ -326,7 +326,7 @@ final class Store {
 
     var dockShown: Bool {
         guard let session = activeSession, !showFils else { return true }
-        return pointerNearBottom || session.isLoading || session.offlineURL != nil || toast != nil
+        return pointerNearBottom || session.isLoading || session.offlineURL != nil || toast != nil || extensions.openPopup != nil
     }
 
     func open(_ input: String) {

@@ -95,7 +95,7 @@ struct ElioApp: App {
                 }
             }
             CommandMenu("Extensions") {
-                ExtensionsMenu(extensions: store.extensions, store: store)
+                ExtensionsCommands(extensions: store.extensions, store: store)
             }
             CommandMenu("Page") {
                 Button("Rechercher dans la page") { store.toggleFind() }

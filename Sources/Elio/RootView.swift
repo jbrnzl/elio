@@ -81,6 +81,11 @@ struct RootView: View {
             } else {
                 VStack(spacing: 10) {
                     Spacer()
+                    if let url = store.activeSession?.url, url.host() == "chromewebstore.google.com", url.path().contains("/detail/"),
+                       !store.coucheVisible, store.toast == nil {
+                        ChromeStorePill(extensions: store.extensions, url: url)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
                     if let toast = store.toast {
                         ToastView(toast: toast)
                             .transition(.move(edge: .bottom).combined(with: .opacity))
