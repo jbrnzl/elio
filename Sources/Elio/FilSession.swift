@@ -12,7 +12,8 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
     var canGoBack = false
     var canGoForward = false
     var offlineURL: URL?
-    var reader: ReaderPage?
+    var reader: ReaderPage? { didSet { readerHit = nil } }
+    var readerHit: Int?
     @ObservationIgnored var onFinish: ((FilSession) -> Void)?
     @ObservationIgnored var isOnline: () -> Bool = { true }
     @ObservationIgnored var onOpenInNewFil: ((URL) -> Void)?

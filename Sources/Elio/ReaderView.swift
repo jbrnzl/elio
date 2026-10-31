@@ -19,6 +19,24 @@ struct ReaderView: View {
     @State private var summary: AnswerModel?
 
     var body: some View {
+        ScrollViewReader { proxy in
+            content
+                .onChange(of: session.readerHit) {
+                    guard let hit = session.readerHit else { return }
+                    withAnimation(.snappy(duration: 0.3)) { proxy.scrollTo(hit, anchor: .center) }
+                }
+        }
+        .background(Color(nsColor: .windowBackgroundColor))
+        .environment(\.openURL, OpenURLAction { url in
+            session.reader = nil
+            session.load(url)
+            return .handled
+        })
+        .onChange(of: page) { summary?.cancel(); summary = nil }
+        .onDisappear { summary?.cancel() }
+    }
+
+    private var content: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 header
@@ -45,7 +63,9 @@ struct ReaderView: View {
                         ReaderImage(url: hero, alt: nil)
                     }
                     ForEach(page.blocks.indices, id: \.self) { index in
-                        ReaderBlock(block: page.blocks[index])
+                        ReaderBlock(block: page.blocks[index], query: store.findVisible ? store.findQuery : "",
+                                    isHit: session.readerHit == index)
+                            .id(index)
                     }
                 }
                 .padding(.top, 30)
@@ -56,14 +76,6 @@ struct ReaderView: View {
             .padding(.bottom, 120)
             .frame(maxWidth: .infinity)
         }
-        .background(Color(nsColor: .windowBackgroundColor))
-        .environment(\.openURL, OpenURLAction { url in
-            session.reader = nil
-            session.load(url)
-            return .handled
-        })
-        .onChange(of: page) { summary?.cancel(); summary = nil }
-        .onDisappear { summary?.cancel() }
     }
 
     private var header: some View {
@@ -117,30 +129,44 @@ struct ReaderView: View {
 
 private struct ReaderBlock: View {
     let block: ReaderPage.Block
+    let query: String
+    let isHit: Bool
+
+    private var text: AttributedString {
+        var text = block.rich
+        guard !query.isEmpty else { return text }
+        var start = text.startIndex
+        while start < text.endIndex,
+              let found = text[start...].range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) {
+            text[found].backgroundColor = .yellow.opacity(isHit ? 0.75 : 0.3)
+            start = found.upperBound
+        }
+        return text
+    }
 
     var body: some View {
         switch block.kind {
         case .heading:
-            Text(block.text ?? "")
+            Text(text)
                 .font(.system(size: (block.level ?? 2) <= 2 ? 24 : (block.level == 3 ? 20 : 17), weight: .semibold))
                 .padding(.top, 14)
                 .textSelection(.enabled)
         case .paragraph:
-            Text(block.rich)
+            Text(text)
                 .font(.system(size: 18, design: .serif))
                 .lineSpacing(6)
                 .textSelection(.enabled)
         case .item:
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text("•").foregroundStyle(.secondary)
-                Text(block.rich)
+                Text(text)
                     .lineSpacing(5)
                     .textSelection(.enabled)
             }
             .font(.system(size: 18, design: .serif))
             .padding(.leading, 4)
         case .quote:
-            Text(block.rich)
+            Text(text)
                 .font(.system(size: 18, design: .serif))
                 .italic()
                 .lineSpacing(6)
@@ -152,7 +178,7 @@ private struct ReaderBlock: View {
                 }
         case .code:
             ScrollView(.horizontal) {
-                Text(block.text ?? "")
+                Text(text)
                     .font(.system(size: 13, design: .monospaced))
                     .textSelection(.enabled)
                     .padding(14)
@@ -163,7 +189,7 @@ private struct ReaderBlock: View {
                 ReaderImage(url: url, alt: block.text)
             }
         case .caption:
-            Text(block.text ?? "")
+            Text(text)
                 .font(.system(size: 13))
                 .foregroundStyle(.secondary)
         }

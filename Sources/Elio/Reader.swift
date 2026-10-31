@@ -14,8 +14,13 @@ struct ReaderPage: Decodable, Equatable {
 
         var rich: AttributedString {
             let text = text ?? ""
+            guard kind != .heading, kind != .code, kind != .caption else { return AttributedString(text) }
             return (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
                 ?? AttributedString(text)
+        }
+
+        func contains(_ query: String) -> Bool {
+            kind != .image && String(rich.characters).range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil
         }
     }
 
