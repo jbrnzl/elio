@@ -96,7 +96,7 @@ final class ContentBlocker {
     }
 
     // YouTube serves its ads from its own servers: drop them from the player data, and fast-forward the ones that remain.
-    private static let youTubeScript = """
+    static let youTubeScript = """
     (() => {
       if (!/(^|\\.)youtube\\.com$/.test(location.hostname)) return;
       const keys = ['adPlacements', 'adSlots', 'playerAds'];
