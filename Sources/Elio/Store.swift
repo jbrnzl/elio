@@ -698,11 +698,13 @@ final class Store {
             CoucheRow(id: "bang-\($0.id)", icon: "arrow.right.to.line", title: "Chercher sur \($0.name)",
                       detail: "Tab, puis tape ta recherche", badge: "Tab", action: .bang($0))
         }
+        let words = Self.fold(q).split(separator: " ").map(String.init)
+        let open = q.isEmpty ? [] : Self.openFils(matching: words, in: fils, except: activeID, awake: awake)
         if coucheMode == .newFil {
             guard !q.isEmpty else { return [] }
             return [CoucheRow(id: "new", icon: "plus", title: "Nouveau fil « \(q) »",
                               detail: address ? "Ouvre \(q)" : "Commence par une recherche \(SearchEngine.current.name)", badge: "Créer", action: .newFil(q))]
-                + [bangHint].compactMap { $0 }
+                + open.map(filRow) + [bangHint].compactMap { $0 }
         }
         var rows: [CoucheRow] = []
         let canAsk = LocalAI.canOffer && activeSession?.url != nil
@@ -734,16 +736,18 @@ final class Store {
                                    detail: aiStatus ?? "Répond avec cette page et tes pages déjà vues", badge: "Local", action: .ask(q))
             rows.insert(askRow, at: q.hasSuffix("?") ? 0 : 1)
         }
-        let words = Self.fold(q).split(separator: " ").map(String.init)
+        rows.insert(contentsOf: open.map(filRow), at: 1)
+        let suggested = Set(open.map(\.id))
         let matches = { (text: String) in words.allSatisfy(Self.fold(text).contains) }
         var found = 0
         for fil in fils {
-            for visit in fil.visits.reversed() where found < 6 && matches(visit.title + " " + visit.url.absoluteString) {
+            for visit in fil.visits.reversed() where found < 6 && matches(visit.title + " " + visit.url.absoluteString)
+                && !(suggested.contains(fil.id) && visit.url == fil.currentURL) {
                 rows.append(visitRow(visit, in: fil))
                 found += 1
             }
         }
-        rows += fils.filter { $0.id != activeID && !$0.archived && matches($0.title) }.prefix(8).map(filRow)
+        rows += fils.filter { $0.id != activeID && !$0.archived && !suggested.contains($0.id) && matches($0.title) }.prefix(8).map(filRow)
         if words.contains("arc") || words.contains(where: { $0.count >= 4 && ("importer".hasPrefix($0) || $0.hasPrefix("import")) }) {
             rows.insert(CoucheRow(id: "import-arc", icon: "square.and.arrow.down", title: "Importer mes espaces et épingles depuis Arc",
                                   detail: "Ne modifie rien dans Arc", badge: "Import", action: .importArc), at: 0)
@@ -815,7 +819,18 @@ final class Store {
         }
         return CoucheRow(id: "f-\(fil.id)", icon: "square.stack", title: fil.title,
                          detail: "\(Self.count(fil.visits.count, "page")) · \(Self.relative.localizedString(for: fil.updatedAt, relativeTo: .now))",
-                         badge: "Fil", action: .fil(fil.id))
+                         badge: awake.contains(fil.id) ? "Ouvert" : "Fil", action: .fil(fil.id))
+    }
+
+    // Already open fils whose title or address matches, the loaded ones first, so typing switches instead of duplicating.
+    static func openFils(matching words: [String], in fils: [Fil], except activeID: UUID?, awake: Set<UUID>, limit: Int = 4) -> [Fil] {
+        let found = fils.filter { fil in
+            guard fil.id != activeID, !fil.archived else { return false }
+            let url = fil.currentURL ?? fil.homeURL
+            let text = fold([fil.title, url?.host() ?? "", url?.path() ?? ""].joined(separator: " "))
+            return words.allSatisfy(text.contains)
+        }
+        return Array((found.filter { awake.contains($0.id) } + found.filter { !awake.contains($0.id) }).prefix(limit))
     }
 
     func relativeDate(_ date: Date) -> String {
