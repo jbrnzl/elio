@@ -74,6 +74,30 @@ struct FilterConverterTests {
         #expect(css.first { action($0)["selector"] as? String == ".kept" }.map(trigger)?["unless-domain"] as? [String] == ["*lemonde.fr"])
     }
 
+    @Test func cookieListIsBundled() {
+        let list = FilterList.all.first { $0.id == "easylist-cookie" }
+        #expect(list?.bundled == true)
+        #expect(list?.url.host() == "secure.fanboy.co.nz")
+    }
+
+    @Test func cookieBannerRules() {
+        let all = rules(
+            "||privacy-center.org^$third-party",
+            "@@||sdk.privacy-center.org^$script,domain=leboncoin.fr",
+            "###didomi-host",
+            "hd.se###didomi-popup",
+            "daily.dev#?#.bottom-0.fixed:has-text(This site uses cookies)"
+        )
+        let block = all.firstIndex { action($0)["type"] as? String == "block" }
+        let allow = all.firstIndex { action($0)["type"] as? String == "ignore-previous-rules" }
+        #expect(block != nil && allow != nil && block! < allow!)
+        #expect(all.first.map(trigger)?["load-type"] as? [String] == ["third-party"])
+        #expect(allow.map { trigger(all[$0])["if-domain"] as? [String] } == ["*leboncoin.fr"])
+        let css = all.filter { action($0)["type"] as? String == "css-display-none" }
+        #expect(css.map { action($0)["selector"] as? String } == ["#didomi-host", "#didomi-popup"])
+        #expect(trigger(css[1])["if-domain"] as? [String] == ["*hd.se"])
+    }
+
     @Test func genericUnhideDropsTheSelector() {
         #expect(rules("##.gone", "#@#.gone").isEmpty)
     }

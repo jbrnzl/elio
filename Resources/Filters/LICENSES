@@ -20,6 +20,11 @@ Peter Lowe's Ad and tracking server list
   Licence: no formal licence; the author allows combining and republishing the list
   Source: https://pgl.yoyo.org/adservers/serverlist.php?hostformat=adblockplus
 
+EasyList Cookie List
+  Authors: The EasyList authors (https://easylist.to)
+  Licence: Creative Commons Attribution 3.0 (https://creativecommons.org/licenses/by/3.0/), as stated in the list header
+  Source: https://secure.fanboy.co.nz/fanboy-cookiemonster.txt
+
 Downloaded at run time, never shipped in the app:
 uBlock filters and uBlock filters – Privacy
   Authors: Raymond Hill and the uAssets contributors (https://github.com/uBlockOrigin/uAssets)

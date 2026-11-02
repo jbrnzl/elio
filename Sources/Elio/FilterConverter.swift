@@ -17,6 +17,8 @@ struct FilterList: Identifiable, Sendable {
                    url: URL(string: "https://raw.githubusercontent.com/easylist/listefr/master/liste_fr.txt")!, bundled: true),
         FilterList(id: "peter-lowe", name: "Peter Lowe’s Ad and tracking server list", author: "Peter Lowe", licence: "Libre réutilisation, avec mention",
                    url: URL(string: "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=adblockplus&showintro=0&mimetype=plaintext")!, bundled: true),
+        FilterList(id: "easylist-cookie", name: "EasyList Cookie List", author: "The EasyList authors", licence: "CC BY 3.0",
+                   url: URL(string: "https://secure.fanboy.co.nz/fanboy-cookiemonster.txt")!, bundled: true),
         FilterList(id: "ublock", name: "uBlock filters", author: "Raymond Hill et les auteurs d’uAssets", licence: "GPL-3.0, téléchargée, jamais intégrée",
                    url: URL(string: "https://ublockorigin.github.io/uAssets/filters/filters.txt")!, bundled: false),
         FilterList(id: "ublock-privacy", name: "uBlock filters – Privacy", author: "Raymond Hill et les auteurs d’uAssets", licence: "GPL-3.0, téléchargée, jamais intégrée",
@@ -26,7 +28,7 @@ struct FilterList: Identifiable, Sendable {
 
 // Turns Adblock Plus / uBlock filter lists into WebKit content rule lists, each small enough for one WKContentRuleList.
 enum FilterConverter {
-    static let version = 1
+    static let version = 2
     static let chunkSize = 50_000
 
     struct Chunk: Sendable {

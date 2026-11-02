@@ -126,6 +126,37 @@ struct BlockingIntegrationTests {
         #expect(on.adRequests.isEmpty, "\(on.adRequests)")
     }
 
+    // Didomi's own popup, leboncoin's Didomi dialog and Le Monde's consent wall.
+    static let bannerProbe = """
+    JSON.stringify((() => {
+      const shown = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; };
+      const banner = [...document.querySelectorAll('#didomi-host *, #didomi-notice, .didomi-popup-container, #didomi-agree-to-all, .gdpr-lmd-wall')].some(shown);
+      const locked = [document.documentElement, document.body].some(e => ['hidden', 'clip'].includes(getComputedStyle(e).overflowY) || getComputedStyle(e).position === 'fixed');
+      return {banner, locked};
+    })())
+    """
+
+    @Test(arguments: ["https://www.lemonde.fr/", "https://www.marmiton.org/", "https://www.leboncoin.fr/"])
+    func cookieBanners(url: String) async throws {
+        let site = URL(string: url)!.host()!.replacingOccurrences(of: "www.", with: "")
+        let off = try await Self.load(url, rules: [], probe: Self.bannerProbe)
+        let on = try await Self.load(url, rules: Self.lists(), probe: Self.bannerProbe)
+        let allowed = try await Self.load(url, rules: Self.lists(allowing: [site]), probe: Self.bannerProbe)
+        Self.report("cookies \(site) off \(off.custom) on \(on.custom) allowed \(allowed.custom), text on \(on.text) off \(off.text)")
+        #expect(on.text > 200)
+        let banners = {
+            #expect(off.custom.contains(#""banner":true"#))
+            #expect(on.custom.contains(#""banner":false"#))
+            #expect(on.custom.contains(#""locked":false"#))
+            #expect(allowed.custom.contains(#""banner":true"#))
+        }
+        if site == "leboncoin.fr" {
+            withKnownIssue("leboncoin shows its Didomi dialog only on some loads, and EasyList Cookie does not hide it", isIntermittent: true, banners)
+        } else {
+            banners()
+        }
+    }
+
     @Test func allowedSiteLoadsAsWithoutRules() async throws {
         let url = "https://www.marmiton.org/"
         let on = try await Self.load(url, rules: Self.lists())
