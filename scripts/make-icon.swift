@@ -15,13 +15,13 @@ func c(_ hex: UInt32, _ alpha: CGFloat = 1) -> CGColor {
             blue: CGFloat(hex & 0xff) / 255, alpha: alpha)
 }
 
-let release = Theme(bgTop: c(0x2A0F47), bgBottom: c(0x0C0416), glow: c(0x7B3FD1, 0.55),
+let release = Theme(bgTop: c(0x2A0F47), bgBottom: c(0x0C0416), glow: c(0x7B3FD1, 0.4),
                     holo: [c(0xFFF3FB), c(0xF2C6EC), c(0xC4B2FF), c(0x8E7BF2)])
-let beta = Theme(bgTop: c(0x2A2010), bgBottom: c(0x0E0A04), glow: c(0xB07A1F, 0.5),
+let beta = Theme(bgTop: c(0x2A2010), bgBottom: c(0x0E0A04), glow: c(0xB07A1F, 0.35),
                  holo: [c(0xFFF6DC), c(0xFFE08A), c(0xF5B731), c(0xC98A12)])
-let day = Theme(bgTop: c(0xFBF8FF), bgBottom: c(0xE6DDF8), glow: c(0xFFFFFF, 0.8),
-                holo: [c(0xD9CCFF), c(0xAE95F7), c(0x8463E8), c(0x5B39C9)])
-let graphite = Theme(bgTop: c(0x2C2C30), bgBottom: c(0x0F0F11), glow: c(0x8C8C94, 0.35),
+let day = Theme(bgTop: c(0xFBF8FF), bgBottom: c(0xE6DDF8), glow: c(0xFFFFFF, 0.6),
+                holo: [c(0xA58BFA), c(0x7A55EC), c(0x5530CF), c(0x34149A)])
+let graphite = Theme(bgTop: c(0x2C2C30), bgBottom: c(0x0F0F11), glow: c(0x8C8C94, 0.25),
                      holo: [c(0xFFFFFF), c(0xE4E4E8), c(0xBDBDC4), c(0x8D8D96)])
 
 let sRGB = CGColorSpace(name: CGColorSpace.sRGB)!
@@ -51,7 +51,7 @@ func holo(_ ctx: CGContext, _ shape: CGPath, _ t: Theme, _ box: CGRect, alpha: C
     ctx.saveGState()
     ctx.setAlpha(alpha)
     ctx.saveGState()
-    ctx.setShadow(offset: CGSize(width: 0, height: 18), blur: 44, color: t.holo[3].copy(alpha: 0.45)!)
+    ctx.setShadow(offset: CGSize(width: 0, height: 14), blur: 26, color: t.holo[3].copy(alpha: 0.4)!)
     ctx.addPath(shape)
     ctx.setFillColor(t.holo[3])
     ctx.fillPath()
@@ -62,7 +62,7 @@ func holo(_ ctx: CGContext, _ shape: CGPath, _ t: Theme, _ box: CGRect, alpha: C
                            start: CGPoint(x: box.minX, y: box.minY), end: CGPoint(x: box.maxX, y: box.maxY),
                            options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
     let sheen = CGPoint(x: box.minX + box.width * 0.3, y: box.minY + box.height * 0.22)
-    ctx.drawRadialGradient(gradient([c(0xFFFFFF, 0.55), c(0xFFFFFF, 0)], [0, 1]),
+    ctx.drawRadialGradient(gradient([c(0xFFFFFF, 0.4), c(0xFFFFFF, 0)], [0, 1]),
                            startCenter: sheen, startRadius: 0, endCenter: sheen, endRadius: box.width * 0.55, options: [])
     ctx.addPath(shape)
     ctx.setLineWidth(10)
@@ -80,16 +80,21 @@ func holo(_ ctx: CGContext, _ shape: CGPath, _ t: Theme, _ box: CGRect, alpha: C
 }
 
 // The planet, on a 1024 grid with y pointing down: the ring's far half goes behind the sphere, its near half in front.
+// Scaled up around the center so the glyph fills the tile and still reads at Dock sizes.
 func orbit(_ ctx: CGContext, _ t: Theme) {
+    ctx.saveGState()
+    ctx.translateBy(x: 512, y: 500)
+    ctx.scaleBy(x: 1.3, y: 1.3)
+    ctx.translateBy(x: -512, y: -520)
     var transform = CGAffineTransform(translationX: 512, y: 520).rotated(by: -0.36)
     let ring = CGPath(ellipseIn: CGRect(x: -320, y: -78, width: 640, height: 156), transform: &transform)
-        .copy(strokingWithWidth: 24, lineCap: .round, lineJoin: .round, miterLimit: 10)
+        .copy(strokingWithWidth: 34, lineCap: .round, lineJoin: .round, miterLimit: 10)
     let sphere = circle(512, 520, 186)
     let box = CGRect(x: 190, y: 310, width: 644, height: 420)
     ctx.saveGState()
     ctx.addRect(CGRect(x: 0, y: 0, width: 1024, height: 520))
     ctx.clip()
-    holo(ctx, ring, t, box, alpha: 0.65)
+    holo(ctx, ring, t, box, alpha: 0.8)
     ctx.restoreGState()
     holo(ctx, sphere, t, sphere.boundingBox)
     ctx.saveGState()
@@ -97,8 +102,9 @@ func orbit(_ ctx: CGContext, _ t: Theme) {
     ctx.clip()
     holo(ctx, ring, t, box)
     ctx.restoreGState()
-    let moon = circle(760, 330, 34)
+    let moon = circle(756, 344, 36)
     holo(ctx, moon, t, moon.boundingBox)
+    ctx.restoreGState()
 }
 
 func badge(_ ctx: CGContext, _ t: Theme, _ text: String) {
