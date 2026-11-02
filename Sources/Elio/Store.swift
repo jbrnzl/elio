@@ -31,7 +31,7 @@ final class Store {
     var toast: Toast?
     var feedback: FeedbackKind?
     @ObservationIgnored var feedbackContext: FeedbackContext?
-    @ObservationIgnored let extensions = WebExtensions()
+    @ObservationIgnored lazy var extensions = WebExtensions()
     @ObservationIgnored private var crashedHosts: Set<String> = []
     var pointerNearBottom = true
     var onboardingStep: OnboardingStep?
@@ -77,7 +77,7 @@ final class Store {
     @ObservationIgnored let downloads = DownloadManager()
 
     @ObservationIgnored private var pathMonitor: NWPathMonitor?
-    @ObservationIgnored let pages = PageIndex(folder: AppFolder.url)
+    @ObservationIgnored let pages: PageIndex
     @ObservationIgnored private let forceOffline = ProcessInfo.processInfo.environment["ELIO_FORCE_OFFLINE"] != nil
 
     @ObservationIgnored var sessions: [UUID: FilSession] = [:]
@@ -88,7 +88,7 @@ final class Store {
     // While a sidebar drag reorders things live, the file is written once, when the tab is dropped.
     @ObservationIgnored var holdSaves = false
     private static let historyLimit = 400
-    @ObservationIgnored private let folder = AppFolder.url
+    @ObservationIgnored private let folder: URL
     @ObservationIgnored var pinch: CGFloat = 0
     @ObservationIgnored var pinchHandled = false
 
@@ -100,7 +100,11 @@ final class Store {
         return f
     }()
 
-    init() {
+    // `live: false` builds a bare store over `folder`, for tests: no saved data, extensions or monitors.
+    init(folder: URL = AppFolder.url, live: Bool = true) {
+        self.folder = folder
+        pages = PageIndex(folder: folder)
+        guard live else { return }
         for dir in ["snapshots", "history", "text"] {
             try? FileManager.default.createDirectory(at: folder.appending(path: dir), withIntermediateDirectories: true)
         }
@@ -987,7 +991,7 @@ final class Store {
         }
         activeSpaceID = saved.activeSpaceID
         profileIDs = saved.profileIDs ?? [:]
-        activeID = saved.activeID ?? saved.fils.first?.id
+        activeID = saved.activeID.flatMap { id in fils.contains { $0.id == id } ? id : nil }
         history = saved.history ?? fils
             .flatMap { fil in fil.visits.map { HistoryEntry(filID: fil.id, url: $0.url, title: $0.title, date: $0.date) } }
             .sorted { $0.date < $1.date }

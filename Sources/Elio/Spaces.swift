@@ -65,10 +65,10 @@ extension Store {
         closeCouche()
         showFils = false
         flipping = false
+        if let current = spaces.firstIndex(where: { $0.id == activeSpaceID }) { spaces[current].lastActiveID = activeID }
         withAnimation(.easeInOut(duration: 0.2)) {
             activeSpaceID = id
-            let candidates = spaceItems
-            let target = space.lastActiveID.flatMap { last in candidates.first { $0.id == last } } ?? candidates.first
+            let target = space.lastActiveID.flatMap { last in spaceItems.first { $0.id == last } }
             if let target {
                 _ = session(for: target.id)
                 activeID = target.id
