@@ -557,6 +557,11 @@ private struct ItemRow: View {
         .padding(.leading, rowInset + indent)
         .padding(.trailing, 4)
         .frame(height: 30)
+        .background {
+            if !asleep && !active && !hover {
+                RoundedRectangle(cornerRadius: 7, style: .continuous).fill(.primary.opacity(0.025))
+            }
+        }
         .raised(active, hover: hover)
         .contentShape(.rect)
         .onTapGesture { store.select(fil.id) }
