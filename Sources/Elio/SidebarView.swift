@@ -458,7 +458,7 @@ private struct ItemRow: View {
                     .font(.system(size: 5))
                     .padding(.trailing, 7)
             }
-            if hover {
+            if hover && !(fil.kind == .pin && asleep) {
                 Button { store.archive(fil.id) } label: {
                     Image(systemName: "xmark")
                         .font(.system(size: 9, weight: .semibold))
