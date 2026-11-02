@@ -92,27 +92,24 @@ struct RootView: View {
                         ToastView(toast: toast)
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
-                    ZStack(alignment: .bottom) {
-                        Capsule()
-                            .fill(.secondary.opacity(0.35))
-                            .frame(width: 40, height: 5)
-                            .padding(.bottom, 6)
-                            .opacity(store.dockShown ? 0 : 1)
+                    // The threads view keeps its bar at the bottom: the view switcher holds the top.
+                    if store.showFils {
                         DockView()
-                            .padding(.bottom, 14)
-                            .offset(y: store.dockShown ? 0 : 70)
-                            .opacity(store.dockShown ? 1 : 0)
                     }
                 }
                 .padding(.leading, pageInset)
                 .padding(.horizontal, 12)
-                .animation(.spring(duration: 0.4, bounce: 0.2), value: store.dockShown)
+                .padding(.bottom, 14)
+
+                if !store.showFils {
+                    TopDock(docked: docked)
+                }
             }
 
             let logins = LoginAssistant.shared
             if logins.offer != nil || logins.saveOffer != nil, !store.showFils, !store.showFrise, !store.coucheVisible {
                 LoginOfferPill(assistant: logins)
-                    .padding(.top, docked ? 22 : 14)
+                    .padding(.top, (docked ? 22 : 14) + (store.dockShown && !store.showFils ? 44 : 0))
                     .padding(.leading, pageInset)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                     .transition(.move(edge: .top).combined(with: .opacity))
@@ -151,7 +148,7 @@ struct RootView: View {
                 OnboardingCard(step: step)
                     .animation(.snappy, value: store.coucheVisible)
                     .padding(.leading, store.showFrise ? 0 : pageInset)
-                    .padding(store.showFrise ? .top : .bottom, store.showFrise ? 40 : 78)
+                    .padding(store.showFrise ? .top : .bottom, store.showFrise ? 40 : (store.toast == nil ? 24 : 64))
                     .padding(.trailing, store.showFrise ? 40 : 0)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: store.showFrise ? .topTrailing : .bottom)
                     .zIndex(8)

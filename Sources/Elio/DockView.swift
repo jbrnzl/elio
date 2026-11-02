@@ -61,6 +61,7 @@ struct DockView: View {
                     }
                     .lineLimit(1)
                     .padding(.horizontal, 4)
+                    .frame(maxWidth: 380)
                 }
                 Button { store.copyURL() } label: {
                     Image(systemName: "link")
@@ -80,6 +81,14 @@ struct DockView: View {
                 }
                 .help("Frise du temps")
                 .buttonStyle(IconButtonStyle(width: 30, height: 26))
+                if store.splitPartner != nil {
+                    Button { store.swapSplitSides() } label: {
+                        Image(systemName: "arrow.left.arrow.right")
+                            .font(.system(size: 14))
+                    }
+                    .help("Échanger les côtés")
+                    .buttonStyle(IconButtonStyle(width: 30, height: 26))
+                }
                 ForEach(store.extensions.enabled, id: \.uniqueIdentifier) { context in
                     ExtensionButton(extensions: store.extensions, context: context)
                 }
@@ -107,5 +116,41 @@ struct DockView: View {
             }
         }
         .glassEffect(.regular.interactive(), in: .capsule)
+    }
+}
+
+// The bar sits at the top of the page, or of the focused side in split view, clear of the window buttons and the close buttons.
+struct TopDock: View {
+    @Environment(Store.self) private var store
+    let docked: Bool
+
+    static func lane(pageWidth: CGFloat, split: Split?, sideMargin: CGFloat) -> (midX: CGFloat, maxWidth: CGFloat) {
+        guard let split else { return (pageWidth / 2, max(pageWidth - 2 * sideMargin, 0)) }
+        let pane = split.focusedPane(in: pageWidth)
+        let margin = pane.minX == 0 ? max(44, sideMargin) : 44
+        return (pane.minX + pane.width / 2, max(pane.width - 2 * margin, 0))
+    }
+
+    var body: some View {
+        GeometryReader { proxy in
+            let lane = Self.lane(pageWidth: proxy.size.width, split: store.splitPartner == nil ? nil : store.split,
+                                 sideMargin: docked ? 12 : store.windowButtons.trailing + 12)
+            ZStack(alignment: .top) {
+                Capsule()
+                    .fill(.secondary.opacity(0.35))
+                    .frame(width: 40, height: 5)
+                    .padding(.top, 6)
+                    .opacity(store.dockShown ? 0 : 1)
+                DockView()
+                    .padding(.top, 8)
+                    .offset(y: store.dockShown ? 0 : -60)
+                    .opacity(store.dockShown ? 1 : 0)
+            }
+            .frame(width: lane.maxWidth)
+            .offset(x: lane.midX - lane.maxWidth / 2)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+        .padding(docked ? EdgeInsets(top: 8, leading: store.sidebarWidth, bottom: 8, trailing: 8) : EdgeInsets())
+        .animation(.spring(duration: 0.4, bounce: 0.2), value: store.dockShown)
     }
 }

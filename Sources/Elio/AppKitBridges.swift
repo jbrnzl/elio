@@ -249,9 +249,10 @@ final class EventMonitor {
             let location = event.locationInWindow
             MainActor.assumeIsolated {
                 guard let store else { return }
-                // The dock belongs to the page: low over the sidebar does not count.
+                // The bar belongs to the page: high over the sidebar does not count. Once shown, it stays while the pointer is on it.
                 let overSidebar = store.sidebarVisible && location.x < store.sidebarWidth
-                let near = location.y < 110 && !overSidebar
+                let fromTop = (event.window?.contentView?.bounds.height ?? 0) - location.y
+                let near = fromTop < (store.pointerNearBottom ? 64 : 28) && !overSidebar
                 if store.pointerNearBottom != near {
                     store.pointerNearBottom = near
                     if near { store.onboard(.dockRevealed) }

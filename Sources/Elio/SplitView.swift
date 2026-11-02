@@ -8,6 +8,13 @@ struct Split: Codable, Equatable {
     var fraction = 0.5
 
     static let fractions: ClosedRange<Double> = 0.25...0.75
+    static let gap: CGFloat = 8
+
+    func focusedPane(in width: CGFloat) -> (minX: CGFloat, width: CGFloat) {
+        let available = max(width - Self.gap, 0)
+        let leftWidth = (available * fraction).rounded()
+        return otherOnLeft ? (leftWidth + Self.gap, available - leftWidth) : (0, leftWidth)
+    }
     private static let key = "splits"
 
     static func saved() -> [UUID: Split] {
@@ -198,7 +205,7 @@ struct SplitPages: View {
     @State private var pointer: CGPoint?
     @State private var monitors: [Any] = []
 
-    private static let gap: CGFloat = 8
+    private static let gap = Split.gap
     private var radius: CGFloat { docked ? 10 : 0 }
 
     var body: some View {
@@ -209,12 +216,10 @@ struct SplitPages: View {
             let (left, right) = split.otherOnLeft ? (partner, focused) : (focused, partner)
             let frame = proxy.frame(in: .global)
             HStack(spacing: 0) {
-                pane(left, controls: controlsShown(minX: frame.minX, width: leftWidth, top: frame.minY),
-                     closeHovered: closeHovered(maxX: frame.minX + leftWidth, top: frame.minY))
+                pane(left, closeHovered: closeHovered(maxX: frame.minX + leftWidth, top: frame.minY))
                     .frame(width: leftWidth)
                 Color.clear.frame(width: Self.gap)
-                pane(right, controls: controlsShown(minX: frame.minX + leftWidth + Self.gap, width: available - leftWidth, top: frame.minY),
-                     closeHovered: closeHovered(maxX: frame.maxX, top: frame.minY))
+                pane(right, closeHovered: closeHovered(maxX: frame.maxX, top: frame.minY))
             }
             .overlay(alignment: .leading) {
                 SplitDivider()
@@ -238,17 +243,12 @@ struct SplitPages: View {
     }
 
     // Hover is tracked by hand: over a web view, SwiftUI never sees the pointer.
-    private func controlsShown(minX: CGFloat, width: CGFloat, top: CGFloat) -> Bool {
-        guard let pointer, dragFraction == nil else { return false }
-        return abs(pointer.x - (minX + width / 2)) < 90 && pointer.y >= top && pointer.y < top + 44
-    }
-
     private func closeHovered(maxX: CGFloat, top: CGFloat) -> Bool {
         guard let pointer, dragFraction == nil else { return false }
         return pointer.x > maxX - 60 && pointer.x <= maxX && pointer.y >= top && pointer.y < top + 44
     }
 
-    private func pane(_ session: FilSession, controls: Bool, closeHovered: Bool) -> some View {
+    private func pane(_ session: FilSession, closeHovered: Bool) -> some View {
         let isFocused = session === focused
         return PageView(session: session, cornerRadius: radius, focused: isFocused)
             .id(session.filID)
@@ -262,7 +262,6 @@ struct SplitPages: View {
                     .strokeBorder(Color.accentColor.opacity(isFocused ? 0.55 : 0), lineWidth: 2)
                     .allowsHitTesting(false)
             }
-            .overlay(alignment: .top) { SplitPaneControls(visible: controls) }
             .overlay(alignment: .topTrailing) {
                 if !(isFocused && store.findVisible) {
                     SplitCloseButton(filID: session.filID, hovered: closeHovered)
@@ -321,28 +320,6 @@ private struct SplitDivider: View {
                 if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
             }
             .help("Glisse pour redimensionner, double-clic pour couper en deux")
-    }
-}
-
-private struct SplitPaneControls: View {
-    @Environment(Store.self) private var store
-    let visible: Bool
-
-    var body: some View {
-        Button { store.swapSplitSides() } label: {
-            Image(systemName: "arrow.left.arrow.right")
-                .font(.system(size: 11, weight: .semibold))
-                .frame(width: 26, height: 22)
-                .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .help("Échanger les côtés")
-        .padding(3)
-        .glassEffect(.regular, in: .capsule)
-        .padding(.top, 6)
-        .opacity(visible ? 1 : 0)
-        .allowsHitTesting(visible)
-        .animation(.easeOut(duration: 0.15), value: visible)
     }
 }
 

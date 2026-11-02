@@ -37,7 +37,7 @@ enum OnboardingStep: Int, CaseIterable {
         switch self {
         case .welcome, .done: ""
         case .newFil: "Ouvre un fil"
-        case .dock: "Descends la souris tout en bas"
+        case .dock: "Monte la souris tout en haut"
         case .sidebar: "Pousse la souris contre le bord gauche"
         case .couche: "Change de page avec ⌘L"
         case .closeCouche: "Referme ⌘L"
@@ -53,7 +53,7 @@ enum OnboardingStep: Int, CaseIterable {
         switch self {
         case .welcome, .done: ""
         case .newFil: "Tape un sujet ou une adresse, puis Entrée. Les pages que tu visiteras sur ce sujet resteront dans ce fil."
-        case .dock: "La barre du bas apparaît : retour, nom de la page, vue des fils et frise. Elle se cache dès que tu remontes."
+        case .dock: "La barre du haut apparaît : retour, nom de la page, vue des fils et frise. Elle se cache dès que tu redescends."
         case .sidebar: "La barre latérale glisse : tes espaces, tes épingles et tes fils. ⌘S la garde ouverte."
         case .couche: "Tape une adresse, une recherche ou le nom d’une page déjà vue : elle s’ouvre dans ce fil."
         case .closeCouche: "Refais le même raccourci : la barre se ferme et tu retrouves ta page."
@@ -102,7 +102,7 @@ enum OnboardingStep: Int, CaseIterable {
     // Steps done with the pointer show where it goes instead of keys.
     var pointerSymbol: String? {
         switch self {
-        case .dock: "rectangle.bottomthird.inset.filled"
+        case .dock: "rectangle.topthird.inset.filled"
         case .sidebar: "sidebar.left"
         default: nil
         }
@@ -110,11 +110,11 @@ enum OnboardingStep: Int, CaseIterable {
 
     var gesture: String? {
         switch self {
-        case .dock: "souris en bas"
+        case .dock: "souris en haut"
         case .sidebar: "ou bord gauche"
         case .fils: "ou pince à deux doigts"
         case .backFromFils: "ou écarte deux doigts"
-        case .frise: "ou bouton horloge en bas"
+        case .frise: "ou bouton horloge en haut"
         default: nil
         }
     }
@@ -235,7 +235,7 @@ struct OnboardingDoneView: View {
                         GestureTile(symbol: "sidebar.left", keys: ["⌘", "S"], title: "Barre latérale", detail: "Souris contre le bord gauche")
                     }
                     GridRow {
-                        GestureTile(symbol: "rectangle.bottomthird.inset.filled", title: "Barre du bas", detail: "Souris tout en bas de la fenêtre")
+                        GestureTile(symbol: "rectangle.topthird.inset.filled", title: "Barre du haut", detail: "Souris tout en haut de la page")
                         GestureTile(symbol: "arrow.uturn.backward", title: "Refermer", detail: "Même raccourci qu’à l’ouverture")
                     }
                 }

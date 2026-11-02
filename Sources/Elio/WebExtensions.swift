@@ -309,7 +309,7 @@ final class WebExtensions: NSObject, WKWebExtensionControllerDelegate {
                 guard Self.confirm(candidate) else { return }
                 UserDefaults.standard.removeObject(forKey: Self.accessKey(id))
                 let context = try await replace(id, with: staged)
-                store?.showToast("\(context.webExtension.displayName ?? "L’extension") est ajoutée : son icône est dans la barre du bas.")
+                store?.showToast("\(context.webExtension.displayName ?? "L’extension") est ajoutée : son icône est dans la barre du haut.")
             } catch {
                 store?.showToast("Impossible d’ajouter cette extension.")
             }
@@ -616,7 +616,7 @@ final class WebExtensions: NSObject, WKWebExtensionControllerDelegate {
         NotificationCenter.default.addObserver(forName: NSPopover.didCloseNotification, object: popover, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { if self?.openPopup == id { self?.openPopup = nil } }
         }
-        popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .maxY)
+        popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
     }
 }
 

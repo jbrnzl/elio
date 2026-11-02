@@ -4,7 +4,7 @@ A frameless macOS web browser. No tabs, no address bar: the page fills the windo
 
 ## v0.1
 
-- **Frameless page**: the web view fills the window; a small glass dock at the bottom shows the current thread and hides while you read (move the pointer to the bottom to bring it back). Drag the window from its top-left corner.
+- **Frameless page**: the web view fills the window; a small glass bar at the top shows the current thread and hides while you read (move the pointer to the top of the page to bring it back). Drag the window from its top-left corner.
 - **Intent layer** (`⌘K` / `⌘L`): one field to open an address, search, find a page you already visited in any thread, or start a new thread. It never opens empty: without typing, it suggests pages from the current thread.
 - **Threads** (`fils`) replace tabs. Each thread keeps its own web view and history, and is saved between launches.
 - **Threads view** (`⇧⌘F`, or pinch on the trackpad): the page shrinks into its card among your other threads.
@@ -21,7 +21,7 @@ A frameless macOS web browser. No tabs, no address bar: the page fills the windo
 
 - **Spaces, pins and folders**: pins are places you keep (Gmail, Notion…), threads are tasks. Each space has its own pins, folders and threads; a space can use its own browsing profile (cookies, logins). Favorites sit above every space.
 - **Arc import** (File › Importer depuis Arc, or type « arc » in the intent layer): copies spaces, pinned tabs, folders, favorites and Arc's per-space profiles. Arc is never modified; running it again only adds what is missing.
-- **Split view** (`⌥⌘N`): two threads side by side, each a live page, with a draggable divider (double-click it to go back to half and half). Start it from Présentation › Vue partagée, by dragging a fil from the sidebar onto the left or right half of the page, with `⌥⌘`-click on a link, « Ouvrir en vue partagée » in a sidebar row's menu, or `⌥↩` on a row of the intent layer. Click a page to focus it: the dock, find in page, zoom and shortcuts follow the focused side. Each page has a small close button in its top corner; hover the top of a page to swap the sides. The split comes back after a relaunch.
+- **Split view** (`⌥⌘N`): two threads side by side, each a live page, with a draggable divider (double-click it to go back to half and half). Start it from Présentation › Vue partagée, by dragging a fil from the sidebar onto the left or right half of the page, with `⌥⌘`-click on a link, « Ouvrir en vue partagée » in a sidebar row's menu, or `⌥↩` on a row of the intent layer. Click a page to focus it: the dock, find in page, zoom and shortcuts follow the focused side. The bar sits over the focused side and has a button to swap the sides; each page has a small close button in its top corner. The split comes back after a relaunch.
 - **Sidebar**: shows up when the pointer touches the left edge, or stays open with `⌘S`.
 - **Browser basics**: file uploads, downloads to `~/Downloads`, page dialogs (alert, confirm, prompt), camera and microphone (asked per site), find in page, zoom, full-screen video, sign-in popups.
 - **Page sleep**: a page you have not looked at for 15 minutes is released (at most 8 stay awake); it reloads when you come back. Pages playing media or with a sign-in popup open stay awake.
