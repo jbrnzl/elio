@@ -449,11 +449,11 @@ private struct ItemRow: View {
         HStack(spacing: 8) {
             // A tab that is not loaded fades its title; its icon stays recognisable.
             FaviconView(url: fil.homeURL ?? fil.currentURL, title: fil.title)
-                .opacity(asleep && !active ? 0.75 : 1)
+                .opacity(asleep && !active ? 0.9 : 1)
             Text(fil.title)
                 .lineLimit(1)
                 .fontWeight(active ? .medium : .regular)
-                .foregroundStyle(asleep && !active ? .tertiary : .primary)
+                .foregroundStyle(asleep && !active ? .secondary : .primary)
             Spacer(minLength: 4)
             if hover {
                 Button { store.archive(fil.id) } label: {
