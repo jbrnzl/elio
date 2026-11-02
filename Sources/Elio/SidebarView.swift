@@ -231,67 +231,89 @@ private struct SpaceButton: View {
     }
 }
 
+private let spaceEmojis = Array("🪐🏠💼📚🎨🎮🎵🎬✈️🌍🍳🛒💡🧪🔬💻📷⚽️🏃🌱🐶❤️⭐️🔥🚀🎓💰🗂️🧘🎉☕️🌙").map(String.init)
+
 private struct SpaceHeader: View {
     @Environment(Store.self) private var store
     let space: Space
     @State private var hover = false
+    @State private var picking = false
     @State private var name = ""
     @State private var renaming = false
+    @State private var clickMonitor: Any?
     @FocusState private var focused: Bool
 
     var body: some View {
-        HStack(spacing: 6) {
-            Button(action: pickEmoji) {
-                if let emoji = space.emoji {
-                    Text(emoji).font(.system(size: 13))
-                } else if let color = space.color {
-                    Circle().fill(color.color).frame(width: 8, height: 8)
-                } else {
-                    Image(systemName: "face.smiling")
-                        .font(.system(size: 13))
-                        .foregroundStyle(.tertiary)
-                        .opacity(hover ? 1 : 0)
-                }
-            }
-            .buttonStyle(IconButtonStyle(width: 22, height: 22))
-            .help("Changer l’emoji")
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Button { picking = true } label: { chip }
+                    .buttonStyle(.plain)
+                    .help("Changer l’icône")
+                    .popover(isPresented: $picking, arrowEdge: .bottom) {
+                        SpaceIconPicker(space: space) { picking = false }
+                    }
 
-            if renaming {
-                TextField("Nom de l’espace", text: $name)
-                    .textFieldStyle(.plain)
-                    .focused($focused)
-                    .onSubmit(commit)
-                    .onExitCommand { renaming = false }
-                    .onAppear { focused = true }
-                    .onChange(of: focused) { _, now in if !now { commit() } }
-            } else {
-                Text(space.name)
-                    .lineLimit(1)
+                if renaming {
+                    TextField("Nom de l’espace", text: $name)
+                        .textFieldStyle(.plain)
+                        .focused($focused)
+                        .onSubmit(commit)
+                        .onExitCommand { renaming = false }
+                        .onAppear { focused = true; watchClicks() }
+                        .onDisappear(perform: stopWatchingClicks)
+                        .onChange(of: focused) { _, now in if !now { commit() } }
+                } else {
+                    HStack(spacing: 6) {
+                        Text(space.name).lineLimit(1)
+                        Image(systemName: "pencil")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.tertiary)
+                            .opacity(hover ? 1 : 0)
+                    }
+                    .contentShape(.rect)
+                    .pointerStyle(.horizontalText)
                     .onTapGesture(perform: startRename)
+                    .onHover { hover = $0 }
                     .help("Renommer l’espace")
+                }
+                Spacer(minLength: 4)
+                Menu { SpaceMenu(space: space) } label: {
+                    Image(systemName: "slider.horizontal.3")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.secondary)
+                }
+                .menuStyle(.button)
+                .menuIndicator(.hidden)
+                .buttonStyle(IconButtonStyle(width: 24, height: 24))
+                .fixedSize()
+                .help("Configurer l’espace")
             }
-            Spacer(minLength: 4)
-            Menu { SpaceMenu(space: space) } label: {
-                Image(systemName: "slider.horizontal.3")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.secondary)
-            }
-            .menuStyle(.button)
-            .menuIndicator(.hidden)
-            .buttonStyle(IconButtonStyle(width: 24, height: 24))
-            .fixedSize()
-            .help("Configurer l’espace")
+            .font(.system(size: 17, weight: .bold))
+            .frame(height: 30)
+            .padding(.leading, rowInset - 4)
+            .padding(.trailing, 4)
+
+            Divider().padding(.horizontal, 4)
         }
-        .font(.system(size: 15, weight: .semibold))
-        .padding(.leading, rowInset - 4)
-        .padding(.trailing, 4)
-        .frame(height: 30)
-        .raised(false, hover: hover)
-        .onHover { hover = $0 }
     }
 
-    private func pickEmoji() {
-        if let emoji = promptEmoji(value: space.emoji ?? "") { store.setSpaceEmoji(space.id, to: emoji) }
+    private var chip: some View {
+        let tint = space.color?.color ?? .secondary
+        return ZStack {
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(tint.opacity(space.color == nil ? 0.12 : 0.28))
+            if let emoji = space.emoji {
+                Text(emoji).font(.system(size: 15))
+            } else if let color = space.color {
+                Circle().fill(color.color).frame(width: 10, height: 10)
+            } else {
+                Text(String(space.name.prefix(1)).uppercased())
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .frame(width: 28, height: 28)
+        .contentShape(.rect)
     }
 
     private func startRename() {
@@ -304,6 +326,51 @@ private struct SpaceHeader: View {
         renaming = false
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty && trimmed != space.name { store.renameSpace(space.id, to: trimmed) }
+    }
+
+    // A click on something that takes no focus (a row, the page) leaves the field focused, so end the rename here.
+    private func watchClicks() {
+        stopWatchingClicks()
+        clickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { event in
+            let hit = event.window?.contentView?.hitTest(event.locationInWindow)
+            if !(hit is NSText) { DispatchQueue.main.async { commit() } }
+            return event
+        }
+    }
+
+    private func stopWatchingClicks() {
+        if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
+        clickMonitor = nil
+    }
+}
+
+private struct SpaceIconPicker: View {
+    @Environment(Store.self) private var store
+    let space: Space
+    let done: () -> Void
+
+    var body: some View {
+        VStack(spacing: 8) {
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(30), spacing: 2), count: 8), spacing: 2) {
+                ForEach(spaceEmojis, id: \.self) { emoji in
+                    Button { choose(emoji) } label: {
+                        Text(emoji).font(.system(size: 18)).frame(width: 30, height: 30)
+                    }
+                    .buttonStyle(IconButtonStyle(width: 30, height: 30))
+                    .background(.primary.opacity(space.emoji == emoji ? 0.1 : 0), in: .rect(cornerRadius: 7))
+                }
+            }
+            Button("Aucune icône") { choose(nil) }
+                .buttonStyle(.borderless)
+                .font(.system(size: 12))
+                .disabled(space.emoji == nil)
+        }
+        .padding(10)
+    }
+
+    private func choose(_ emoji: String?) {
+        store.setSpaceEmoji(space.id, to: emoji)
+        done()
     }
 }
 
@@ -318,11 +385,12 @@ struct SpaceMenu: View {
             Button("Renommer l’espace…") {
                 if let name = promptText("Renommer l’espace", value: space.name) { store.renameSpace(space.id, to: name) }
             }
-            Button("Changer l’emoji…") {
-                if let emoji = promptEmoji(value: space.emoji ?? "") { store.setSpaceEmoji(space.id, to: emoji) }
-            }
-            if space.emoji != nil {
-                Button("Retirer l’emoji") { store.setSpaceEmoji(space.id, to: nil) }
+            Menu("Icône") {
+                ForEach(spaceEmojis, id: \.self) { emoji in
+                    Button(emoji) { store.setSpaceEmoji(space.id, to: emoji) }
+                }
+                Divider()
+                Button("Aucune") { store.setSpaceEmoji(space.id, to: nil) }
             }
             Menu("Couleur") {
                 ForEach(SpaceColor.presets, id: \.0) { name, color in
@@ -622,48 +690,4 @@ func promptText(_ title: String, value: String) -> String? {
     guard alert.runModal() == .alertFirstButtonReturn else { return nil }
     let text = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
     return text.isEmpty ? nil : text
-}
-
-func promptEmoji(value: String) -> String? {
-    let alert = NSAlert()
-    alert.messageText = "Changer l’emoji"
-    alert.informativeText = "Clique sur un emoji, ou tape le tien (⌃⌘Espace ouvre tous les emojis)."
-    alert.addButton(withTitle: "OK")
-    alert.addButton(withTitle: "Annuler").keyEquivalent = "\u{1b}"
-    let chooser = EmojiChooser(value: value)
-    alert.accessoryView = chooser
-    alert.window.initialFirstResponder = chooser.field
-    guard alert.runModal() == .alertFirstButtonReturn else { return nil }
-    return chooser.field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).last.map(String.init)
-}
-
-private final class EmojiChooser: NSView {
-    static let emojis = Array("🪐🏠💼📚🎨🎮🎵🎬✈️🌍🍳🛒💡🧪🔬💻📷⚽️🏃🌱🐶❤️⭐️🔥🚀🎓💰🗂️🧘🎉☕️🌙").map(String.init)
-    let field: NSTextField
-
-    init(value: String) {
-        field = NSTextField(string: value)
-        field.font = .systemFont(ofSize: 18)
-        field.alignment = .center
-        let columns = 8, size: CGFloat = 30
-        let rows = (Self.emojis.count + columns - 1) / columns
-        let gridHeight = CGFloat(rows) * size
-        super.init(frame: NSRect(x: 0, y: 0, width: CGFloat(columns) * size, height: gridHeight + 38))
-        field.frame = NSRect(x: (bounds.width - 64) / 2, y: gridHeight + 8, width: 64, height: 28)
-        addSubview(field)
-        for (i, emoji) in Self.emojis.enumerated() {
-            let button = NSButton(title: emoji, target: self, action: #selector(pick(_:)))
-            button.isBordered = false
-            button.font = .systemFont(ofSize: 18)
-            button.frame = NSRect(x: CGFloat(i % columns) * size, y: gridHeight - CGFloat(i / columns + 1) * size, width: size, height: size)
-            addSubview(button)
-        }
-    }
-
-    required init?(coder: NSCoder) { nil }
-
-    @objc private func pick(_ sender: NSButton) {
-        field.stringValue = sender.title
-        NSApp.stopModal(withCode: .alertFirstButtonReturn)
-    }
 }
