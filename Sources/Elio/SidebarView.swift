@@ -1,6 +1,9 @@
 import AppKit
 import SwiftUI
 
+private let sidebarEdge: CGFloat = 6
+private let rowInset: CGFloat = 8
+
 struct SidebarView: View {
     @Environment(Store.self) private var store
     @Namespace private var spacesNS
@@ -29,7 +32,7 @@ struct SidebarView: View {
                                 .font(.system(size: 12))
                                 .foregroundStyle(.tertiary)
                                 .lineLimit(1)
-                                .padding(.horizontal, 8)
+                                .padding(.horizontal, rowInset)
                                 .frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
                                 .help("⌘D épingle la page affichée")
                                 .background(.primary.opacity(drag.dragged != nil && drag.hovered == .pins ? 0.07 : 0), in: .rect(cornerRadius: 7))
@@ -38,7 +41,7 @@ struct SidebarView: View {
                         Text("Fils")
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(.secondary)
-                            .padding(.horizontal, 8)
+                            .padding(.horizontal, rowInset)
                             .padding(.top, 8)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .background(.primary.opacity(drag.dragged != nil && drag.hovered == .threads ? 0.07 : 0), in: .rect(cornerRadius: 7))
@@ -49,13 +52,13 @@ struct SidebarView: View {
                                 .font(.system(size: 13))
                                 .foregroundStyle(.secondary)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.horizontal, 8)
+                                .padding(.horizontal, rowInset)
                                 .frame(height: 30)
                                 .contentShape(.rect)
                         }
                         .buttonStyle(RowButtonStyle())
                     }
-                    .padding(.horizontal, 6)
+                    .padding(.horizontal, sidebarEdge)
                 }
                 .scrollIndicators(.never)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(SidebarDrag.space)) } action: { drag.listFrame = $0 }
@@ -143,10 +146,10 @@ struct SidebarView: View {
                 .fixedSize()
                 .help("Modifier l’espace")
             }
-            .padding(.leading, 14)
+            .padding(.leading, sidebarEdge + rowInset)
             .frame(height: 24)
         }
-        .padding(.trailing, 14)
+        .padding(.trailing, sidebarEdge)
         .padding(.bottom, 12)
         .contextMenu { SpaceMenu(space: store.activeSpace) }
     }
@@ -188,10 +191,10 @@ struct SidebarView: View {
                     .font(.system(size: 13))
                     .foregroundStyle(.tertiary)
             }
-            .buttonStyle(IconButtonStyle(width: 30, height: 28))
+            .buttonStyle(IconButtonStyle(width: 32, height: 28))
             .help("Un bug, une idée ? Écris-moi")
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, sidebarEdge)
         .frame(maxWidth: .infinity)
         .animation(.spring(duration: 0.3, bounce: 0.15), value: store.activeSpaceID)
         .padding(.top, 4)
@@ -355,7 +358,7 @@ private struct FolderSection: View {
             }
             .font(.system(size: 13))
             .foregroundStyle(.secondary)
-            .padding(.horizontal, 8)
+            .padding(.horizontal, rowInset)
             .frame(height: 30)
             .background(.primary.opacity(receiving ? 0.1 : 0), in: .rect(cornerRadius: 7))
             .raised(false, hover: hover)
@@ -424,7 +427,7 @@ private struct DragGhost: View {
                                 Text(fil.title).lineLimit(1)
                                 Spacer(minLength: 0)
                             }
-                            .padding(.leading, 8)
+                            .padding(.leading, rowInset)
                         }
                     }
                 case .folder(let id):
@@ -435,7 +438,7 @@ private struct DragGhost: View {
                             Spacer(minLength: 0)
                         }
                         .foregroundStyle(.secondary)
-                        .padding(.leading, 8)
+                        .padding(.leading, rowInset)
                     }
                 default:
                     EmptyView()
@@ -472,7 +475,7 @@ private struct ItemRow: View {
             if !asleep && !hover {
                 Image(systemName: "circle.fill")
                     .font(.system(size: 5))
-                    .padding(.trailing, 7)
+                    .frame(width: 24)
             }
             if hover && !(fil.kind == .pin && asleep) {
                 Button { store.archive(fil.id) } label: {
@@ -485,8 +488,8 @@ private struct ItemRow: View {
             }
         }
         .font(.system(size: 13))
-        .padding(.leading, 8 + indent)
-        .padding(.trailing, 3)
+        .padding(.leading, rowInset + indent)
+        .padding(.trailing, 4)
         .frame(height: 30)
         .raised(active, hover: hover)
         .contentShape(.rect)
