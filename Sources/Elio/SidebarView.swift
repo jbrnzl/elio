@@ -207,7 +207,7 @@ private struct SpaceButton: View {
                     if active {
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
                             .fill(Color.raised)
-                            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).fill((space.color?.color ?? .clear).opacity(0.3)))
+                            .overlay(SpaceFill(space: space, opacity: 0.3).clipShape(.rect(cornerRadius: 8, style: .continuous)))
                             .shadow(color: .black.opacity(0.1), radius: 1.5, y: 1)
                             .matchedGeometryEffect(id: "activeSpace", in: ns)
                     } else if highlighted {
@@ -302,10 +302,12 @@ private struct SpaceHeader: View {
     }
 
     private var chip: some View {
-        let tint = space.color?.color ?? .secondary
-        return ZStack {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(tint.opacity(space.color == nil ? 0.12 : 0.55))
+        ZStack {
+            if space.color == nil && space.theme == nil {
+                RoundedRectangle(cornerRadius: 8, style: .continuous).fill(.secondary.opacity(0.12))
+            } else {
+                SpaceFill(space: space, opacity: 0.55).clipShape(.rect(cornerRadius: 8, style: .continuous))
+            }
             if let emoji = space.emoji {
                 Text(emoji).font(.system(size: 15))
             } else if let color = space.color {
@@ -409,13 +411,17 @@ struct SpaceMenu: View {
             Menu("Couleur") {
                 ForEach(SpaceColor.presets, id: \.0) { name, color in
                     Button {
+                        clearTheme(space.id)
                         store.setSpaceColor(space.id, to: color)
                     } label: {
                         Label { Text(name) } icon: { Image(nsImage: Self.swatch(color)) }
                     }
                 }
                 Divider()
-                Button("Aucune") { store.setSpaceColor(space.id, to: nil) }
+                Button("Aucune") {
+                    clearTheme(space.id)
+                    store.setSpaceColor(space.id, to: nil)
+                }
             }
             Divider()
             Button("Déplacer à gauche") { store.moveSpace(space.id, by: -1) }
@@ -435,6 +441,11 @@ struct SpaceMenu: View {
             }
             .disabled(store.spaces.count < 2)
         }
+    }
+
+    // A color picked by hand replaces the gradient brought from Arc.
+    private func clearTheme(_ id: UUID) {
+        if let i = store.spaces.firstIndex(where: { $0.id == id }) { store.spaces[i].theme = nil }
     }
 
     private func confirmDelete(_ space: Space) -> Bool {

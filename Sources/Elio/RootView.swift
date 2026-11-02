@@ -21,8 +21,7 @@ struct RootView: View {
         ZStack {
             SidebarMaterial()
             // The active space's color tints the frame around the page, like Arc.
-            (store.activeSpace?.color?.color ?? .clear)
-                .opacity(0.16)
+            SpaceFill(space: store.activeSpace, opacity: 0.16, base: true)
                 .animation(.easeInOut(duration: 0.3), value: store.activeSpaceID)
             Color(nsColor: .windowBackgroundColor)
                 .opacity(docked ? 0 : 1)
