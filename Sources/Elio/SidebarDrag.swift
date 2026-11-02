@@ -63,7 +63,7 @@ final class SidebarDrag {
         // Right after a move the frames still describe the old order; wait for the new layout before aiming again.
         guard target != lastTarget, Date.now.timeIntervalSince(lastMove) > 0.12 else { return }
         lastTarget = target
-        guard let target else { return }
+        guard let target, !Self.waitsForDrop(item, onto: target) else { return }
         lastMove = .now
         move(item, onto: target, store: store)
     }
@@ -76,7 +76,7 @@ final class SidebarDrag {
             store.openBeside(id, onLeft: pageSide == .left)
         } else if case .fil(let id) = item, case .space(let space) = hovered, space != store.activeSpaceID {
             store.move(id, toSpace: space)
-        } else if let hovered, hovered != lastTarget {
+        } else if let hovered, hovered != lastTarget || Self.waitsForDrop(item, onto: hovered) {
             // The last aim may have come during the pause after a move: honour it on release.
             move(item, onto: hovered, store: store)
         }
@@ -110,6 +110,11 @@ final class SidebarDrag {
             .enumerated()
             .sorted { (rank[$0.element.id] ?? before.count + $0.offset, $0.offset) < (rank[$1.element.id] ?? before.count + $1.offset, $1.offset) }
             .map(\.element)
+    }
+
+    // Passing over a folder only highlights it: the fil goes in, and the folder opens, on release.
+    static func waitsForDrop(_ item: Item, onto target: Item) -> Bool {
+        if case .fil = item, case .folder = target { true } else { false }
     }
 
     static func side(at x: CGFloat, in page: CGRect) -> Side {
