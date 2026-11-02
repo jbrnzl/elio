@@ -36,7 +36,7 @@ struct CoucheParityTests {
     func sameRowsInBothModes(query: String) {
         let normal = rows(query, .normal).map(\.id)
         #expect(!normal.isEmpty)
-        #expect(rows(query, .newFil).map(\.id) == normal)
+        #expect(rows(query, .newFil).map(\.id) == normal.filter { $0 != "new" })
     }
 
     @Test func sameBangRow() {
@@ -51,13 +51,13 @@ struct CoucheParityTests {
     @Test func navigationOpensANewFilOnlyInNewFilMode() {
         let normal = rows("swift", .normal)
         let newFil = rows("swift", .newFil)
-        for (a, b) in zip(normal, newFil) {
+        #expect(normal.contains { $0.id == "new" })
+        for (a, b) in zip(normal.filter { $0.id != "new" }, newFil) {
             switch (a.action, b.action) {
             case (.open(let x), .newFil(let y)): #expect(x == y)
-            case (.visit(let visit, let id), .newFil(let y)):
+            case (.visit(let x, let id), .visitInNewFil(let y)):
                 #expect(id == docs.id || id == other.id)
-                #expect(y == visit.url.absoluteString)
-            case (.newFil(let x), .newFil(let y)): #expect(x == y)
+                #expect(x == y)
             case (.fil(let x), .fil(let y)): #expect(x == y)
             case (.bang(let x), .bang(let y)): #expect(x == y)
             case (.feedback(let x), .feedback(let y)): #expect(x == y)
@@ -79,7 +79,7 @@ struct CoucheParityTests {
 
     @Test func commandsActTheSame() {
         for query in ["bug", "moteur", "arc", "aide", "navigateur"] {
-            for (a, b) in zip(rows(query, .normal), rows(query, .newFil)) where a.id.hasPrefix("feedback") || a.id.hasPrefix("engine")
+            for (a, b) in zip(rows(query, .normal).filter { $0.id != "new" }, rows(query, .newFil)) where a.id.hasPrefix("feedback") || a.id.hasPrefix("engine")
                 || ["import-arc", "tour", "default-browser"].contains(a.id) {
                 #expect(String(describing: a.action) == String(describing: b.action))
             }

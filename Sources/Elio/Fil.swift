@@ -101,6 +101,7 @@ enum CoucheAction {
     case open(String)
     case newFil(String)
     case visit(Visit, UUID)
+    case visitInNewFil(Visit)
     case fil(UUID)
     case fils
     case frise

@@ -136,7 +136,7 @@ extension Store {
             if showFils { closeFils(to: activeID) }
             return openBeside(id)
         case .open(let text), .newFil(let text): target = Self.url(from: text)
-        case .visit(let visit, _): target = visit.url
+        case .visit(let visit, _), .visitInNewFil(let visit): target = visit.url
         default: return run(action)
         }
         closeCouche()

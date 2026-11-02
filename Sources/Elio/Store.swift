@@ -683,6 +683,10 @@ final class Store {
         case .visit(let visit, let id):
             closeFils(to: id)
             openVisit(visit, in: id)
+        case .visitInNewFil(let visit):
+            closeFils(to: nil)
+            addFil(title: visit.title.isEmpty ? (visit.url.host() ?? visit.url.absoluteString) : visit.title, url: visit.url)
+            onboard(.filCreated)
         case .fil(let id):
             if showFils { closeFils(to: id) } else { activate(id) }
         case .fils:
@@ -731,7 +735,7 @@ final class Store {
         }
     }
 
-    // ⌘T and ⌘L show the same rows; in ⌘T whatever navigates opens a new fil instead of changing the current one.
+    // ⌘T shows ⌘L's rows, minus « Nouveau fil » which its direct row already does; there, whatever navigates opens a new fil.
     var coucheRows: [CoucheRow] {
         let inNewFil = coucheMode == .newFil
         return rows(inNewFil: inNewFil).map { row in
@@ -744,7 +748,7 @@ final class Store {
         guard inNewFil else { return action }
         switch action {
         case .open(let text): return .newFil(text)
-        case .visit(let visit, _): return .newFil(visit.url.absoluteString)
+        case .visit(let visit, _): return .visitInNewFil(visit)
         default: return action
         }
     }
@@ -854,7 +858,7 @@ final class Store {
                                   detail: ContentBlocker.shared.enabled ? "Recharge la page" : "Le blocage est coupé dans les Réglages",
                                   badge: "Réglage", action: .toggleBlocking), at: 0)
         }
-        rows.append(CoucheRow(id: "new", icon: "plus", title: "Nouveau fil « \(q) »", badge: "Créer", action: .newFil(q)))
+        if !inNewFil { rows.append(CoucheRow(id: "new", icon: "plus", title: "Nouveau fil « \(q) »", badge: "Créer", action: .newFil(q))) }
         rows.insert(contentsOf: splitRows(q), at: 0)
         return rows
     }
