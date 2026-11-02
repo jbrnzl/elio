@@ -477,7 +477,15 @@ private struct ItemRow: View {
                     .font(.system(size: 5))
                     .frame(width: 24)
             }
-            if hover && !(fil.kind == .pin && asleep) {
+            if hover && fil.kind == .pin && asleep {
+                Button { store.unpin(fil.id) } label: {
+                    Image(systemName: "pin.slash")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(IconButtonStyle(width: 24, height: 24))
+                .help("Ne plus épingler")
+            } else if hover {
                 Button { store.archive(fil.id) } label: {
                     Image(systemName: "xmark")
                         .font(.system(size: 9, weight: .semibold))
