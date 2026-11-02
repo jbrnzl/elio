@@ -447,14 +447,17 @@ private struct ItemRow: View {
         let active = store.activeID == fil.id
         let asleep = !store.awake.contains(fil.id)
         HStack(spacing: 8) {
-            // A tab that is not loaded fades its title; its icon stays recognisable.
             FaviconView(url: fil.homeURL ?? fil.currentURL, title: fil.title)
-                .opacity(asleep && !active ? 0.9 : 1)
             Text(fil.title)
                 .lineLimit(1)
                 .fontWeight(active ? .medium : .regular)
-                .foregroundStyle(asleep && !active ? .secondary : .primary)
+                .foregroundStyle(.primary.opacity(asleep && !active ? 0.8 : 1))
             Spacer(minLength: 4)
+            if !asleep && !hover {
+                Image(systemName: "circle.fill")
+                    .font(.system(size: 5))
+                    .padding(.trailing, 7)
+            }
             if hover {
                 Button { store.archive(fil.id) } label: {
                     Image(systemName: "xmark")
