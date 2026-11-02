@@ -122,16 +122,21 @@ struct SidebarView: View {
             .padding(.leading, store.windowButtons.trailing + 4)
             .padding(.top, max(0, store.windowButtons.center - 14))
 
-            HStack(spacing: 8) {
-                Text(store.activeSpace?.emoji ?? "🪐")
+            HStack(spacing: 6) {
+                if let emoji = store.activeSpace?.emoji {
+                    Text(emoji).font(.system(size: 13))
+                } else if let color = store.activeSpace?.color {
+                    Circle().fill(color.color).frame(width: 8, height: 8)
+                }
                 Text(store.activeSpace?.name ?? "")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: 15, weight: .semibold))
                     .lineLimit(1)
             }
             .padding(.leading, 14)
+            .frame(height: 24)
         }
         .padding(.trailing, 14)
-        .padding(.bottom, 8)
+        .padding(.bottom, 12)
         .contextMenu { SpaceMenu(space: store.activeSpace) }
     }
 
