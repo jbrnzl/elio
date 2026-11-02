@@ -57,6 +57,17 @@ struct Space: Codable, Hashable, Identifiable {
     var layout: [UUID] = []
     var lastActiveID: UUID?
     var color: SpaceColor?
+    var theme: SpaceTheme?
+}
+
+// A background brought from Arc: one color or a gradient, how strong it is, and its grain.
+struct SpaceTheme: Codable, Hashable {
+    var colors: [SpaceColor]
+    var intensity = 1.0
+    var grain = 0.0
+    // The plain background Arc puts under it in each appearance.
+    var light: SpaceColor?
+    var dark: SpaceColor?
 }
 
 struct SpaceColor: Codable, Hashable {

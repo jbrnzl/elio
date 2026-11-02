@@ -1,0 +1,1428 @@
+{
+ "sidebar": {
+  "containers": [
+   {
+    "global": {}
+   },
+   {
+    "spaces": [
+     "space-0",
+     {
+      "id": "space-0",
+      "title": "Space A",
+      "containerIDs": [
+       "unpinned",
+       "unpinned-0",
+       "pinned",
+       "pinned-0"
+      ],
+      "customInfo": {
+       "iconType": {
+        "emoji_v2": "😄",
+        "emoji": 128516
+       },
+       "windowTheme": {
+        "background": {
+         "single": {
+          "_0": {
+           "isVibrant": true,
+           "contentOverBackgroundAppearance": "dark",
+           "style": {
+            "color": {
+             "_0": {
+              "blendedSingleColor": {
+               "_0": {
+                "color": {
+                 "red": -0.23853951692581177,
+                 "colorSpace": "extendedSRGB",
+                 "green": 0.5009734034538269,
+                 "alpha": 1,
+                 "blue": 0.4249119758605957
+                },
+                "modifiers": {
+                 "intensityFactor": 1,
+                 "noiseFactor": 0,
+                 "overlay": "grain"
+                },
+                "translucencyStyle": "light"
+               }
+              }
+             }
+            }
+           }
+          }
+         }
+        },
+        "primaryColorPalette": {
+         "tintedLight": {
+          "blue": 0.9523029923439026,
+          "alpha": 1,
+          "red": 0.4975641965866089,
+          "colorSpace": "extendedSRGB",
+          "green": 1.0118118524551392
+         },
+         "shaded": {
+          "blue": 0.4249119758605957,
+          "alpha": 1,
+          "red": -0.23853951692581177,
+          "colorSpace": "extendedSRGB",
+          "green": 0.5009734034538269
+         },
+         "midTone": {
+          "blue": 0.5803367495536804,
+          "alpha": 1,
+          "red": -0.33522123098373413,
+          "colorSpace": "extendedSRGB",
+          "green": 0.6840919256210327
+         },
+         "shadedDark": {
+          "blue": 0.33856403827667236,
+          "alpha": 1,
+          "red": -0.18482747673988342,
+          "colorSpace": "extendedSRGB",
+          "green": 0.3992408812046051
+         }
+        },
+        "semanticColorPalette": {
+         "appearanceBased": {
+          "dark": {
+           "minContrastColor": {
+            "alpha": 1,
+            "blue": 0.33856403827667236,
+            "red": -0.18482747673988342,
+            "colorSpace": "extendedSRGB",
+            "green": 0.3992408812046051
+           },
+           "foregroundTertiary": {
+            "alpha": 1,
+            "blue": 0.4249119758605957,
+            "red": -0.23853951692581177,
+            "colorSpace": "extendedSRGB",
+            "green": 0.5009734034538269
+           },
+           "focus": {
+            "alpha": 0.8075,
+            "blue": 0.4675747752189636,
+            "colorSpace": "extendedSRGB",
+            "red": 0.04626891016960144,
+            "green": 0.5164167881011963
+           },
+           "title": {
+            "alpha": 1,
+            "blue": 0.9007846117019653,
+            "colorSpace": "extendedSRGB",
+            "red": 0.8222758769989014,
+            "green": 0.9098861217498779
+           },
+           "subtitle": {
+            "alpha": 1,
+            "blue": 0.4761515259742737,
+            "colorSpace": "extendedSRGB",
+            "red": 0.24878208339214325,
+            "green": 0.5059059262275696
+           },
+           "foregroundPrimary": {
+            "alpha": 1,
+            "blue": 0.9523029923439026,
+            "red": 0.4975641965866089,
+            "colorSpace": "extendedSRGB",
+            "green": 1.0118118524551392
+           },
+           "background": {
+            "alpha": 1,
+            "blue": 0.1015692114830017,
+            "red": -0.05544824302196501,
+            "colorSpace": "extendedSRGB",
+            "green": 0.11977226436138153
+           },
+           "hover": {
+            "alpha": 0.48,
+            "blue": 0.5177029371261597,
+            "colorSpace": "extendedSRGB",
+            "red": 0.13606329262256622,
+            "green": 0.561946451663971
+           },
+           "foregroundSecondary": {
+            "alpha": 1,
+            "blue": 0.5803367495536804,
+            "red": -0.33522123098373413,
+            "colorSpace": "extendedSRGB",
+            "green": 0.6840919256210327
+           },
+           "cutoutColor": {
+            "alpha": 1,
+            "blue": 0.33856403827667236,
+            "colorSpace": "extendedSRGB",
+            "red": -0.18482747673988342,
+            "green": 0.3992408812046051
+           },
+           "maxContrastColor": {
+            "alpha": 1,
+            "blue": 0.9523029923439026,
+            "red": 0.4975641965866089,
+            "colorSpace": "extendedSRGB",
+            "green": 1.0118118524551392
+           },
+           "backgroundExtra": {
+            "alpha": 1,
+            "blue": 0.05078460574150085,
+            "red": -0.027724121510982504,
+            "colorSpace": "extendedSRGB",
+            "green": 0.05988613218069074
+           }
+          },
+          "light": {
+           "minContrastColor": {
+            "red": 0.4975641965866089,
+            "green": 1.0118118524551392,
+            "blue": 0.9523029923439026,
+            "colorSpace": "extendedSRGB",
+            "alpha": 1
+           },
+           "foregroundTertiary": {
+            "red": 0.4975641965866089,
+            "green": 1.0118118524551392,
+            "blue": 0.9523029923439026,
+            "colorSpace": "extendedSRGB",
+            "alpha": 1
+           },
+           "focus": {
+            "alpha": 1,
+            "blue": 0.6692820191383362,
+            "colorSpace": "extendedSRGB",
+            "red": 0.4075862765312195,
+            "green": 0.6996204257011414
+           },
+           "title": {
+            "alpha": 1,
+            "blue": 0.1015692114830017,
+            "colorSpace": "extendedSRGB",
+            "red": -0.05544824302196501,
+            "green": 0.11977226436138153
+           },
+           "subtitle": {
+            "alpha": 1,
+            "blue": 0.735425591468811,
+            "colorSpace": "extendedSRGB",
+            "red": 0.5260689854621887,
+            "green": 0.759696364402771
+           },
+           "foregroundPrimary": {
+            "red": -0.23853951692581177,
+            "green": 0.5009734034538269,
+            "blue": 0.4249119758605957,
+            "colorSpace": "extendedSRGB",
+            "alpha": 1
+           },
+           "background": {
+            "red": 0.8815172910690308,
+            "green": 0.9399240612983704,
+            "blue": 0.9338564276695251,
+            "colorSpace": "extendedSRGB",
+            "alpha": 1
+           },
+           "hover": {
+            "alpha": 1,
+            "blue": 0.8677127957344055,
+            "colorSpace": "extendedSRGB",
+            "red": 0.7630345225334167,
+            "green": 0.8798481822013855
+           },
+           "foregroundSecondary": {
+            "red": -0.33522123098373413,
+            "green": 0.6840919256210327,
+            "blue": 0.5803367495536804,
+            "colorSpace": "extendedSRGB",
+            "alpha": 1
+           },
+           "cutoutColor": {
+            "alpha": 1,
+            "blue": 0.9523029923439026,
+            "colorSpace": "extendedSRGB",
+            "red": 0.4975641965866089,
+            "green": 1.0118118524551392
+           },
+           "maxContrastColor": {
+            "red": -0.18482747673988342,
+            "green": 0.3992408812046051,
+            "blue": 0.33856403827667236,
+            "colorSpace": "extendedSRGB",
+            "alpha": 1
+           },
+           "backgroundExtra": {
+            "red": 0.9881516695022583,
+            "green": 0.9939923882484436,
+            "blue": 0.9933856129646301,
+            "colorSpace": "extendedSRGB",
+            "alpha": 1
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "space-1",
+     {
+      "id": "space-1",
+      "title": "Space B",
+      "containerIDs": [
+       "unpinned",
+       "unpinned-1",
+       "pinned",
+       "pinned-1"
+      ],
+      "customInfo": {
+       "windowTheme": {
+        "background": {
+         "single": {
+          "_0": {
+           "isVibrant": true,
+           "contentOverBackgroundAppearance": "light",
+           "style": {
+            "color": {
+             "_0": {
+              "blendedGradient": {
+               "_0": {
+                "wheel": {
+                 "complimentary": {}
+                },
+                "translucencyStyle": "light",
+                "modifiers": {
+                 "noiseFactor": 0.85,
+                 "intensityFactor": 0.681640625,
+                 "overlay": "grain"
+                },
+                "baseColors": [
+                 {
+                  "green": 0.6146119236946106,
+                  "alpha": 1,
+                  "red": 0.5559257864952087,
+                  "colorSpace": "extendedSRGB",
+                  "blue": 0.8809561133384705
+                 },
+                 {
+                  "green": 0.8129413723945618,
+                  "alpha": 1,
+                  "red": 0.8706838488578796,
+                  "colorSpace": "extendedSRGB",
+                  "blue": 0.5326066613197327
+                 }
+                ],
+                "overlayColors": []
+               }
+              }
+             }
+            }
+           }
+          }
+         }
+        },
+        "primaryColorPalette": {
+         "tintedLight": {
+          "blue": 0.9815025925636292,
+          "green": 0.9378705620765686,
+          "red": 0.9284921884536743,
+          "alpha": 1,
+          "colorSpace": "extendedSRGB"
+         },
+         "midTone": {
+          "blue": 0.8809561133384705,
+          "green": 0.6146119236946106,
+          "red": 0.5559257864952087,
+          "alpha": 1,
+          "colorSpace": "extendedSRGB"
+         },
+         "shadedDark": {
+          "blue": 0.743500828742981,
+          "green": 0.30919280648231506,
+          "red": 0.20900127291679382,
+          "alpha": 1,
+          "colorSpace": "extendedSRGB"
+         },
+         "shaded": {
+          "blue": 0.8809561133384705,
+          "green": 0.6146119236946106,
+          "red": 0.5559257864952087,
+          "alpha": 1,
+          "colorSpace": "extendedSRGB"
+         }
+        },
+        "semanticColorPalette": {
+         "appearanceBased": {
+          "light": {
+           "minContrastColor": {
+            "colorSpace": "extendedSRGB",
+            "red": 0.9284921884536743,
+            "green": 0.9378705620765686,
+            "alpha": 1,
+            "blue": 0.9815025925636292
+           },
+           "foregroundTertiary": {
+            "colorSpace": "extendedSRGB",
+            "red": 0.9284921884536743,
+            "green": 0.9378705620765686,
+            "alpha": 1,
+            "blue": 0.9815025925636292
+           },
+           "focus": {
+            "green": 0.6545963883399963,
+            "blue": 0.8717504143714905,
+            "red": 0.6045006513595581,
+            "alpha": 1,
+            "colorSpace": "extendedSRGB"
+           },
+           "title": {
+            "green": 0.09275783598423004,
+            "blue": 0.22305023670196533,
+            "red": 0.06270039081573486,
+            "alpha": 1,
+            "colorSpace": "extendedSRGB"
+           },
+           "subtitle": {
+            "green": 0.7236771583557129,
+            "blue": 0.8974003195762634,
+            "red": 0.6836004853248596,
+            "alpha": 1,
+            "colorSpace": "extendedSRGB"
+           },
+           "foregroundPrimary": {
+            "colorSpace": "extendedSRGB",
+            "red": 0.5559257864952087,
+            "green": 0.6146119236946106,
+            "alpha": 1,
+            "blue": 0.8809561133384705
+           },
+           "background": {
+            "colorSpace": "extendedSRGB",
+            "red": 0.9209001064300537,
+            "green": 0.9309192895889282,
+            "alpha": 1,
+            "blue": 0.974350094795227
+           },
+           "hover": {
+            "green": 0.8618385791778564,
+            "blue": 0.9487001895904541,
+            "red": 0.841800332069397,
+            "alpha": 1,
+            "colorSpace": "extendedSRGB"
+           },
+           "foregroundSecondary": {
+            "colorSpace": "extendedSRGB",
+            "red": 0.5559257864952087,
+            "green": 0.6146119236946106,
+            "alpha": 1,
+            "blue": 0.8809561133384705
+           },
+           "cutoutColor": {
+            "green": 0.9378705620765686,
+            "blue": 0.9815025925636292,
+            "red": 0.9284921884536743,
+            "alpha": 1,
+            "colorSpace": "extendedSRGB"
+           },
+           "maxContrastColor": {
+            "colorSpace": "extendedSRGB",
+            "red": 0.20900127291679382,
+            "green": 0.30919280648231506,
+            "alpha": 1,
+            "blue": 0.743500828742981
+           },
+           "backgroundExtra": {
+            "colorSpace": "extendedSRGB",
+            "red": 0.9920899868011475,
+            "green": 0.9930919408798218,
+            "alpha": 1,
+            "blue": 0.9974350333213806
+           }
+          },
+          "dark": {
+           "minContrastColor": {
+            "blue": 0.743500828742981,
+            "red": 0.20900127291679382,
+            "colorSpace": "extendedSRGB",
+            "green": 0.30919280648231506,
+            "alpha": 1
+           },
+           "foregroundTertiary": {
+            "blue": 0.8809561133384705,
+            "red": 0.5559257864952087,
+            "colorSpace": "extendedSRGB",
+            "green": 0.6146119236946106,
+            "alpha": 1
+           },
+           "focus": {
+            "green": 0.44393229484558105,
+            "blue": 0.7935301065444946,
+            "red": 0.36328279972076416,
+            "alpha": 0.8075,
+            "colorSpace": "extendedSRGB"
+           },
+           "title": {
+            "green": 0.8963789343833923,
+            "blue": 0.9615252017974854,
+            "red": 0.8813502788543701,
+            "alpha": 1,
+            "colorSpace": "extendedSRGB"
+           },
+           "subtitle": {
+            "green": 0.4689352512359619,
+            "blue": 0.49075132608413696,
+            "red": 0.46424612402915955,
+            "alpha": 1,
+            "colorSpace": "extendedSRGB"
+           },
+           "foregroundPrimary": {
+            "blue": 0.9815025925636292,
+            "red": 0.9284921884536743,
+            "colorSpace": "extendedSRGB",
+            "green": 0.9378705620765686,
+            "alpha": 1
+           },
+           "background": {
+            "blue": 0.22305023670196533,
+            "red": 0.06270039081573486,
+            "colorSpace": "extendedSRGB",
+            "green": 0.09275783598423004,
+            "alpha": 1
+           },
+           "hover": {
+            "green": 0.49628645181655884,
+            "blue": 0.8129693269729614,
+            "red": 0.4232301115989685,
+            "alpha": 0.48,
+            "colorSpace": "extendedSRGB"
+           },
+           "foregroundSecondary": {
+            "blue": 0.8809561133384705,
+            "red": 0.5559257864952087,
+            "colorSpace": "extendedSRGB",
+            "green": 0.6146119236946106,
+            "alpha": 1
+           },
+           "cutoutColor": {
+            "green": 0.30919280648231506,
+            "blue": 0.743500828742981,
+            "red": 0.20900127291679382,
+            "alpha": 1,
+            "colorSpace": "extendedSRGB"
+           },
+           "maxContrastColor": {
+            "blue": 0.9815025925636292,
+            "red": 0.9284921884536743,
+            "colorSpace": "extendedSRGB",
+            "green": 0.9378705620765686,
+            "alpha": 1
+           },
+           "backgroundExtra": {
+            "blue": 0.11152511835098267,
+            "red": 0.03135019540786743,
+            "colorSpace": "extendedSRGB",
+            "green": 0.04637891799211502,
+            "alpha": 1
+           }
+          }
+         }
+        }
+       },
+       "iconType": {
+        "emoji_v2": "🔥",
+        "emoji": 128293
+       }
+      }
+     },
+     "space-2",
+     {
+      "id": "space-2",
+      "title": "Space C",
+      "containerIDs": [
+       "unpinned",
+       "unpinned-2",
+       "pinned",
+       "pinned-2"
+      ],
+      "customInfo": {
+       "iconType": {
+        "emoji": 11036,
+        "emoji_v2": "🗞️"
+       },
+       "windowTheme": {
+        "background": {
+         "single": {
+          "_0": {
+           "contentOverBackgroundAppearance": "light",
+           "style": {
+            "color": {
+             "_0": {
+              "blendedGradient": {
+               "_0": {
+                "wheel": {
+                 "analogous": {}
+                },
+                "translucencyStyle": "light",
+                "modifiers": {
+                 "noiseFactor": 0.65,
+                 "overlay": "grain",
+                 "intensityFactor": 0.8434401292067307
+                },
+                "baseColors": [
+                 {
+                  "red": 0.4236147403717041,
+                  "green": 0.7285775542259216,
+                  "colorSpace": "extendedSRGB",
+                  "blue": 0.8512416481971741,
+                  "alpha": 1
+                 },
+                 {
+                  "red": 0.49965792894363403,
+                  "green": 0.4958837032318115,
+                  "colorSpace": "extendedSRGB",
+                  "blue": 0.8625748753547668,
+                  "alpha": 1
+                 }
+                ],
+                "overlayColors": [
+                 {
+                  "red": 0,
+                  "green": 0,
+                  "colorSpace": "extendedSRGB",
+                  "blue": 0,
+                  "alpha": 0
+                 },
+                 {
+                  "red": 0.3605602979660034,
+                  "green": 0.8486551642417908,
+                  "colorSpace": "extendedSRGB",
+                  "blue": 0.7209935188293457,
+                  "alpha": 1
+                 }
+                ]
+               }
+              }
+             }
+            }
+           },
+           "isVibrant": true
+          }
+         }
+        },
+        "primaryColorPalette": {
+         "midTone": {
+          "colorSpace": "extendedSRGB",
+          "alpha": 1,
+          "green": 0.7285775542259216,
+          "red": 0.4236147403717041,
+          "blue": 0.8512416481971741
+         },
+         "tintedLight": {
+          "colorSpace": "extendedSRGB",
+          "alpha": 1,
+          "green": 0.9489534497261047,
+          "red": 0.8946987986564636,
+          "blue": 0.9722734093666077
+         },
+         "shaded": {
+          "colorSpace": "extendedSRGB",
+          "alpha": 1,
+          "green": 0.7285775542259216,
+          "red": 0.4236147403717041,
+          "blue": 0.8512416481971741
+         },
+         "shadedDark": {
+          "colorSpace": "extendedSRGB",
+          "alpha": 1,
+          "green": 0.37440699338912964,
+          "red": 0.000840706517919898,
+          "blue": 0.49104613065719604
+         }
+        },
+        "semanticColorPalette": {
+         "appearanceBased": {
+          "dark": {
+           "minContrastColor": {
+            "colorSpace": "extendedSRGB",
+            "red": 0.000840706517919898,
+            "green": 0.37440699338912964,
+            "blue": 0.49104613065719604,
+            "alpha": 1
+           },
+           "foregroundTertiary": {
+            "colorSpace": "extendedSRGB",
+            "red": 0.4236147403717041,
+            "green": 0.7285775542259216,
+            "blue": 0.8512416481971741,
+            "alpha": 1
+           },
+           "focus": {
+            "alpha": 0.8075,
+            "red": 0.19572319090366364,
+            "colorSpace": "extendedSRGB",
+            "green": 0.49642667174339294,
+            "blue": 0.5903157591819763
+           },
+           "title": {
+            "alpha": 1,
+            "red": 0.8501260876655579,
+            "colorSpace": "extendedSRGB",
+            "green": 0.9061610698699951,
+            "blue": 0.9236569404602051
+           },
+           "subtitle": {
+            "alpha": 1,
+            "red": 0.4473493993282318,
+            "colorSpace": "extendedSRGB",
+            "green": 0.47447675466537476,
+            "blue": 0.4861367344856262
+           },
+           "foregroundPrimary": {
+            "colorSpace": "extendedSRGB",
+            "red": 0.8946987986564636,
+            "green": 0.9489534497261047,
+            "blue": 0.9722734093666077,
+            "alpha": 1
+           },
+           "background": {
+            "colorSpace": "extendedSRGB",
+            "red": 0.0002522120194043964,
+            "green": 0.11232209205627441,
+            "blue": 0.14731381833553314,
+            "alpha": 1
+           },
+           "hover": {
+            "alpha": 0.48,
+            "red": 0.2714463472366333,
+            "colorSpace": "extendedSRGB",
+            "green": 0.5438384413719177,
+            "blue": 0.6288878321647644
+           },
+           "foregroundSecondary": {
+            "colorSpace": "extendedSRGB",
+            "red": 0.4236147403717041,
+            "green": 0.7285775542259216,
+            "blue": 0.8512416481971741,
+            "alpha": 1
+           },
+           "cutoutColor": {
+            "alpha": 1,
+            "red": 0.000840706517919898,
+            "colorSpace": "extendedSRGB",
+            "green": 0.37440699338912964,
+            "blue": 0.49104613065719604
+           },
+           "maxContrastColor": {
+            "colorSpace": "extendedSRGB",
+            "red": 0.8946987986564636,
+            "green": 0.9489534497261047,
+            "blue": 0.9722734093666077,
+            "alpha": 1
+           },
+           "backgroundExtra": {
+            "colorSpace": "extendedSRGB",
+            "red": 0.0001261060097021982,
+            "green": 0.05616104602813721,
+            "blue": 0.07365690916776657,
+            "alpha": 1
+           }
+          },
+          "light": {
+           "minContrastColor": {
+            "red": 0.8946987986564636,
+            "green": 0.9489534497261047,
+            "blue": 0.9722734093666077,
+            "alpha": 1,
+            "colorSpace": "extendedSRGB"
+           },
+           "foregroundTertiary": {
+            "red": 0.8946987986564636,
+            "green": 0.9489534497261047,
+            "blue": 0.9722734093666077,
+            "alpha": 1,
+            "colorSpace": "extendedSRGB"
+           },
+           "focus": {
+            "alpha": 1,
+            "red": 0.500420331954956,
+            "colorSpace": "extendedSRGB",
+            "green": 0.6872035264968872,
+            "blue": 0.7455230951309204
+           },
+           "title": {
+            "alpha": 1,
+            "red": 0.0002522120194043964,
+            "colorSpace": "extendedSRGB",
+            "green": 0.11232209205627441,
+            "blue": 0.14731381833553314
+           },
+           "subtitle": {
+            "alpha": 1,
+            "red": 0.6003362536430359,
+            "colorSpace": "extendedSRGB",
+            "green": 0.749762773513794,
+            "blue": 0.7964184284210205
+           },
+           "foregroundPrimary": {
+            "red": 0.4236147403717041,
+            "green": 0.7285775542259216,
+            "blue": 0.8512416481971741,
+            "alpha": 1,
+            "colorSpace": "extendedSRGB"
+           },
+           "background": {
+            "red": 0.9000840187072754,
+            "green": 0.9374406933784485,
+            "blue": 0.9491046071052551,
+            "alpha": 1,
+            "colorSpace": "extendedSRGB"
+           },
+           "hover": {
+            "alpha": 1,
+            "red": 0.8001681566238403,
+            "colorSpace": "extendedSRGB",
+            "green": 0.874881386756897,
+            "blue": 0.8982092142105103
+           },
+           "foregroundSecondary": {
+            "red": 0.4236147403717041,
+            "green": 0.7285775542259216,
+            "blue": 0.8512416481971741,
+            "alpha": 1,
+            "colorSpace": "extendedSRGB"
+           },
+           "cutoutColor": {
+            "alpha": 1,
+            "red": 0.8946987986564636,
+            "colorSpace": "extendedSRGB",
+            "green": 0.9489534497261047,
+            "blue": 0.9722734093666077
+           },
+           "maxContrastColor": {
+            "red": 0.000840706517919898,
+            "green": 0.37440699338912964,
+            "blue": 0.49104613065719604,
+            "alpha": 1,
+            "colorSpace": "extendedSRGB"
+           },
+           "backgroundExtra": {
+            "red": 0.9900083541870117,
+            "green": 0.9937440752983093,
+            "blue": 0.994910478591919,
+            "alpha": 1,
+            "colorSpace": "extendedSRGB"
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "space-3",
+     {
+      "id": "space-3",
+      "title": "Space D",
+      "containerIDs": [
+       "unpinned",
+       "unpinned-3",
+       "pinned",
+       "pinned-3"
+      ],
+      "customInfo": {
+       "windowTheme": {
+        "semanticColorPalette": {
+         "appearanceBased": {
+          "light": {
+           "minContrastColor": {
+            "red": 0.9889748692512512,
+            "blue": 0.7377796769142151,
+            "alpha": 1,
+            "green": 0.9305835962295532,
+            "colorSpace": "extendedSRGB"
+           },
+           "foregroundTertiary": {
+            "red": 0.9889748692512512,
+            "blue": 0.7377796769142151,
+            "alpha": 1,
+            "green": 0.9305835962295532,
+            "colorSpace": "extendedSRGB"
+           },
+           "focus": {
+            "green": 0.6681220531463623,
+            "blue": 0.4598759710788727,
+            "alpha": 1,
+            "colorSpace": "extendedSRGB",
+            "red": 0.7184629440307617
+           },
+           "title": {
+            "green": 0.10087321400642395,
+            "blue": -0.02407441511750221,
+            "alpha": 1,
+            "colorSpace": "extendedSRGB",
+            "red": 0.13107773065567016
+           },
+           "subtitle": {
+            "green": 0.734497606754303,
+            "blue": 0.5679007768630981,
+            "alpha": 1,
+            "colorSpace": "extendedSRGB",
+            "red": 0.7747703194618225
+           },
+           "foregroundPrimary": {
+            "red": 0.913607656955719,
+            "blue": -0.23144805431365967,
+            "alpha": 1,
+            "green": 0.7032328248023987,
+            "colorSpace": "extendedSRGB"
+           },
+           "background": {
+            "red": 0.9436925649642944,
+            "blue": 0.8919752240180969,
+            "alpha": 1,
+            "green": 0.9336243867874146,
+            "colorSpace": "extendedSRGB"
+           },
+           "hover": {
+            "green": 0.8672487735748291,
+            "blue": 0.7839504480361938,
+            "alpha": 1,
+            "colorSpace": "extendedSRGB",
+            "red": 0.8873851299285889
+           },
+           "foregroundSecondary": {
+            "red": 0.913607656955719,
+            "blue": -0.23144805431365967,
+            "alpha": 1,
+            "green": 0.7032328248023987,
+            "colorSpace": "extendedSRGB"
+           },
+           "cutoutColor": {
+            "green": 0.9305835962295532,
+            "blue": 0.7377796769142151,
+            "alpha": 1,
+            "colorSpace": "extendedSRGB",
+            "red": 0.9889748692512512
+           },
+           "maxContrastColor": {
+            "red": 0.4369257688522339,
+            "blue": -0.08024805039167404,
+            "alpha": 1,
+            "green": 0.33624404668807983,
+            "colorSpace": "extendedSRGB"
+           },
+           "backgroundExtra": {
+            "red": 0.9943692684173584,
+            "blue": 0.9891974925994873,
+            "alpha": 1,
+            "green": 0.9933624267578125,
+            "colorSpace": "extendedSRGB"
+           }
+          },
+          "dark": {
+           "minContrastColor": {
+            "blue": -0.08024805039167404,
+            "colorSpace": "extendedSRGB",
+            "green": 0.33624404668807983,
+            "red": 0.4369257688522339,
+            "alpha": 1
+           },
+           "foregroundTertiary": {
+            "blue": -0.23144805431365967,
+            "colorSpace": "extendedSRGB",
+            "green": 0.7032328248023987,
+            "red": 0.913607656955719,
+            "alpha": 1
+           },
+           "focus": {
+            "green": 0.4657072424888611,
+            "blue": 0.13045048713684082,
+            "alpha": 0.8075,
+            "colorSpace": "extendedSRGB",
+            "red": 0.5467513799667358
+           },
+           "title": {
+            "green": 0.9004366397857666,
+            "blue": 0.837962806224823,
+            "alpha": 1,
+            "colorSpace": "extendedSRGB",
+            "red": 0.9155388474464417
+           },
+           "subtitle": {
+            "green": 0.4652917981147766,
+            "blue": 0.36888986825942993,
+            "alpha": 1,
+            "colorSpace": "extendedSRGB",
+            "red": 0.4944874048233032
+           },
+           "foregroundPrimary": {
+            "blue": 0.7377796769142151,
+            "colorSpace": "extendedSRGB",
+            "green": 0.9305835962295532,
+            "red": 0.9889748692512512,
+            "alpha": 1
+           },
+           "background": {
+            "blue": -0.02407441511750221,
+            "colorSpace": "extendedSRGB",
+            "green": 0.10087321400642395,
+            "red": 0.13107773065567016,
+            "alpha": 1
+           },
+           "hover": {
+            "green": 0.5160112977027893,
+            "blue": 0.21231913566589355,
+            "alpha": 0.48,
+            "colorSpace": "extendedSRGB",
+            "red": 0.5894250273704529
+           },
+           "foregroundSecondary": {
+            "blue": -0.23144805431365967,
+            "colorSpace": "extendedSRGB",
+            "green": 0.7032328248023987,
+            "red": 0.913607656955719,
+            "alpha": 1
+           },
+           "cutoutColor": {
+            "green": 0.33624404668807983,
+            "blue": -0.08024805039167404,
+            "alpha": 1,
+            "colorSpace": "extendedSRGB",
+            "red": 0.4369257688522339
+           },
+           "maxContrastColor": {
+            "blue": 0.7377796769142151,
+            "colorSpace": "extendedSRGB",
+            "green": 0.9305835962295532,
+            "red": 0.9889748692512512,
+            "alpha": 1
+           },
+           "backgroundExtra": {
+            "blue": -0.012037207558751106,
+            "colorSpace": "extendedSRGB",
+            "green": 0.050436607003211974,
+            "red": 0.06553886532783508,
+            "alpha": 1
+           }
+          }
+         }
+        },
+        "primaryColorPalette": {
+         "midTone": {
+          "blue": -0.23144805431365967,
+          "alpha": 1,
+          "green": 0.7032328248023987,
+          "colorSpace": "extendedSRGB",
+          "red": 0.913607656955719
+         },
+         "tintedLight": {
+          "blue": 0.7377796769142151,
+          "alpha": 1,
+          "green": 0.9305835962295532,
+          "colorSpace": "extendedSRGB",
+          "red": 0.9889748692512512
+         },
+         "shaded": {
+          "blue": -0.23144805431365967,
+          "alpha": 1,
+          "green": 0.7032328248023987,
+          "colorSpace": "extendedSRGB",
+          "red": 0.913607656955719
+         },
+         "shadedDark": {
+          "blue": -0.08024805039167404,
+          "alpha": 1,
+          "green": 0.33624404668807983,
+          "colorSpace": "extendedSRGB",
+          "red": 0.4369257688522339
+         }
+        },
+        "background": {
+         "single": {
+          "_0": {
+           "isVibrant": true,
+           "contentOverBackgroundAppearance": "light",
+           "style": {
+            "color": {
+             "_0": {
+              "blendedSingleColor": {
+               "_0": {
+                "color": {
+                 "alpha": 1,
+                 "blue": 0.3457501530647278,
+                 "colorSpace": "extendedSRGB",
+                 "red": 0.9725341200828552,
+                 "green": 0.8349388241767883
+                },
+                "translucencyStyle": "light",
+                "modifiers": {
+                 "overlay": "grain",
+                 "noiseFactor": 0,
+                 "intensityFactor": 0.8
+                }
+               }
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "space-4",
+     {
+      "id": "space-4",
+      "title": "Space E",
+      "containerIDs": [
+       "unpinned",
+       "unpinned-4",
+       "pinned",
+       "pinned-4"
+      ],
+      "customInfo": {
+       "windowTheme": {
+        "primaryColorPalette": {
+         "shaded": {
+          "blue": 0.6260797381401062,
+          "colorSpace": "extendedSRGB",
+          "alpha": 1,
+          "red": 0.8227922320365906,
+          "green": 0.711224377155304
+         },
+         "shadedDark": {
+          "blue": 0.21580961346626282,
+          "colorSpace": "extendedSRGB",
+          "alpha": 1,
+          "red": 0.44946950674057007,
+          "green": 0.3189435601234436
+         },
+         "tintedLight": {
+          "blue": 0.9073566794395447,
+          "colorSpace": "extendedSRGB",
+          "alpha": 1,
+          "red": 0.9563105702400208,
+          "green": 0.9283284544944763
+         },
+         "midTone": {
+          "blue": 0.6260797381401062,
+          "colorSpace": "extendedSRGB",
+          "alpha": 1,
+          "red": 0.8227922320365906,
+          "green": 0.711224377155304
+         }
+        },
+        "semanticColorPalette": {
+         "appearanceBased": {
+          "light": {
+           "foregroundTertiary": {
+            "green": 0.9283284544944763,
+            "red": 0.9563105702400208,
+            "colorSpace": "extendedSRGB",
+            "blue": 0.9073566794395447,
+            "alpha": 1
+           },
+           "minContrastColor": {
+            "green": 0.9283284544944763,
+            "red": 0.9563105702400208,
+            "colorSpace": "extendedSRGB",
+            "blue": 0.9073566794395447,
+            "alpha": 1
+           },
+           "focus": {
+            "green": 0.6594717502593994,
+            "colorSpace": "extendedSRGB",
+            "blue": 0.6079047918319702,
+            "alpha": 1,
+            "red": 0.7247347831726074
+           },
+           "title": {
+            "green": 0.09568306803703308,
+            "colorSpace": "extendedSRGB",
+            "blue": 0.06474288552999496,
+            "alpha": 1,
+            "red": 0.13484084606170654
+           },
+           "subtitle": {
+            "green": 0.7275774478912354,
+            "colorSpace": "extendedSRGB",
+            "blue": 0.6863238215446472,
+            "alpha": 1,
+            "red": 0.7797877788543701
+           },
+           "foregroundPrimary": {
+            "green": 0.711224377155304,
+            "red": 0.8227922320365906,
+            "colorSpace": "extendedSRGB",
+            "blue": 0.6260797381401062,
+            "alpha": 1
+           },
+           "background": {
+            "green": 0.9318943023681641,
+            "red": 0.9449469447135925,
+            "colorSpace": "extendedSRGB",
+            "blue": 0.921580970287323,
+            "alpha": 1
+           },
+           "hover": {
+            "green": 0.8637887239456177,
+            "colorSpace": "extendedSRGB",
+            "blue": 0.843161940574646,
+            "alpha": 1,
+            "red": 0.8898938894271851
+           },
+           "foregroundSecondary": {
+            "green": 0.711224377155304,
+            "red": 0.8227922320365906,
+            "colorSpace": "extendedSRGB",
+            "blue": 0.6260797381401062,
+            "alpha": 1
+           },
+           "cutoutColor": {
+            "green": 0.9283284544944763,
+            "colorSpace": "extendedSRGB",
+            "blue": 0.9073566794395447,
+            "alpha": 1,
+            "red": 0.9563105702400208
+           },
+           "maxContrastColor": {
+            "green": 0.3189435601234436,
+            "red": 0.44946950674057007,
+            "colorSpace": "extendedSRGB",
+            "blue": 0.21580961346626282,
+            "alpha": 1
+           },
+           "backgroundExtra": {
+            "green": 0.9931894540786743,
+            "red": 0.9944946765899658,
+            "colorSpace": "extendedSRGB",
+            "blue": 0.9921581745147705,
+            "alpha": 1
+           }
+          },
+          "dark": {
+           "foregroundTertiary": {
+            "blue": 0.6260797381401062,
+            "red": 0.8227922320365906,
+            "green": 0.711224377155304,
+            "colorSpace": "extendedSRGB",
+            "alpha": 1
+           },
+           "minContrastColor": {
+            "blue": 0.21580961346626282,
+            "red": 0.44946950674057007,
+            "green": 0.3189435601234436,
+            "colorSpace": "extendedSRGB",
+            "alpha": 1
+           },
+           "focus": {
+            "green": 0.45178118348121643,
+            "colorSpace": "extendedSRGB",
+            "blue": 0.36876314878463745,
+            "alpha": 0.8075,
+            "red": 0.5568485260009766
+           },
+           "title": {
+            "green": 0.8978415131568909,
+            "colorSpace": "extendedSRGB",
+            "blue": 0.8823714256286621,
+            "alpha": 1,
+            "red": 0.9174204468727112
+           },
+           "subtitle": {
+            "green": 0.46416422724723816,
+            "colorSpace": "extendedSRGB",
+            "blue": 0.45367833971977234,
+            "alpha": 1,
+            "red": 0.47815531492233276
+           },
+           "foregroundPrimary": {
+            "blue": 0.9073566794395447,
+            "red": 0.9563105702400208,
+            "green": 0.9283284544944763,
+            "colorSpace": "extendedSRGB",
+            "alpha": 1
+           },
+           "background": {
+            "blue": 0.06474288552999496,
+            "red": 0.13484084606170654,
+            "green": 0.09568306803703308,
+            "colorSpace": "extendedSRGB",
+            "alpha": 1
+           },
+           "hover": {
+            "green": 0.5033963322639465,
+            "colorSpace": "extendedSRGB",
+            "blue": 0.428194522857666,
+            "alpha": 0.48,
+            "red": 0.5985715389251709
+           },
+           "foregroundSecondary": {
+            "blue": 0.6260797381401062,
+            "red": 0.8227922320365906,
+            "green": 0.711224377155304,
+            "colorSpace": "extendedSRGB",
+            "alpha": 1
+           },
+           "cutoutColor": {
+            "green": 0.3189435601234436,
+            "colorSpace": "extendedSRGB",
+            "blue": 0.21580961346626282,
+            "alpha": 1,
+            "red": 0.44946950674057007
+           },
+           "maxContrastColor": {
+            "blue": 0.9073566794395447,
+            "red": 0.9563105702400208,
+            "green": 0.9283284544944763,
+            "colorSpace": "extendedSRGB",
+            "alpha": 1
+           },
+           "backgroundExtra": {
+            "blue": 0.03237144649028778,
+            "red": 0.06742042303085327,
+            "green": 0.04784153401851654,
+            "colorSpace": "extendedSRGB",
+            "alpha": 1
+           }
+          }
+         }
+        },
+        "background": {
+         "single": {
+          "_0": {
+           "style": {
+            "color": {
+             "_0": {
+              "blendedSingleColor": {
+               "_0": {
+                "translucencyStyle": "light",
+                "modifiers": {
+                 "overlay": "grain",
+                 "noiseFactor": 0,
+                 "intensityFactor": 0.8
+                },
+                "color": {
+                 "green": 0.917999804019928,
+                 "blue": 0.8939999938011169,
+                 "red": 0.9500002264976501,
+                 "colorSpace": "extendedSRGB",
+                 "alpha": 1
+                }
+               }
+              }
+             }
+            }
+           },
+           "isVibrant": true,
+           "contentOverBackgroundAppearance": "light"
+          }
+         }
+        }
+       },
+       "iconType": {
+        "emoji_v2": "💬",
+        "emoji": 128172
+       }
+      }
+     }
+    ],
+    "items": [
+     "pinned-0",
+     {
+      "id": "pinned-0",
+      "childrenIds": [
+       "tab-0"
+      ]
+     },
+     "tab-0",
+     {
+      "id": "tab-0",
+      "title": "Example 0",
+      "childrenIds": [],
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/0",
+        "savedTitle": "Example 0"
+       }
+      }
+     },
+     "pinned-1",
+     {
+      "id": "pinned-1",
+      "childrenIds": [
+       "tab-1"
+      ]
+     },
+     "tab-1",
+     {
+      "id": "tab-1",
+      "title": "Example 1",
+      "childrenIds": [],
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/1",
+        "savedTitle": "Example 1"
+       }
+      }
+     },
+     "pinned-2",
+     {
+      "id": "pinned-2",
+      "childrenIds": [
+       "tab-2"
+      ]
+     },
+     "tab-2",
+     {
+      "id": "tab-2",
+      "title": "Example 2",
+      "childrenIds": [],
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/2",
+        "savedTitle": "Example 2"
+       }
+      }
+     },
+     "pinned-3",
+     {
+      "id": "pinned-3",
+      "childrenIds": [
+       "tab-3"
+      ]
+     },
+     "tab-3",
+     {
+      "id": "tab-3",
+      "title": "Example 3",
+      "childrenIds": [],
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/3",
+        "savedTitle": "Example 3"
+       }
+      }
+     },
+     "pinned-4",
+     {
+      "id": "pinned-4",
+      "childrenIds": [
+       "tab-4"
+      ]
+     },
+     "tab-4",
+     {
+      "id": "tab-4",
+      "title": "Example 4",
+      "childrenIds": [],
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/4",
+        "savedTitle": "Example 4"
+       }
+      }
+     }
+    ],
+    "topAppsContainerIDs": []
+   }
+  ]
+ }
+}

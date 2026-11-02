@@ -14,6 +14,6 @@ let package = Package(
             path: "Sources/Elio",
             linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]
         ),
-        .testTarget(name: "ElioTests", dependencies: ["Elio"], path: "Tests/ElioTests")
+        .testTarget(name: "ElioTests", dependencies: ["Elio"], path: "Tests/ElioTests", exclude: ["Fixtures"])
     ]
 )

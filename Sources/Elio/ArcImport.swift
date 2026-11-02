@@ -20,6 +20,7 @@ struct ArcImport {
         let profile: String?
         let entries: [Entry]
         var color: SpaceColor? = nil
+        var theme: SpaceTheme? = nil
     }
 
     var spaces: [ArcSpace] = []
@@ -35,6 +36,10 @@ struct ArcImport {
 
     static func read() throws -> ArcImport {
         guard let data = try? Data(contentsOf: fileURL) else { throw Failure.missing }
+        return try parse(data)
+    }
+
+    static func parse(_ data: Data) throws -> ArcImport {
         guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let sidebar = root["sidebar"] as? [String: Any],
               let containers = sidebar["containers"] as? [[String: Any]],
@@ -77,22 +82,50 @@ struct ArcImport {
         for case let space as [String: Any] in main["spaces"] as? [Any] ?? [] {
             let containerIDs = space["containerIDs"] as? [String] ?? []
             guard let p = containerIDs.firstIndex(of: "pinned"), containerIDs.indices.contains(p + 1) else { continue }
-            let icon = (space["customInfo"] as? [String: Any])?["iconType"] as? [String: Any]
-            // Arc's theme color, in extended sRGB: clamp it back into the visible range.
-            let tone = ((((space["customInfo"] as? [String: Any])?["windowTheme"] as? [String: Any])?["primaryColorPalette"] as? [String: Any])?["midTone"]) as? [String: Any]
-            let channel = { (key: String) in min(max(tone?[key] as? Double ?? 0, 0), 1) }
-            let color = tone.map { _ in SpaceColor(red: channel("red"), green: channel("green"), blue: channel("blue")) }
+            let info = space["customInfo"] as? [String: Any] ?? [:]
+            let icon = info["iconType"] as? [String: Any]
+            let windowTheme = info["windowTheme"] as? [String: Any]
+            let tone = ((windowTheme?["primaryColorPalette"] as? [String: Any])?["midTone"]) as? [String: Any]
+            let theme = windowTheme.flatMap(Self.theme(from:))
+            let color = theme?.colors.first ?? tone.flatMap(Self.color(from:))
             let profile = ((space["profile"] as? [String: Any])?["custom"] as? [String: Any])
                 .flatMap { ($0["_0"] as? [String: Any])?["directoryBasename"] as? String }
             result.spaces.append(ArcSpace(name: space["title"] as? String ?? "Espace",
                                           emoji: icon?["emoji_v2"] as? String,
                                           profile: profile,
-                                          entries: entries(in: containerIDs[p + 1]), color: color))
+                                          entries: entries(in: containerIDs[p + 1]), color: color, theme: theme))
         }
         for case let containerID as String in main["topAppsContainerIDs"] as? [Any] ?? [] {
             result.favorites += children(containerID).flatMap(tabs(in:))
         }
         return result
+    }
+
+    // Arc's colors are extended sRGB: clamp them back into the visible range.
+    static func color(from raw: [String: Any]) -> SpaceColor? {
+        guard (raw["alpha"] as? Double ?? 1) > 0 else { return nil }
+        let channel = { (key: String) in min(max(raw[key] as? Double ?? 0, 0), 1) }
+        return SpaceColor(red: channel("red"), green: channel("green"), blue: channel("blue"))
+    }
+
+    // The sidebar background Arc draws: a single color or a gradient, its intensity and its grain.
+    static func theme(from windowTheme: [String: Any]) -> SpaceTheme? {
+        func value(_ object: Any?, _ key: String) -> [String: Any]? {
+            ((object as? [String: Any])?[key] as? [String: Any])
+        }
+        let background = value(value(value(value(value(value(windowTheme, "background"), "single"), "_0"), "style"), "color"), "_0")
+        let fill = value(value(background, "blendedSingleColor"), "_0") ?? value(value(background, "blendedGradient"), "_0")
+        guard let fill else { return nil }
+        let raw = (fill["color"].map { [$0] } ?? []) + (fill["baseColors"] as? [Any] ?? []) + (fill["overlayColors"] as? [Any] ?? [])
+        let colors = raw.compactMap { ($0 as? [String: Any]).flatMap(color(from:)) }
+        guard !colors.isEmpty else { return nil }
+        let modifiers = fill["modifiers"] as? [String: Any]
+        let appearances = value(value(windowTheme, "semanticColorPalette"), "appearanceBased")
+        return SpaceTheme(colors: colors,
+                          intensity: min(max(modifiers?["intensityFactor"] as? Double ?? 1, 0), 1),
+                          grain: min(max(modifiers?["noiseFactor"] as? Double ?? 0, 0), 1),
+                          light: value(value(appearances, "light"), "background").flatMap(color(from:)),
+                          dark: value(value(appearances, "dark"), "background").flatMap(color(from:)))
     }
 }
 
@@ -125,12 +158,17 @@ extension Store {
             let spaceIndex: Int
             if let existing = spaces.firstIndex(where: { $0.name == arcSpace.name }) {
                 spaceIndex = existing
-                if spaces[existing].color == nil { spaces[existing].color = arcSpace.color }
+                // Arc's look wins over the one the space had in Elio.
+                if arcSpace.theme != nil {
+                    spaces[existing].emoji = arcSpace.emoji
+                    spaces[existing].color = arcSpace.color
+                    spaces[existing].theme = arcSpace.theme
+                }
             } else {
                 let profileID = arcSpace.profile.map { key in
                     profileIDs[key] ?? { let id = UUID(); profileIDs[key] = id; return id }()
                 }
-                spaces.append(Space(name: arcSpace.name, emoji: arcSpace.emoji, profileID: profileID, color: arcSpace.color))
+                spaces.append(Space(name: arcSpace.name, emoji: arcSpace.emoji, profileID: profileID, color: arcSpace.color, theme: arcSpace.theme))
                 spaceIndex = spaces.count - 1
                 addedSpaces += 1
             }
