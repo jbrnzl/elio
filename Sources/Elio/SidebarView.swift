@@ -301,7 +301,7 @@ private struct SpaceHeader: View {
         let tint = space.color?.color ?? .secondary
         return ZStack {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(tint.opacity(space.color == nil ? 0.12 : 0.28))
+                .fill(tint.opacity(space.color == nil ? 0.12 : 0.55))
             if let emoji = space.emoji {
                 Text(emoji).font(.system(size: 15))
             } else if let color = space.color {
