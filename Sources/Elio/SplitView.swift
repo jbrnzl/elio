@@ -48,13 +48,13 @@ extension Store {
         }
     }
 
-    func openBeside(_ id: UUID) {
+    func openBeside(_ id: UUID, onLeft: Bool? = nil) {
         guard id != activeID, let i = fils.firstIndex(where: { $0.id == id }) else { return }
         if fils[i].archived { fils[i].archived = false }
         guard fitsSplit(id, in: activeSpaceID) else { return activate(id) }
         _ = session(for: id)
         withAnimation(.spring(duration: 0.35, bounce: 0.12)) {
-            split = Split(otherID: id, otherOnLeft: split?.otherOnLeft ?? false, fraction: split?.fraction ?? 0.5)
+            split = Split(otherID: id, otherOnLeft: onLeft ?? split?.otherOnLeft ?? false, fraction: split?.fraction ?? 0.5)
         }
         save()
     }
@@ -147,15 +147,15 @@ extension Store {
     }
 
     func splitRows(_ query: String) -> [CoucheRow] {
-        let words = ["diviser", "cote", "split", "partager", "ecran"]
+        let words = ["diviser", "cote", "split", "partager", "partagee", "ecran", "vue", "quitter"]
         let folded = Self.fold(query)
         guard query.isEmpty ? split == nil && spaceItems.count > 1
                 : folded.split(separator: " ").contains(where: { word in word.count >= 3 && words.contains { $0.hasPrefix(word) } })
         else { return [] }
         return [split == nil
-            ? CoucheRow(id: "split", icon: "rectangle.split.2x1", title: "Diviser l’écran", detail: "Deux fils côte à côte · ⌥↩ ouvre à côté",
+            ? CoucheRow(id: "split", icon: "rectangle.split.2x1", title: "Vue partagée", detail: "Deux fils côte à côte · ⌥↩ ouvre à côté",
                         badge: "⌥⌘N", action: .split)
-            : CoucheRow(id: "split", icon: "rectangle", title: "Revenir à une seule page", badge: "⌥⌘N", action: .split)]
+            : CoucheRow(id: "split", icon: "rectangle", title: "Quitter la vue partagée", badge: "⌥⌘N", action: .split)]
     }
 }
 
@@ -206,10 +206,12 @@ struct SplitPages: View {
             let (left, right) = split.otherOnLeft ? (partner, focused) : (focused, partner)
             let frame = proxy.frame(in: .global)
             HStack(spacing: 0) {
-                pane(left, controls: controlsShown(minX: frame.minX, width: leftWidth, top: frame.minY))
+                pane(left, controls: controlsShown(minX: frame.minX, width: leftWidth, top: frame.minY),
+                     closeHovered: closeHovered(maxX: frame.minX + leftWidth, top: frame.minY))
                     .frame(width: leftWidth)
                 Color.clear.frame(width: Self.gap)
-                pane(right, controls: controlsShown(minX: frame.minX + leftWidth + Self.gap, width: available - leftWidth, top: frame.minY))
+                pane(right, controls: controlsShown(minX: frame.minX + leftWidth + Self.gap, width: available - leftWidth, top: frame.minY),
+                     closeHovered: closeHovered(maxX: frame.maxX, top: frame.minY))
             }
             .overlay(alignment: .leading) {
                 SplitDivider()
@@ -238,7 +240,12 @@ struct SplitPages: View {
         return abs(pointer.x - (minX + width / 2)) < 90 && pointer.y >= top && pointer.y < top + 44
     }
 
-    private func pane(_ session: FilSession, controls: Bool) -> some View {
+    private func closeHovered(maxX: CGFloat, top: CGFloat) -> Bool {
+        guard let pointer, dragFraction == nil else { return false }
+        return pointer.x > maxX - 60 && pointer.x <= maxX && pointer.y >= top && pointer.y < top + 44
+    }
+
+    private func pane(_ session: FilSession, controls: Bool, closeHovered: Bool) -> some View {
         let isFocused = session === focused
         return PageView(session: session, cornerRadius: radius, focused: isFocused)
             .id(session.filID)
@@ -252,7 +259,12 @@ struct SplitPages: View {
                     .strokeBorder(Color.accentColor.opacity(isFocused ? 0.55 : 0), lineWidth: 2)
                     .allowsHitTesting(false)
             }
-            .overlay(alignment: .top) { SplitPaneControls(filID: session.filID, visible: controls) }
+            .overlay(alignment: .top) { SplitPaneControls(visible: controls) }
+            .overlay(alignment: .topTrailing) {
+                if !(isFocused && store.findVisible) {
+                    SplitCloseButton(filID: session.filID, hovered: closeHovered)
+                }
+            }
     }
 
     // A click into the other page gives it the focus, and the click still reaches the page.
@@ -311,14 +323,17 @@ private struct SplitDivider: View {
 
 private struct SplitPaneControls: View {
     @Environment(Store.self) private var store
-    let filID: UUID
     let visible: Bool
 
     var body: some View {
-        HStack(spacing: 2) {
-            button("arrow.left.arrow.right", help: "Échanger les côtés") { store.swapSplitSides() }
-            button("xmark", help: "Fermer ce côté") { store.closeSide(filID) }
+        Button { store.swapSplitSides() } label: {
+            Image(systemName: "arrow.left.arrow.right")
+                .font(.system(size: 11, weight: .semibold))
+                .frame(width: 26, height: 22)
+                .contentShape(.rect)
         }
+        .buttonStyle(.plain)
+        .help("Échanger les côtés")
         .padding(3)
         .glassEffect(.regular, in: .capsule)
         .padding(.top, 6)
@@ -326,15 +341,26 @@ private struct SplitPaneControls: View {
         .allowsHitTesting(visible)
         .animation(.easeOut(duration: 0.15), value: visible)
     }
+}
 
-    private func button(_ icon: String, help: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: icon)
-                .font(.system(size: 11, weight: .semibold))
-                .frame(width: 26, height: 22)
-                .contentShape(.rect)
+// Always on screen, so leaving the split never depends on finding a hover area.
+private struct SplitCloseButton: View {
+    @Environment(Store.self) private var store
+    let filID: UUID
+    let hovered: Bool
+
+    var body: some View {
+        Button { store.closeSide(filID) } label: {
+            Image(systemName: "xmark")
+                .font(.system(size: 10, weight: .bold))
+                .frame(width: 22, height: 22)
+                .contentShape(.circle)
         }
         .buttonStyle(.plain)
-        .help(help)
+        .help("Fermer ce côté (⌥⌘N quitte la vue partagée)")
+        .glassEffect(.regular, in: .circle)
+        .opacity(hovered ? 1 : 0.5)
+        .padding(8)
+        .animation(.easeOut(duration: 0.15), value: hovered)
     }
 }

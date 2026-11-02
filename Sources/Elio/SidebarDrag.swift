@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 // Reordering the sidebar by hand: the picked-up row follows the pointer and the others make room as it passes.
@@ -5,6 +6,7 @@ import SwiftUI
 @Observable
 final class SidebarDrag {
     enum Item: Hashable { case fil(UUID), folder(UUID), pins, threads, space(UUID) }
+    enum Side { case left, right }
 
     static let space = "sidebar"
 
@@ -15,9 +17,15 @@ final class SidebarDrag {
     private var lastTarget: Item?
     @ObservationIgnored private var lastMove = Date.distantPast
     @ObservationIgnored private var ignoring = false
+    @ObservationIgnored private var pickedOrder: [Fil] = []
     var frames: [Item: CGRect] = [:]
     // The visible part of the scrolling list: rows scrolled out of sight are not targets.
     var listFrame = CGRect.infinite
+    // Where the sidebar sits in the window, to place the page in the sidebar's own coordinates.
+    var origin = CGPoint.zero
+    // A fil carried over the page: the half it would open in, and the page's frame.
+    private(set) var pageSide: Side?
+    private(set) var pageFrame: CGRect?
 
     // The lifted element is drawn above the sidebar from the pointer alone, so list reflows never make it jump.
     var ghost: CGRect? {
@@ -42,10 +50,12 @@ final class SidebarDrag {
             }
             grab = CGSize(width: value.startLocation.x - picked.value.minX, height: value.startLocation.y - picked.value.minY)
             store.holdSaves = true
+            pickedOrder = store.fils
             dragged = picked.key
         }
         guard let item = dragged else { return }
         location = value.location
+        aimAtPage(item, store: store)
         let under = frames.filter { $0.key != item && $0.value.contains(location) }.map(\.key)
         let target = under.first { if case .space = $0 { true } else { false } }
             ?? (listFrame.contains(location) ? under.first : nil)
@@ -61,7 +71,10 @@ final class SidebarDrag {
     func ended(store: Store) {
         ignoring = false
         guard let item = dragged else { return }
-        if case .fil(let id) = item, case .space(let space) = hovered, space != store.activeSpaceID {
+        if case .fil(let id) = item, let pageSide {
+            store.fils = Self.undoMoves(of: id, in: store.fils, before: pickedOrder)
+            store.openBeside(id, onLeft: pageSide == .left)
+        } else if case .fil(let id) = item, case .space(let space) = hovered, space != store.activeSpaceID {
             store.move(id, toSpace: space)
         } else if let hovered, hovered != lastTarget {
             // The last aim may have come during the pause after a move: honour it on release.
@@ -70,10 +83,48 @@ final class SidebarDrag {
         withAnimation(.snappy(duration: 0.2)) {
             dragged = nil
             hovered = nil
+            pageSide = nil
+            pageFrame = nil
         }
         lastTarget = nil
+        pickedOrder = []
         store.holdSaves = false
         store.save()
+    }
+
+    private func aimAtPage(_ item: Item, store: Store) {
+        let page = pageRect(store)
+        if case .fil(let id) = item, id != store.activeID, let page, location.x > store.sidebarWidth, page.contains(location) {
+            pageFrame = page
+            pageSide = Self.side(at: location.x, in: page)
+        } else {
+            pageSide = nil
+        }
+    }
+
+    // Rows a fil passed on its way to the page were only in its path: put it back, keep what changed meanwhile in the others.
+    static func undoMoves(of id: UUID, in fils: [Fil], before: [Fil]) -> [Fil] {
+        let rank = Dictionary(uniqueKeysWithValues: before.enumerated().map { ($1.id, $0) })
+        return fils
+            .map { fil in fil.id == id ? before.first { $0.id == id } ?? fil : fil }
+            .enumerated()
+            .sorted { (rank[$0.element.id] ?? before.count + $0.offset, $0.offset) < (rank[$1.element.id] ?? before.count + $1.offset, $1.offset) }
+            .map(\.element)
+    }
+
+    static func side(at x: CGFloat, in page: CGRect) -> Side {
+        x < page.midX ? .left : .right
+    }
+
+    // The page on screen, both halves when split, in the sidebar's coordinates.
+    private func pageRect(_ store: Store) -> CGRect? {
+        let rects = [store.activeSession?.webView, store.splitPartner?.webView].compactMap { view -> CGRect? in
+            guard let view, let content = view.window?.contentView else { return nil }
+            var rect = view.convert(view.bounds, to: content)
+            if !content.isFlipped { rect.origin.y = content.bounds.height - rect.maxY }
+            return rect.offsetBy(dx: -origin.x, dy: -origin.y)
+        }
+        return rects.dropFirst().reduce(rects.first) { $0?.union($1) }
     }
 
     private func move(_ item: Item, onto target: Item, store: Store) {
@@ -129,5 +180,36 @@ extension View {
     // A place that accepts a dragged element without moving itself: the pins placeholder, the Fils heading, a space.
     func dropZone(_ item: SidebarDrag.Item, drag: SidebarDrag) -> some View {
         modifier(FrameReporter(item: item, drag: drag))
+    }
+}
+
+// The half of the page a carried fil would open in.
+struct SplitDropZone: View {
+    @Environment(SidebarDrag.self) private var drag
+
+    var body: some View {
+        Color.clear
+            .onGeometryChange(for: CGPoint.self) { $0.frame(in: .global).origin } action: { drag.origin = $0 }
+            .overlay(alignment: .topLeading) {
+                if let page = drag.pageFrame, let side = drag.pageSide {
+                    let half = CGRect(x: side == .left ? page.minX : page.midX, y: page.minY, width: page.width / 2, height: page.height)
+                        .insetBy(dx: 8, dy: 8)
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(Color.accentColor.opacity(0.14))
+                        .strokeBorder(Color.accentColor.opacity(0.6), lineWidth: 2)
+                        .overlay {
+                            Label("Ouvrir à côté", systemImage: side == .left ? "rectangle.lefthalf.filled" : "rectangle.righthalf.filled")
+                                .font(.system(size: 13, weight: .semibold))
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 8)
+                                .glassEffect(.regular, in: .capsule)
+                        }
+                        .frame(width: half.width, height: half.height)
+                        .offset(x: half.minX, y: half.minY)
+                        .transition(.opacity)
+                }
+            }
+            .animation(.snappy(duration: 0.18), value: drag.pageSide)
+            .allowsHitTesting(false)
     }
 }

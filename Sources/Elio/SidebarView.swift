@@ -68,6 +68,7 @@ struct SidebarView: View {
             }
             spacesBar
         }
+        .overlay(alignment: .topLeading) { SplitDropZone() }
         .overlay(alignment: .topLeading) { DragGhost() }
         .simultaneousGesture(
             DragGesture(minimumDistance: 4, coordinateSpace: .named(SidebarDrag.space))
@@ -663,7 +664,7 @@ private struct ItemMenu: View {
     var body: some View {
         Button("Copier l’adresse") { store.copyURL(fil.id) }
         if fil.id != store.activeID {
-            Button("Ouvrir à côté") { store.openBeside(fil.id) }
+            Button("Ouvrir en vue partagée") { store.openBeside(fil.id) }
         }
         Divider()
         if fil.kind == .pin {
