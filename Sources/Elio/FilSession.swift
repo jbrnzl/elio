@@ -12,6 +12,7 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
     var canGoBack = false
     var canGoForward = false
     var offlineURL: URL?
+    var loadError: LoadError?
     var reader: ReaderPage? { didSet { readerHit = nil } }
     var readerHit: Int?
     @ObservationIgnored var onFinish: ((FilSession) -> Void)?
@@ -66,8 +67,13 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
         onCrash?(self)
     }
 
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        loadError = nil
+    }
+
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         offlineURL = nil
+        loadError = nil
         reader = nil
     }
 
@@ -77,20 +83,23 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) {
-        handleFailure(error)
+        handleFailure(error, provisional: true)
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) {
-        handleFailure(error)
+        handleFailure(error, provisional: false)
     }
 
-    private func handleFailure(_ error: any Error) {
+    private func handleFailure(_ error: any Error, provisional: Bool) {
         let error = error as NSError
-        guard error.domain == NSURLErrorDomain else { return }
-        let offline = [NSURLErrorNotConnectedToInternet, NSURLErrorNetworkConnectionLost, NSURLErrorDataNotAllowed]
-        let maybeOffline = [NSURLErrorCannotFindHost, NSURLErrorCannotConnectToHost, NSURLErrorTimedOut, NSURLErrorDNSLookupFailed]
-        guard offline.contains(error.code) || (maybeOffline.contains(error.code) && !isOnline()) else { return }
-        offlineURL = (error.userInfo[NSURLErrorFailingURLErrorKey] as? URL) ?? webView.url
+        guard let kind = LoadError.kind(for: error) else { return }
+        let failingURL = (error.userInfo[NSURLErrorFailingURLErrorKey] as? URL) ?? webView.url
+        let maybeOffline: [LoadError.Kind] = [.unknownHost, .cannotConnect, .timedOut]
+        if kind == .offline || (maybeOffline.contains(kind) && !isOnline()) {
+            offlineURL = failingURL
+        } else if provisional, let failingURL {
+            loadError = LoadError(kind: kind, url: failingURL)
+        }
         sync()
     }
 
