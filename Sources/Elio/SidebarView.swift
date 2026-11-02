@@ -256,7 +256,10 @@ private struct SpaceHeader: View {
                         .focused($focused)
                         .onSubmit(commit)
                         .onExitCommand { renaming = false }
-                        .onAppear { focused = true; watchClicks() }
+                        .onAppear {
+                            watchClicks()
+                            DispatchQueue.main.async { focused = true }
+                        }
                         .onDisappear(perform: stopWatchingClicks)
                         .onChange(of: focused) { _, now in if !now { commit() } }
                 } else {
@@ -332,8 +335,8 @@ private struct SpaceHeader: View {
     private func watchClicks() {
         stopWatchingClicks()
         clickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { event in
-            let hit = event.window?.contentView?.hitTest(event.locationInWindow)
-            if !(hit is NSText) { DispatchQueue.main.async { commit() } }
+            let root = event.window?.contentView?.superview ?? event.window?.contentView
+            if !isInTextField(root?.hitTest(event.locationInWindow)) { DispatchQueue.main.async { commit() } }
             return event
         }
     }
@@ -342,6 +345,16 @@ private struct SpaceHeader: View {
         if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
         clickMonitor = nil
     }
+}
+
+@MainActor
+func isInTextField(_ view: NSView?) -> Bool {
+    var view = view
+    while let current = view {
+        if current is NSText || current is NSTextField { return true }
+        view = current.superview
+    }
+    return false
 }
 
 private struct SpaceIconPicker: View {
