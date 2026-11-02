@@ -83,6 +83,10 @@ struct ElioApp: App {
                     .keyboardShortcut("d")
                 Button("Fermer la page") { store.closeActive() }
                 Button("Rouvrir le dernier fil fermé (⌘Z)") { store.reopenClosed() }
+                Button("Fil ouvert suivant") { store.cycleFils(backwards: false) }
+                    .keyboardShortcut(.tab, modifiers: .control)
+                Button("Fil ouvert précédent") { store.cycleFils(backwards: true) }
+                    .keyboardShortcut(.tab, modifiers: [.control, .shift])
                 Divider()
                 Button("Espace précédent") { store.stepSpace(-1) }
                     .keyboardShortcut(.leftArrow, modifiers: [.command, .option])

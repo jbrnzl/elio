@@ -7,7 +7,14 @@ import WebKit
 @Observable
 final class Store {
     var fils: [Fil] = []
-    var activeID: UUID?
+    var activeID: UUID? {
+        didSet {
+            guard activeID != oldValue else { return }
+            if let cycle, cycle.order.indices.contains(cycle.index), cycle.order[cycle.index] == activeID { return }
+            cycle = nil
+            if let activeID { markRecent(activeID) }
+        }
+    }
     var coucheVisible = false
     var coucheMode = CoucheMode.normal
     var coucheQuery = ""
@@ -60,6 +67,9 @@ final class Store {
     var findNoMatch = false
 
     @ObservationIgnored var lastUsed: [UUID: Date] = [:]
+    @ObservationIgnored var recentFils: [UUID] = []
+    // While ⌃ is held, ⌃Tab walks a frozen order so each press goes one fil further back.
+    @ObservationIgnored private var cycle: (order: [UUID], index: Int)?
     // The fil under the pointer in the sidebar or the fils view, so a middle click closes it.
     @ObservationIgnored var hoveredFilID: UUID?
     @ObservationIgnored var profileIDs: [String: UUID] = [:]
@@ -357,6 +367,39 @@ final class Store {
         activeID = id
         if let s = spaces.firstIndex(where: { $0.id == activeSpaceID }) { spaces[s].lastActiveID = id }
         save()
+    }
+
+    // MARK: ⌃Tab
+
+    static func cycleOrder(_ candidates: [UUID], recent: [UUID]) -> [UUID] {
+        recent.filter(candidates.contains) + candidates.filter { !recent.contains($0) }
+    }
+
+    func cycleFils(backwards: Bool) {
+        guard !showFils, !showFrise else { return }
+        if cycle == nil {
+            let order = Self.cycleOrder(spaceItems.map(\.id).filter(awake.contains), recent: recentFils)
+            guard order.contains(where: { $0 != activeID }) else { return }
+            cycle = (order, order.firstIndex { $0 == activeID } ?? -1)
+        }
+        guard var next = cycle else { return }
+        let count = next.order.count
+        next.index = backwards ? (next.index <= 0 ? count - 1 : next.index - 1) : (next.index + 1) % count
+        cycle = next
+        activate(next.order[next.index])
+        if !NSEvent.modifierFlags.contains(.control) { endCycle() }
+    }
+
+    func endCycle() {
+        guard cycle != nil else { return }
+        cycle = nil
+        if let activeID { markRecent(activeID) }
+    }
+
+    private func markRecent(_ id: UUID) {
+        recentFils.removeAll { $0 == id }
+        recentFils.insert(id, at: 0)
+        if recentFils.count > 100 { recentFils.removeLast() }
     }
 
     func delete(_ id: UUID) {

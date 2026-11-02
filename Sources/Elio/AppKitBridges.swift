@@ -155,6 +155,10 @@ final class EventMonitor {
                         store.selectSpace(at: digit - 1)
                         return true
                     }
+                    if code == 48 && (flags == .control || flags == [.control, .shift]) {
+                        store.cycleFils(backwards: flags.contains(.shift))
+                        return true
+                    }
                     if flags == [.command, .option] && (code == 123 || code == 124) {
                         store.stepSpace(code == 123 ? -1 : 1)
                         return true
@@ -216,6 +220,12 @@ final class EventMonitor {
             return consumed ? nil : event
         }) {
             tokens.append(keys)
+        }
+        if let modifiers = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged, handler: { [weak store] event in
+            if !event.modifierFlags.contains(.control) { MainActor.assumeIsolated { store?.endCycle() } }
+            return event
+        }) {
+            tokens.append(modifiers)
         }
         if let scroll = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel, handler: { [weak store] event in
             let delta = event.scrollingDeltaY

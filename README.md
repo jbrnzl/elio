@@ -37,6 +37,7 @@ A frameless macOS web browser. No tabs, no address bar: the page fills the windo
 | `⌘D` | Pin or unpin the page |
 | `⌘W` | Close the thread (pins go to sleep); in split view, the other side fills the window |
 | `⌘1`…`⌘9` | Open favorite or pin 1 to 9 |
+| `⌃Tab` / `⌃⇧Tab` | Switch between the open pages of the space, most recent first (keep `⌃` held to go further back) |
 | `⌃1`…`⌃9`, `⌥⌘←/→` | Switch space |
 | `⌘F`, `⌘G` | Find in page |
 | `⌘+` / `⌘-` / `⌘0` | Zoom |
