@@ -69,6 +69,11 @@ struct BlockingIntegrationTests {
     static func load(_ url: String, rules: [WKContentRuleList], script: String? = nil, settle: Double = 6, probe: String = "''") async throws -> Page {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
+        configuration.mediaTypesRequiringUserActionForPlayback = .all
+        configuration.userContentController.addUserScript(WKUserScript(
+            source: "document.addEventListener('play', (e) => { e.target.muted = true; e.target.pause(); }, true);",
+            injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .page
+        ))
         rules.forEach(configuration.userContentController.add)
         if let script {
             configuration.userContentController.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .page))
@@ -181,6 +186,7 @@ struct BlockingIntegrationTests {
           parse: JSON.parse('{"adPlacements":[1],"playerResponse":{"playerAds":[1]},"x":1}'),
           initial: (window.ytInitialPlayerResponse = {adPlacements: [1], videoDetails: {}}, Object.keys(window.ytInitialPlayerResponse)),
           video: !!document.querySelector('video'),
+          playing: [...document.querySelectorAll('video, audio')].filter(m => !m.paused && !m.muted).length,
           host: location.hostname
         })
         """
@@ -190,6 +196,8 @@ struct BlockingIntegrationTests {
         #expect(on.custom.contains(#""parse":{"playerResponse":{},"x":1}"#))
         #expect(on.custom.contains(#""initial":["videoDetails"]"#))
         #expect(on.custom.contains(#""video":true"#))
+        #expect(on.custom.contains(#""playing":0"#))
+        #expect(off.custom.contains(#""playing":0"#))
         #expect(off.custom.contains("adPlacements"))
     }
 }
