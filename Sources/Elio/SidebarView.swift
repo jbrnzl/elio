@@ -125,29 +125,11 @@ struct SidebarView: View {
             .padding(.leading, store.windowButtons.trailing + 4)
             .padding(.top, max(0, store.windowButtons.center - 14))
 
-            HStack(spacing: 6) {
-                if let emoji = store.activeSpace?.emoji {
-                    Text(emoji).font(.system(size: 13))
-                } else if let color = store.activeSpace?.color {
-                    Circle().fill(color.color).frame(width: 8, height: 8)
-                }
-                Text(store.activeSpace?.name ?? "")
-                    .font(.system(size: 15, weight: .semibold))
-                    .lineLimit(1)
-                Spacer(minLength: 4)
-                Menu { SpaceMenu(space: store.activeSpace) } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(.tertiary)
-                }
-                .menuStyle(.button)
-                .menuIndicator(.hidden)
-                .buttonStyle(IconButtonStyle(width: 32, height: 24))
-                .fixedSize()
-                .help("Modifier l’espace")
+            if let space = store.activeSpace {
+                SpaceHeader(space: space)
+                    .id(space.id)
+                    .padding(.leading, sidebarEdge)
             }
-            .padding(.leading, sidebarEdge + rowInset)
-            .frame(height: 24)
         }
         .padding(.trailing, sidebarEdge)
         .padding(.bottom, 12)
@@ -246,6 +228,82 @@ private struct SpaceButton: View {
             store.moveSpace(id, to: space.id)
             return true
         }
+    }
+}
+
+private struct SpaceHeader: View {
+    @Environment(Store.self) private var store
+    let space: Space
+    @State private var hover = false
+    @State private var name = ""
+    @State private var renaming = false
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Button(action: pickEmoji) {
+                if let emoji = space.emoji {
+                    Text(emoji).font(.system(size: 13))
+                } else if let color = space.color {
+                    Circle().fill(color.color).frame(width: 8, height: 8)
+                } else {
+                    Image(systemName: "face.smiling")
+                        .font(.system(size: 13))
+                        .foregroundStyle(.tertiary)
+                        .opacity(hover ? 1 : 0)
+                }
+            }
+            .buttonStyle(IconButtonStyle(width: 22, height: 22))
+            .help("Changer l’emoji")
+
+            if renaming {
+                TextField("Nom de l’espace", text: $name)
+                    .textFieldStyle(.plain)
+                    .focused($focused)
+                    .onSubmit(commit)
+                    .onExitCommand { renaming = false }
+                    .onAppear { focused = true }
+                    .onChange(of: focused) { _, now in if !now { commit() } }
+            } else {
+                Text(space.name)
+                    .lineLimit(1)
+                    .onTapGesture(perform: startRename)
+                    .help("Renommer l’espace")
+            }
+            Spacer(minLength: 4)
+            Menu { SpaceMenu(space: space) } label: {
+                Image(systemName: "slider.horizontal.3")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.secondary)
+            }
+            .menuStyle(.button)
+            .menuIndicator(.hidden)
+            .buttonStyle(IconButtonStyle(width: 24, height: 24))
+            .fixedSize()
+            .help("Configurer l’espace")
+        }
+        .font(.system(size: 15, weight: .semibold))
+        .padding(.leading, rowInset - 4)
+        .padding(.trailing, 4)
+        .frame(height: 30)
+        .raised(false, hover: hover)
+        .onHover { hover = $0 }
+    }
+
+    private func pickEmoji() {
+        if let emoji = promptEmoji(value: space.emoji ?? "") { store.setSpaceEmoji(space.id, to: emoji) }
+    }
+
+    private func startRename() {
+        name = space.name
+        renaming = true
+    }
+
+    private func commit() {
+        guard renaming else { return }
+        renaming = false
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty && trimmed != space.name { store.renameSpace(space.id, to: trimmed) }
     }
 }
 
