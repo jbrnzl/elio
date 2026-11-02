@@ -131,6 +131,17 @@ struct SidebarView: View {
                 Text(store.activeSpace?.name ?? "")
                     .font(.system(size: 15, weight: .semibold))
                     .lineLimit(1)
+                Spacer(minLength: 4)
+                Menu { SpaceMenu(space: store.activeSpace) } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(.tertiary)
+                }
+                .menuStyle(.button)
+                .menuIndicator(.hidden)
+                .buttonStyle(IconButtonStyle(width: 32, height: 24))
+                .fixedSize()
+                .help("Modifier l’espace")
             }
             .padding(.leading, 14)
             .frame(height: 24)
