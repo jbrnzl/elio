@@ -249,9 +249,6 @@ private struct SpaceHeader: View {
                 Button { picking = true } label: { chip }
                     .buttonStyle(.plain)
                     .help("Changer l’icône")
-                    .popover(isPresented: $picking, arrowEdge: .bottom) {
-                        SpaceIconPicker(space: space) { picking = false }
-                    }
 
                 if renaming {
                     TextField("Nom de l’espace", text: $name)
@@ -292,6 +289,9 @@ private struct SpaceHeader: View {
             .frame(height: 30)
             .padding(.leading, rowInset - 4)
             .padding(.trailing, 4)
+            .popover(isPresented: $picking, arrowEdge: .bottom) {
+                SpaceIconPicker(space: space) { picking = false }
+            }
 
             Divider().padding(.horizontal, 4)
         }
@@ -351,7 +351,7 @@ private struct SpaceIconPicker: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            LazyVGrid(columns: Array(repeating: GridItem(.fixed(30), spacing: 2), count: 8), spacing: 2) {
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(30), spacing: 2), count: 7), spacing: 2) {
                 ForEach(spaceEmojis, id: \.self) { emoji in
                     Button { choose(emoji) } label: {
                         Text(emoji).font(.system(size: 18)).frame(width: 30, height: 30)
