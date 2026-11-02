@@ -172,6 +172,9 @@ struct PageView: View {
                 OfflineView(session: session)
                     .transition(.opacity)
             }
+            if let error = session.loadError, session.offlineURL == nil, !store.showFils, !store.showFrise {
+                LoadErrorView(session: session, error: error).transition(.opacity)
+            }
             ReaderOverlay(session: session)
                 .clipShape(.rect(cornerRadius: cornerRadius))
             if focused && store.findVisible && !store.showFils && !store.showFrise {
