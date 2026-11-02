@@ -107,7 +107,6 @@ struct CoucheView: View {
     }
 
     private var sectionTitle: String? {
-        guard store.coucheMode == .normal else { return nil }
         if !store.coucheQuery.trimmingCharacters(in: .whitespaces).isEmpty { return "Résultats" }
         let hasVisits = store.coucheRows.contains { $0.id.hasPrefix("v-") }
         return hasVisits ? store.activeFil.map { "Retrouver dans « \($0.title) »" } : "Suggestions"

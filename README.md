@@ -32,7 +32,7 @@ A frameless macOS web browser. No tabs, no address bar: the page fills the windo
 | Shortcut | Action |
 | --- | --- |
 | `⌘K` / `⌘L` | Intent layer |
-| `⌘T` | New thread |
+| `⌘T` | Intent layer, with the same rows as `⌘L`; what opens a page opens it in a new thread |
 | `⌘S` | Keep the sidebar open |
 | `⌘D` | Pin or unpin the page |
 | `⌘W` | Close the thread (pins go to sleep); in split view, the other side fills the window |

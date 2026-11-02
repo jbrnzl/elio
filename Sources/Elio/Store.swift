@@ -731,14 +731,31 @@ final class Store {
         }
     }
 
+    // ⌘T and ⌘L show the same rows; in ⌘T whatever navigates opens a new fil instead of changing the current one.
     var coucheRows: [CoucheRow] {
+        let inNewFil = coucheMode == .newFil
+        return rows(inNewFil: inNewFil).map { row in
+            CoucheRow(id: row.id, icon: row.icon, title: row.title, detail: row.detail, badge: row.badge,
+                      action: Self.target(row.action, inNewFil: inNewFil))
+        }
+    }
+
+    static func target(_ action: CoucheAction, inNewFil: Bool) -> CoucheAction {
+        guard inNewFil else { return action }
+        switch action {
+        case .open(let text): return .newFil(text)
+        case .visit(let visit, _): return .newFil(visit.url.absoluteString)
+        default: return action
+        }
+    }
+
+    private func rows(inNewFil: Bool) -> [CoucheRow] {
         let q = coucheQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         let address = Self.isAddress(q)
+        let targetFil = inNewFil ? "dans un nouveau fil" : activeFil.map { "dans le fil « \($0.title) »" }
         if let bang = coucheBang {
-            let target = bang.address(for: q)
-            let inNewFil = coucheMode == .newFil
             return [CoucheRow(id: "bang", icon: "magnifyingglass", title: q.isEmpty ? "Ouvrir \(bang.name)" : "Chercher « \(q) » sur \(bang.name)",
-                              detail: inNewFil ? "Dans un nouveau fil" : nil, badge: "↩", action: inNewFil ? .newFil(target) : .open(target))]
+                              detail: inNewFil ? "Dans un nouveau fil" : nil, badge: "↩", action: .open(bang.address(for: q)))]
         }
         // « yt », « map »… offer their site search, reached with Tab; Enter still searches the words themselves.
         let bangHint = Bang.matching(q).map {
@@ -747,12 +764,6 @@ final class Store {
         }
         let words = Self.fold(q).split(separator: " ").map(String.init)
         let open = q.isEmpty ? [] : Self.openFils(matching: words, in: fils, except: activeID, awake: awake)
-        if coucheMode == .newFil {
-            guard !q.isEmpty else { return [] }
-            return [CoucheRow(id: "new", icon: "plus", title: "Nouveau fil « \(q) »",
-                              detail: address ? "Ouvre \(q)" : "Commence par une recherche \(SearchEngine.current.name)", badge: "Créer", action: .newFil(q))]
-                + open.map(filRow) + [bangHint].compactMap { $0 }
-        }
         var rows: [CoucheRow] = []
         let canAsk = LocalAI.canOffer && activeSession?.url != nil
         let aiStatus = LocalAI.shortStatus
@@ -775,7 +786,7 @@ final class Store {
         }
         rows.append(CoucheRow(id: "direct", icon: address ? "arrow.right" : "magnifyingglass",
                               title: address ? "Ouvrir \(q)" : "Chercher « \(q) »",
-                              detail: [address ? nil : "Avec \(SearchEngine.current.name)", activeFil.map { "dans le fil « \($0.title) »" }]
+                              detail: [address ? nil : "Avec \(SearchEngine.current.name)", targetFil]
                                 .compactMap { $0 }.joined(separator: " · "), badge: "Direct", action: .open(q)))
         if let bangHint { rows.append(bangHint) }
         if canAsk && !address {
