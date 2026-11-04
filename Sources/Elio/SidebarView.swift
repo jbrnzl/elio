@@ -616,12 +616,29 @@ private struct ItemRow: View {
     var body: some View {
         let active = store.activeID == fil.id
         let asleep = !store.awake.contains(fil.id)
+        let away = isAwayFromHome(fil)
         HStack(spacing: 8) {
-            FaviconView(url: fil.homeURL ?? fil.currentURL, title: fil.title)
-            Text(fil.title)
-                .lineLimit(1)
-                .fontWeight(active ? .medium : .regular)
-                .foregroundStyle(.primary.opacity(asleep && !active ? 0.8 : 1))
+            if away && hover {
+                Button { store.resetPin(fil.id) } label: {
+                    Image(systemName: "arrow.uturn.backward")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(IconButtonStyle(width: 16, height: 16))
+                .help("Revenir à l’adresse épinglée (⇧⌘H)")
+            } else {
+                FaviconView(url: fil.homeURL ?? fil.currentURL, title: fil.title)
+            }
+            Group {
+                if away, let page = awayTitle {
+                    Text(fil.title) + Text("  /  ").foregroundStyle(.tertiary) + Text(page).foregroundStyle(.secondary)
+                } else {
+                    Text(fil.title)
+                }
+            }
+            .lineLimit(1)
+            .fontWeight(active ? .medium : .regular)
+            .foregroundStyle(.primary.opacity(asleep && !active ? 0.8 : 1))
             Spacer(minLength: 4)
             if !asleep && !hover {
                 Image(systemName: "circle.fill")
@@ -666,6 +683,26 @@ private struct ItemRow: View {
         .contextMenu { ItemMenu(fil: fil) }
         .reorderable(.fil(fil.id), drag: drag)
     }
+
+    private var awayTitle: String? {
+        let visit = fil.visits.last { $0.url == fil.currentURL }
+        return visit?.title ?? fil.currentURL?.host()
+    }
+}
+
+// A pin that has left the page it keeps. Scheme, "www.", a trailing slash and the #fragment don't count.
+func isAwayFromHome(_ fil: Fil) -> Bool {
+    guard fil.kind == .pin, let home = fil.homeURL, let current = fil.currentURL else { return false }
+    return homeKey(home) != homeKey(current)
+}
+
+private func homeKey(_ url: URL) -> String {
+    let parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
+    var host = (parts?.host ?? "").lowercased()
+    if host.hasPrefix("www.") { host.removeFirst(4) }
+    var path = parts?.path ?? ""
+    while path.hasSuffix("/") { path.removeLast() }
+    return host + path + (parts?.query.map { "?" + $0 } ?? "")
 }
 
 private struct ItemMenu: View {
@@ -680,6 +717,7 @@ private struct ItemMenu: View {
         Divider()
         if fil.kind == .pin {
             Button("Revenir à l’adresse épinglée") { store.resetPin(fil.id) }
+                .disabled(!isAwayFromHome(fil))
             Button(fil.isFavorite ? "Retirer des favoris" : "Ajouter aux favoris") { store.toggleFavorite(fil.id) }
             Button("Ne plus épingler") { store.unpin(fil.id) }
         } else {

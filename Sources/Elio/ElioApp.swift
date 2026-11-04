@@ -141,6 +141,9 @@ struct ElioApp: App {
                     .keyboardShortcut("]")
                 Button("Recharger") { store.activeSession?.webView.reload() }
                     .keyboardShortcut("r")
+                Button("Revenir à l’adresse épinglée") { store.activeID.map(store.resetPin) }
+                    .keyboardShortcut("h", modifiers: [.command, .shift])
+                    .disabled(!(store.activeFil.map(isAwayFromHome) ?? false))
             }
             CommandGroup(replacing: .help) {
                 Button("Visite guidée") { store.startOnboarding() }
