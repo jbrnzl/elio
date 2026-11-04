@@ -96,6 +96,27 @@ extension Store {
         return true
     }
 
+    static let spaceShortcutHint = "Astuce : ⌥⌘← → ou ⌃1…⌃9 pour changer d’espace"
+
+    // Picked with the mouse, a space hints at its shortcuts a few times, until one is used.
+    func switchSpaceWithMouse(to id: UUID) {
+        guard id != activeSpaceID else { return }
+        switchSpace(to: id)
+        let defaults = UserDefaults.standard
+        let shown = defaults.integer(forKey: "spaceShortcutHints")
+        guard Self.hintsSpaceShortcuts(shown: shown, used: defaults.bool(forKey: "spaceShortcutUsed")) else { return }
+        defaults.set(shown + 1, forKey: "spaceShortcutHints")
+        showToast(Self.spaceShortcutHint)
+    }
+
+    func spaceShortcutUsed() {
+        UserDefaults.standard.set(true, forKey: "spaceShortcutUsed")
+    }
+
+    static func hintsSpaceShortcuts(shown: Int, used: Bool) -> Bool {
+        !used && shown < 3
+    }
+
     func selectSpace(at index: Int) {
         guard spaces.indices.contains(index) else { return }
         switchSpace(to: spaces[index].id)

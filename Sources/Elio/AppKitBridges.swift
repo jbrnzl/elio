@@ -152,6 +152,7 @@ final class EventMonitor {
                         return true
                     }
                     if flags == .control, let digit {
+                        store.spaceShortcutUsed()
                         store.selectSpace(at: digit - 1)
                         return true
                     }
@@ -160,6 +161,7 @@ final class EventMonitor {
                         return true
                     }
                     if flags == [.command, .option] && (code == 123 || code == 124) {
+                        store.spaceShortcutUsed()
                         store.stepSpace(code == 123 ? -1 : 1)
                         return true
                     }

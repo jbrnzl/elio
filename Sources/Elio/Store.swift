@@ -821,7 +821,7 @@ final class Store {
         let helpWords = ["aide", "visite", "tuto", "raccourci", "onboarding", "help", "guide"]
         if words.contains(where: { word in word.count >= 3 && helpWords.contains { $0.hasPrefix(word) || word.hasPrefix($0) } }) {
             rows.insert(CoucheRow(id: "tour", icon: "graduationcap", title: "Revoir la visite guidée",
-                                  detail: "Les gestes et raccourcis à connaître", badge: "Aide", action: .tour), at: 0)
+                                  detail: "Gestes et raccourcis, dont ⌃1…⌃9 pour les espaces", badge: "Aide", action: .tour), at: 0)
         }
         let feedbackWords = ["bug", "probleme", "souci", "idee", "retour", "suggestion", "amelioration", "feedback", "signaler"]
         if words.contains(where: { word in word.count >= 3 && feedbackWords.contains { $0.hasPrefix(word) || word.hasPrefix($0) } }) {

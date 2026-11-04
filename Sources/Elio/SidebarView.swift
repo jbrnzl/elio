@@ -194,10 +194,15 @@ private struct SpaceButton: View {
     @State private var hover = false
 
     // A tab carried over a space icon lights it up: letting go there moves the tab to that space.
+    private var shortcutHelp: String {
+        guard let index = store.spaces.firstIndex(where: { $0.id == space.id }), index < 9 else { return space.name }
+        return "\(space.name) — ⌃\(index + 1)"
+    }
+
     private var highlighted: Bool { hover || (drag.dragged != nil && drag.hovered == .space(space.id)) }
 
     var body: some View {
-        Button { store.switchSpace(to: space.id) } label: {
+        Button { store.switchSpaceWithMouse(to: space.id) } label: {
             Text(space.emoji ?? String(space.name.prefix(1)))
                 .font(.system(size: 14))
                 .grayscale(active || highlighted ? 0 : 1)
@@ -218,6 +223,7 @@ private struct SpaceButton: View {
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .help(shortcutHelp)
         .onHover { hover = $0 }
         .animation(.easeOut(duration: 0.15), value: hover)
         .contextMenu { SpaceMenu(space: space) }
