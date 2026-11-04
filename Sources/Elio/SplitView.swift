@@ -191,6 +191,11 @@ struct PageView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
+            if let peek = store.peek, peek.sourceID == session.filID, !store.showFils, !store.showFrise {
+                PeekView(peek: peek)
+                    .transition(.opacity.combined(with: .offset(y: 14)))
+                    .zIndex(2)
+            }
         }
     }
 }

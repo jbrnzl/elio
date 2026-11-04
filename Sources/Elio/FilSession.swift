@@ -20,6 +20,8 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
     @ObservationIgnored var onOpenInNewFil: ((URL) -> Void)?
     @ObservationIgnored var onCrash: ((FilSession) -> Void)?
     @ObservationIgnored var onOpenBeside: ((URL) -> Void)?
+    @ObservationIgnored var onPeek: ((URL) -> Void)?
+    @ObservationIgnored var pinHome: () -> URL? = { nil }
     @ObservationIgnored weak var downloads: DownloadManager?
     @ObservationIgnored private var popups: [NSWindow] = []
     @ObservationIgnored private var observations: [NSKeyValueObservation] = []
@@ -120,6 +122,11 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
         if windowFeatures.width != nil || windowFeatures.height != nil {
             return openPopup(configuration, windowFeatures)
         }
+        if let url = navigationAction.request.url,
+           LinkPolicy.target(pinHome: pinHome(), current: webView.url, url: url, modifiers: [], isNewWindow: true) == .peek {
+            onPeek?(url)
+            return nil
+        }
         webView.load(navigationAction.request)
         return nil
     }
@@ -188,6 +195,12 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
             onOpenInNewFil?(url)
             return .cancel
         }
+        if navigationAction.navigationType == .linkActivated, navigationAction.targetFrame?.isMainFrame == true,
+           let url = navigationAction.request.url,
+           LinkPolicy.target(pinHome: pinHome(), current: webView.url, url: url, modifiers: navigationAction.modifierFlags, isNewWindow: false) == .peek {
+            onPeek?(url)
+            return .cancel
+        }
         return .allow
     }
 
@@ -234,5 +247,29 @@ final class PageWebView: WKWebView {
         components?.queryItems = [URLQueryItem(name: "sl", value: "auto"), URLQueryItem(name: "tl", value: language),
                                   URLQueryItem(name: "hl", value: language), URLQueryItem(name: "u", value: url.absoluteString)]
         if let target = components?.url { load(URLRequest(url: target)) }
+    }
+}
+
+// Where a link goes. In a pin, links that leave its site open in a peek, so the pin stays on its own app.
+enum LinkPolicy {
+    enum Target: Equatable { case stay, peek, newFil, beside }
+
+    static func target(pinHome: URL?, current: URL?, url: URL, modifiers: NSEvent.ModifierFlags, isNewWindow: Bool) -> Target {
+        if modifiers.isSuperset(of: [.command, .option]) { return .beside }
+        if modifiers.contains(.command) { return .newFil }
+        guard let pinHome, ["http", "https"].contains(url.scheme?.lowercased()), let site = site(of: url) else { return .stay }
+        if isNewWindow { return .peek }
+        return [pinHome, current].contains { $0.flatMap(site(of:)) == site } ? .stay : .peek
+    }
+
+    // The registrable domain, close enough without the public suffix list: mail.google.com → google.com, news.bbc.co.uk → bbc.co.uk.
+    static func site(of url: URL) -> String? {
+        guard let host = url.host()?.lowercased(), !host.isEmpty else { return nil }
+        if host.allSatisfy({ $0.isNumber || $0 == "." || $0 == ":" }) { return host }
+        let labels = host.split(separator: ".").map(String.init)
+        guard labels.count > 2 else { return host }
+        let secondLevel = ["co", "com", "org", "net", "gov", "ac", "edu", "gouv", "ne", "or"]
+        let keep = labels.last!.count == 2 && secondLevel.contains(labels[labels.count - 2]) ? 3 : 2
+        return labels.suffix(keep).joined(separator: ".")
     }
 }

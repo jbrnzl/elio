@@ -207,6 +207,7 @@ struct RootView: View {
             FeedbackView(kind: $0, context: store.feedbackContext).environment(store)
         }
         .onChange(of: store.activeID) { previous, _ in
+            if let peek = store.peek, peek.sourceID != store.activeID, peek.sourceID != store.split?.otherID { store.closePeek() }
             LoginAssistant.shared.dismiss()
             store.extensions.activeChanged(from: previous)
             store.splitActiveChanged(from: previous)

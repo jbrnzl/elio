@@ -41,6 +41,7 @@ final class Store {
     var folders: [Folder] = []
     var activeSpaceID: UUID?
     var awake: Set<UUID> = []
+    var peek: Peek?
     var splits = Split.saved() {
         didSet { if splits != oldValue { Split.save(splits) } }
     }
@@ -204,18 +205,23 @@ final class Store {
     func session(for id: UUID) -> FilSession {
         lastUsed[id] = .now
         if let s = sessions[id] { return s }
-        let fil = fils.first { $0.id == id }
-        let profile = fil?.spaceID.flatMap { spaceID in spaces.first { $0.id == spaceID }?.profileID }
+        let s = makeSession(id, profile: profile(of: id))
+        awake.insert(id)
+        s.pinHome = { [weak self] in self?.pinHome(of: id) }
+        s.onPeek = { [weak self] url in self?.openPeek(url, from: id) }
+        sessions[id] = s
+        if let url = fils.first(where: { $0.id == id })?.currentURL { extensions.whenReady { ContentBlocker.shared.whenReady { s.load(url) } } }
+        return s
+    }
+
+    func makeSession(_ id: UUID, profile: UUID?) -> FilSession {
         let s = FilSession(filID: id, configuration: configuration(for: profile))
         s.downloads = downloads
-        awake.insert(id)
         s.onFinish = { [weak self] s in self?.didFinish(s) }
         s.isOnline = { [weak self] in self?.isOnline ?? true }
         s.onOpenInNewFil = { [weak self] url in self?.openInBackgroundFil(url) }
         s.onCrash = { [weak self] s in self?.pageCrashed(s) }
         s.onOpenBeside = { [weak self] url in self?.openBeside(url) }
-        sessions[id] = s
-        if let url = fils.first(where: { $0.id == id })?.currentURL { extensions.whenReady { ContentBlocker.shared.whenReady { s.load(url) } } }
         return s
     }
 

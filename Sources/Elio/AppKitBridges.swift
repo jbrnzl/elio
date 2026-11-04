@@ -127,6 +127,16 @@ final class EventMonitor {
             let digit = digitKeyCodes[code]
             let consumed = MainActor.assumeIsolated { () -> Bool in
                 guard let store else { return false }
+                if store.peek != nil && !store.coucheVisible {
+                    if code == 53 || (flags == .command && key == "w") {
+                        store.closePeek()
+                        return true
+                    }
+                    if flags == .command && (code == 36 || code == 76) {
+                        store.promotePeek()
+                        return true
+                    }
+                }
                 if flags == .command && key == "w" {
                     if store.coucheVisible { store.closeCouche() } else if store.findVisible { store.toggleFind() } else { store.closeActive() }
                     return true
