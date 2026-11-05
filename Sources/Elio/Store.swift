@@ -68,6 +68,7 @@ final class Store {
     var findNoMatch = false
 
     @ObservationIgnored var lastUsed: [UUID: Date] = [:]
+    @ObservationIgnored var mutedFils: Set<UUID> = []
     @ObservationIgnored var recentFils: [UUID] = []
     // While ⌃ is held, ⌃Tab walks a frozen order so each press goes one fil further back.
     @ObservationIgnored private var cycle: (order: [UUID], index: Int)?
@@ -203,6 +204,7 @@ final class Store {
         // Without Safari's token, sites like Google take Elio for an unknown browser and serve their basic pages.
         configuration.applicationNameForUserAgent = "Version/\(ProcessInfo.processInfo.operatingSystemVersion.majorVersion).0 Safari/605.1.15"
         LoginAssistant.shared.install(in: configuration.userContentController)
+        MediaWatch.shared.install(in: configuration.userContentController)
         ContentBlocker.shared.install(in: configuration.userContentController)
         PictureInPicture.shared.install(in: configuration, store: self)
         configuration.webExtensionController = extensions.controller
@@ -225,6 +227,7 @@ final class Store {
     func makeSession(_ id: UUID, profile: UUID?) -> FilSession {
         let s = FilSession(filID: id, configuration: configuration(for: profile))
         s.downloads = downloads
+        s.media.muted = mutedFils.contains(id)
         s.onFinish = { [weak self] s in self?.didFinish(s) }
         s.isOnline = { [weak self] in self?.isOnline ?? true }
         s.onOpenInNewFil = { [weak self] url in self?.openInBackgroundFil(url) }
@@ -418,6 +421,29 @@ final class Store {
         recentFils.removeAll { $0 == id }
         recentFils.insert(id, at: 0)
         if recentFils.count > 100 { recentFils.removeLast() }
+    }
+
+    // MARK: Media
+
+    func media(_ id: UUID) -> MediaIndicator? {
+        sessions[id]?.media.indicator
+    }
+
+    func spaceMedia(_ spaceID: UUID) -> MediaIndicator? {
+        MediaIndicator.strongest(fils.lazy.filter { $0.spaceID == spaceID && !$0.isFavorite }.map { self.media($0.id) })
+            .flatMap { $0 == .muted ? nil : $0 }
+    }
+
+    func toggleMedia(_ id: UUID) {
+        guard let session = sessions[id] else { return }
+        if session.media.isCapturing { session.toggleCaptureMute() } else { toggleSound(id) }
+    }
+
+    func toggleSound(_ id: UUID) {
+        guard let session = sessions[id] else { return }
+        let muted = !session.media.muted
+        if muted { mutedFils.insert(id) } else { mutedFils.remove(id) }
+        session.setMuted(muted)
     }
 
     func delete(_ id: UUID) {

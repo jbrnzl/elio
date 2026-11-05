@@ -305,6 +305,9 @@ private struct SpaceButton: View {
                 .grayscale(active || highlighted ? 0 : 1)
                 .opacity(active ? 1 : highlighted ? 0.9 : 0.45)
                 .frame(width: 30, height: 28)
+                .overlay(alignment: .bottomTrailing) {
+                    if !active, let media = store.spaceMedia(space.id) { MediaDot(indicator: media).offset(x: -3, y: -3) }
+                }
                 .background {
                     if active {
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -601,6 +604,9 @@ private struct FolderSection: View {
                 Text(folder.name)
                     .lineLimit(1)
                 Spacer()
+                if !folder.isOpen, let media = MediaIndicator.strongest(pins.map { store.media($0.id) }) {
+                    MediaIcon(indicator: media).help(media.label)
+                }
                 Text("\(pins.count)")
                     .font(.system(size: 11))
                     .foregroundStyle(.tertiary)
@@ -743,7 +749,15 @@ private struct ItemRow: View {
             .fontWeight(active ? .medium : .regular)
             .foregroundStyle(.primary.opacity(asleep && !active ? 0.8 : 1))
             Spacer(minLength: 4)
-            if !asleep && !hover {
+            if let media = store.media(fil.id) {
+                if hover {
+                    Button { store.toggleMedia(fil.id) } label: { MediaIcon(indicator: media) }
+                        .buttonStyle(IconButtonStyle(width: 24, height: 24))
+                        .help(media.action)
+                } else {
+                    MediaIcon(indicator: media).frame(width: 24)
+                }
+            } else if !asleep && !hover {
                 Image(systemName: "circle.fill")
                     .font(.system(size: 5))
                     .frame(width: 24)
@@ -836,6 +850,9 @@ private struct ItemMenu: View {
                     Button("\(space.emoji ?? "") \(space.name)") { store.move(fil.id, toSpace: space.id) }
                 }
             }
+        }
+        if let session = store.sessions[fil.id], session.media.playing || session.media.muted {
+            Button(session.media.muted ? "Réactiver le son" : "Couper le son") { store.toggleSound(fil.id) }
         }
         Divider()
         Button(fil.kind == .pin ? "Mettre en veille" : "Fermer le fil") { store.archive(fil.id) }

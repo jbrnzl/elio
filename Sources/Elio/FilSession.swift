@@ -15,6 +15,8 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
     var loadError: LoadError?
     var reader: ReaderPage? { didSet { readerHit = nil } }
     var readerHit: Int?
+    var media = MediaActivity()
+    @ObservationIgnored var mediaFrames: [String: (info: WKFrameInfo, playing: Bool)] = [:]
     @ObservationIgnored var onFinish: ((FilSession) -> Void)?
     @ObservationIgnored var isOnline: () -> Bool = { true }
     @ObservationIgnored var onOpenInNewFil: ((URL) -> Void)?
@@ -40,7 +42,10 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
             webView.observe(\.isLoading) { [weak self] _, _ in MainActor.assumeIsolated { self?.sync() } },
             webView.observe(\.canGoBack) { [weak self] _, _ in MainActor.assumeIsolated { self?.sync() } },
             webView.observe(\.canGoForward) { [weak self] _, _ in MainActor.assumeIsolated { self?.sync() } },
+            webView.observe(\.cameraCaptureState) { [weak self] _, _ in MainActor.assumeIsolated { self?.syncCapture() } },
+            webView.observe(\.microphoneCaptureState) { [weak self] _, _ in MainActor.assumeIsolated { self?.syncCapture() } },
         ]
+        MediaWatch.shared.register(self)
     }
 
     var hasOpenPopups: Bool { popups.contains(where: \.isVisible) }
@@ -77,6 +82,7 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
         offlineURL = nil
         loadError = nil
         reader = nil
+        forgetMediaFrames()
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {

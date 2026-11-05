@@ -20,7 +20,7 @@ extension Store {
             .filter { $0 != activeID && $0 != split?.otherID }
             .sorted { (lastUsed[$0] ?? .distantPast) > (lastUsed[$1] ?? .distantPast) }
         for (rank, id) in candidates.enumerated() {
-            guard let session = sessions[id], !session.isLoading, !session.hasOpenPopups,
+            guard let session = sessions[id], !session.isLoading, !session.hasOpenPopups, !session.media.isCapturing,
                   !PictureInPicture.shared.isActive(session.webView) else { continue }
             func shouldSleep() -> Bool {
                 id != activeID && id != split?.otherID && (Date.now.timeIntervalSince(lastUsed[id] ?? .distantPast) > Self.sleepAfter || rank >= Self.maxAwake)
