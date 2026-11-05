@@ -8,6 +8,8 @@ struct SidebarView: View {
     @Environment(Store.self) private var store
     @Namespace private var spacesNS
     @State private var drag = SidebarDrag()
+    @State private var spaceFrames: [UUID: CGRect] = [:]
+    @State private var hint: SpaceHint?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -158,8 +160,11 @@ struct SidebarView: View {
     private var spacesBar: some View {
         HStack(spacing: 4) {
             ForEach(Array(store.spaces.enumerated()), id: \.element.id) { index, space in
-                SpaceButton(space: space, active: space.id == store.activeSpaceID, ns: spacesNS)
-                    .help(index < 9 ? "\(space.name) (⌃\(index + 1))" : space.name)
+                SpaceButton(space: space, active: space.id == store.activeSpaceID, ns: spacesNS) {
+                    hint = SpaceHint(x: spaceFrames[space.id]?.midX ?? 0)
+                }
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("spacesBar")) } action: { spaceFrames[space.id] = $0 }
+                .help(index < 9 ? "\(space.name) (⌃\(index + 1))" : space.name)
             }
             Button { store.newSpace() } label: {
                 Image(systemName: "plus")
@@ -179,8 +184,64 @@ struct SidebarView: View {
         }
         .padding(.horizontal, sidebarEdge)
         .frame(maxWidth: .infinity)
+        .coordinateSpace(.named("spacesBar"))
+        .overlay(alignment: .topLeading) {
+            if let hint {
+                SpaceHintCallout(arrowX: hint.x) { self.hint = nil }
+                    .id(hint.id)
+                    .alignmentGuide(.top) { $0[.bottom] + 6 }
+                    .transition(.opacity.combined(with: .offset(y: 4)))
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: hint?.id)
         .animation(.spring(duration: 0.3, bounce: 0.15), value: store.activeSpaceID)
         .padding(.top, 4)
+    }
+}
+
+private struct SpaceHint: Equatable {
+    let id = UUID()
+    let x: CGFloat
+}
+
+// Says the shortcuts right above the space just clicked; goes away on its own or at the next click.
+struct SpaceHintCallout: View {
+    let arrowX: CGFloat
+    let dismiss: () -> Void
+    @State private var monitor: Any?
+
+    var body: some View {
+        Text(Store.spaceShortcutHint)
+            .font(.system(size: 12, weight: .medium))
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(Color.raised, in: .rect(cornerRadius: 10, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5))
+            .overlay(alignment: .bottomLeading) {
+                Rectangle()
+                    .fill(Color.raised)
+                    .frame(width: 10, height: 10)
+                    .rotationEffect(.degrees(45))
+                    .offset(x: max(arrowX - sidebarEdge - 5, 12), y: 5)
+            }
+            .shadow(color: .black.opacity(0.15), radius: 8, y: 3)
+            .padding(.horizontal, sidebarEdge)
+            .allowsHitTesting(false)
+            .task {
+                try? await Task.sleep(for: .seconds(4))
+                dismiss()
+            }
+            .onAppear {
+                monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .keyDown]) { event in
+                    DispatchQueue.main.async { dismiss() }
+                    return event
+                }
+            }
+            .onDisappear {
+                if let monitor { NSEvent.removeMonitor(monitor) }
+                monitor = nil
+            }
     }
 }
 
@@ -191,6 +252,7 @@ private struct SpaceButton: View {
     let space: Space
     let active: Bool
     let ns: Namespace.ID
+    var hintShortcuts: () -> Void = {}
     @State private var hover = false
 
     // A tab carried over a space icon lights it up: letting go there moves the tab to that space.
@@ -202,7 +264,7 @@ private struct SpaceButton: View {
     private var highlighted: Bool { hover || (drag.dragged != nil && drag.hovered == .space(space.id)) }
 
     var body: some View {
-        Button { store.switchSpaceWithMouse(to: space.id) } label: {
+        Button { if store.switchSpaceWithMouse(to: space.id) { hintShortcuts() } } label: {
             Text(space.emoji ?? String(space.name.prefix(1)))
                 .font(.system(size: 14))
                 .grayscale(active || highlighted ? 0 : 1)
