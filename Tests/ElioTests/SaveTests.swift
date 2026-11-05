@@ -25,6 +25,36 @@ struct SaveTests {
         #expect(titles() == ["Fil 5"])
     }
 
+    @Test func largeHistorySavesOffTheMainThread() async throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = Store(folder: folder, live: false)
+        store.fils = (0..<40).map { n in
+            var fil = Fil(title: "Fil \(n)", currentURL: URL(string: "https://example.com/\(n)"))
+            fil.visits = (0..<2000).map { Visit(url: URL(string: "https://example.com/\(n)/page/\($0)?q=some+query")!, title: "A page title \($0)", date: .now) }
+            return fil
+        }
+        // The gap is only printed: tests running alongside share the main actor. Run alone, it stays near the 5 ms tick.
+        let start = ContinuousClock.now
+        store.save()
+        let call = ContinuousClock.now - start
+        var last = ContinuousClock.now
+        var longest = Duration.zero
+        while !FileManager.default.fileExists(atPath: file.path), ContinuousClock.now - start < .seconds(5) {
+            try await Task.sleep(for: .milliseconds(5))
+            longest = max(longest, ContinuousClock.now - last)
+            last = ContinuousClock.now
+        }
+        let size = (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int) ?? 0
+        let quitStart = ContinuousClock.now
+        store.saveNow()
+        print("[save] 80000 visits, \(size / 1024) KB: save() \(call), longest main-thread gap \(longest), saveNow \(ContinuousClock.now - quitStart)")
+        #expect(size > 1_000_000)
+        #expect(call < .milliseconds(20))
+        #expect(titles().count == 40)
+        #expect(store.fils.allSatisfy { $0.visits.count == 2000 })
+    }
+
     @Test func quitWritesThePendingSave() throws {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }

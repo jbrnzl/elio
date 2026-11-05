@@ -89,7 +89,6 @@ final class Store {
     // While a sidebar drag reorders things live, the file is written once, when the tab is dropped.
     @ObservationIgnored var holdSaves = false
     private static let historyLimit = 400
-    static let visitLimit = 200
     @ObservationIgnored private var pendingSave: Task<Void, Never>?
     private static let saveQueue = DispatchQueue(label: "elio.save", qos: .utility)
     @ObservationIgnored private let folder: URL
@@ -442,7 +441,6 @@ final class Store {
         fils[i].updatedAt = .now
         fils[i].visits.removeAll { $0.url == url }
         fils[i].visits.append(Visit(url: url, title: title, date: .now))
-        fils[i].visits.removeFirst(max(0, fils[i].visits.count - Self.visitLimit))
         let entryID = logHistory(filID: s.filID, url: url, title: title)
         save()
         Task { await Favicons.shared.harvest(from: s.webView) }
@@ -1024,7 +1022,6 @@ final class Store {
             .flatMap { fil in fil.visits.map { HistoryEntry(filID: fil.id, url: $0.url, title: $0.title, date: $0.date) } }
             .sorted { $0.date < $1.date }
         pages.adopt(history)
-        for i in fils.indices { fils[i].visits.removeFirst(max(0, fils[i].visits.count - Self.visitLimit)) }
         for fil in fils {
             if let image = NSImage(contentsOf: snapshotURL(fil.id)) { snapshots[fil.id] = image }
         }
