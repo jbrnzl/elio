@@ -66,6 +66,7 @@ struct SearchEngine: Identifiable, Hashable {
 struct GeneralSettings: View {
     @AppStorage(SearchEngine.defaultsKey) private var engineID = "duckduckgo"
     @AppStorage(SearchEngine.customKey) private var customTemplate = ""
+    @AppStorage(PictureInPicture.autoKey) private var autoPiP = true
 
     var body: some View {
         Form {
@@ -92,9 +93,17 @@ struct GeneralSettings: View {
                     }
                 }
             }
+            if PictureInPicture.isSupported {
+                Section {
+                    Toggle("Image dans l’image automatique", isOn: $autoPiP)
+                    Text("Une vidéo qui joue continue dans une petite fenêtre quand tu changes de fil, et revient dans la page à ton retour.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
         }
         .formStyle(.grouped)
         .scrollDisabled(true)
-        .frame(width: 460, height: engineID == SearchEngine.customID ? 316 : 212)
+        .frame(width: 460, height: (engineID == SearchEngine.customID ? 316 : 212) + (PictureInPicture.isSupported ? 92 : 0))
     }
 }

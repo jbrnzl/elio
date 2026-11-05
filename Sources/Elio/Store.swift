@@ -81,7 +81,9 @@ final class Store {
     @ObservationIgnored let pages: PageIndex
     @ObservationIgnored private let forceOffline = ProcessInfo.processInfo.environment["ELIO_FORCE_OFFLINE"] != nil
 
-    @ObservationIgnored var sessions: [UUID: FilSession] = [:]
+    @ObservationIgnored var sessions: [UUID: FilSession] = [:] {
+        didSet { for (id, s) in oldValue where sessions[id] !== s { PictureInPicture.shared.release(s.webView) } }
+    }
     @ObservationIgnored private var historyImages: [UUID: NSImage] = [:]
     @ObservationIgnored private var missingImages: Set<UUID> = []
     @ObservationIgnored var scrollAccumulator: CGFloat = 0
@@ -202,6 +204,7 @@ final class Store {
         configuration.applicationNameForUserAgent = "Version/\(ProcessInfo.processInfo.operatingSystemVersion.majorVersion).0 Safari/605.1.15"
         LoginAssistant.shared.install(in: configuration.userContentController)
         ContentBlocker.shared.install(in: configuration.userContentController)
+        PictureInPicture.shared.install(in: configuration, store: self)
         configuration.webExtensionController = extensions.controller
         configurations[profile] = configuration
         return configuration
@@ -727,6 +730,8 @@ final class Store {
             break
         case .split:
             toggleSplit()
+        case .pictureInPicture:
+            togglePictureInPicture()
         }
     }
 
@@ -796,7 +801,7 @@ final class Store {
             if !history.isEmpty {
                 rows.append(CoucheRow(id: "frise", icon: "clock", title: "Rembobiner ma journée", badge: "⌘Y", action: .frise))
             }
-            rows += splitRows(q)
+            rows += splitRows(q) + pipRows(q)
             return rows
         }
         rows.append(CoucheRow(id: "direct", icon: address ? "arrow.right" : "magnifyingglass",

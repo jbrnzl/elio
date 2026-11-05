@@ -108,6 +108,12 @@ struct ElioApp: App {
                 Button("Mode lecture") { store.toggleReader() }
                     .keyboardShortcut("r", modifiers: [.command, .shift])
                 Button("Bloquer ou autoriser les pubs sur ce site") { store.toggleBlocking() }
+                if PictureInPicture.isSupported {
+                    Button(PictureInPicture.shared.isActive(store.activeSession?.webView) ? "Quitter l’image dans l’image" : "Image dans l’image") {
+                        store.togglePictureInPicture()
+                    }
+                    .keyboardShortcut("p", modifiers: [.command, .option])
+                }
                 Divider()
                 Button("Zoom avant") { store.zoom(0.1) }
                     .keyboardShortcut("=")

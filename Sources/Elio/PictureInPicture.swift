@@ -1,0 +1,195 @@
+import SwiftUI
+import WebKit
+
+// Picture in picture for the page's main video. WebKit keeps it off in apps unless a private preference turns it on;
+// without that preference Elio simply offers nothing.
+@MainActor
+@Observable
+final class PictureInPicture: NSObject, WKScriptMessageHandler {
+    static let shared = PictureInPicture()
+    static let world = WKContentWorld.world(name: "elio-pip")
+    static let autoKey = "autoPictureInPicture"
+    private static let setter = NSSelectorFromString("_setAllowsPictureInPictureMediaPlayback:")
+
+    static var isSupported: Bool { WKPreferences().responds(to: setter) }
+    static var autoEnabled: Bool { UserDefaults.standard.object(forKey: autoKey) as? Bool ?? true }
+
+    struct Frame {
+        let info: WKFrameInfo
+        let score: Double
+        let playing: Bool
+        let inPiP: Bool
+    }
+
+    enum AutoAction: Equatable { case enter, exit, none }
+
+    @ObservationIgnored weak var store: Store?
+    @ObservationIgnored private(set) var frames: [ObjectIdentifier: [String: Frame]] = [:]
+    private(set) var active: Set<ObjectIdentifier> = []
+    @ObservationIgnored private var automatic: Set<ObjectIdentifier> = []
+
+    static func enable(on preferences: WKPreferences) {
+        guard preferences.responds(to: setter) else { return }
+        typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
+        unsafeBitCast(preferences.method(for: setter), to: Setter.self)(preferences, setter, true)
+    }
+
+    func install(in configuration: WKWebViewConfiguration, store: Store?) {
+        guard Self.isSupported else { return }
+        self.store = store
+        Self.enable(on: configuration.preferences)
+        let controller = configuration.userContentController
+        controller.addUserScript(WKUserScript(source: Self.script, injectionTime: .atDocumentEnd, forMainFrameOnly: false, in: Self.world))
+        controller.add(self, contentWorld: Self.world, name: "elioPiP")
+    }
+
+    func isActive(_ webView: WKWebView?) -> Bool { webView.map { active.contains(ObjectIdentifier($0)) } ?? false }
+    func hasVideo(_ webView: WKWebView?) -> Bool { webView.map { !(frames[ObjectIdentifier($0)] ?? [:]).isEmpty } ?? false }
+    func isPlaying(_ webView: WKWebView) -> Bool { frames[ObjectIdentifier(webView)]?.values.contains(where: \.playing) ?? false }
+
+    func toggle(_ webView: WKWebView) {
+        if isActive(webView) { exit(webView) } else { enter(webView, automatically: false) }
+    }
+
+    func enter(_ webView: WKWebView, automatically: Bool) {
+        let id = ObjectIdentifier(webView)
+        guard let best = frames[id]?.values.max(by: { $0.score < $1.score }) else { return }
+        if automatically { automatic.insert(id) } else { automatic.remove(id) }
+        webView.evaluateJavaScript("elioPiP(true)", in: best.info, in: Self.world)
+    }
+
+    func exit(_ webView: WKWebView) {
+        for frame in (frames[ObjectIdentifier(webView)] ?? [:]).values where frame.inPiP {
+            webView.evaluateJavaScript("elioPiP(false)", in: frame.info, in: Self.world)
+        }
+    }
+
+    func release(_ webView: WKWebView) {
+        let id = ObjectIdentifier(webView)
+        if active.contains(id) { webView.closeAllMediaPresentations() }
+        frames[id] = nil
+        active.remove(id)
+        automatic.remove(id)
+    }
+
+    // A video playing in a fil you leave floats on; it comes back into the page when you return.
+    static func autoAction(enabled: Bool, playing: Bool, inPiP: Bool, automatic: Bool, shown: Bool) -> AutoAction {
+        if shown { return inPiP && automatic ? .exit : .none }
+        return enabled && playing && !inPiP ? .enter : .none
+    }
+
+    func activeChanged(from previous: FilSession?, to current: FilSession?, partner: FilSession?) {
+        if let current, case .exit = Self.autoAction(enabled: Self.autoEnabled, playing: isPlaying(current.webView),
+                                                      inPiP: isActive(current.webView),
+                                                      automatic: automatic.contains(ObjectIdentifier(current.webView)), shown: true) {
+            exit(current.webView)
+        }
+        guard let previous, previous !== current, previous !== partner else { return }
+        if Self.autoAction(enabled: Self.autoEnabled, playing: isPlaying(previous.webView), inPiP: isActive(previous.webView),
+                           automatic: false, shown: false) == .enter {
+            enter(previous.webView, automatically: true)
+        }
+    }
+
+    nonisolated func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        MainActor.assumeIsolated { handle(message) }
+    }
+
+    private func handle(_ message: WKScriptMessage) {
+        guard let webView = message.webView, let body = message.body as? [String: Any], let token = body["token"] as? String else { return }
+        let id = ObjectIdentifier(webView)
+        if body["type"] as? String == "gone" || (body["score"] as? Double ?? 0) <= 0 && body["inPiP"] as? Bool != true {
+            frames[id]?[token] = nil
+        } else {
+            frames[id, default: [:]][token] = Frame(info: message.frameInfo, score: body["score"] as? Double ?? 0,
+                                                     playing: body["playing"] as? Bool ?? false, inPiP: body["inPiP"] as? Bool ?? false)
+        }
+        let nowActive = frames[id]?.values.contains(where: \.inPiP) ?? false
+        guard nowActive != active.contains(id) else { return }
+        if nowActive {
+            active.insert(id)
+            return
+        }
+        active.remove(id)
+        // « Back to the page » in the PiP window keeps the video playing; its close button pauses it.
+        if automatic.remove(id) != nil, isPlaying(webView), let store,
+           let fil = store.sessions.first(where: { $0.value.webView === webView })?.key, fil != store.activeID {
+            store.activate(fil)
+        }
+    }
+
+    static let script = """
+    (() => {
+      if (window.elioPiP) return;
+      const token = Math.random().toString(36).slice(2);
+      const post = (m) => { try { webkit.messageHandlers.elioPiP.postMessage(Object.assign({ token }, m)); } catch (e) {} };
+      const videos = () => Array.from(document.querySelectorAll('video'));
+      const current = () => document.pictureInPictureElement || videos().find(v => v.webkitPresentationMode === 'picture-in-picture');
+      const best = () => {
+        let pick = null, top = 0;
+        for (const v of videos()) {
+          if (v.disablePictureInPicture || v.readyState === 0) continue;
+          const r = v.getBoundingClientRect();
+          const area = Math.max(0, r.width) * Math.max(0, r.height);
+          if (area < 120 * 68) continue;
+          const score = area + (v.paused ? 0 : 1e9);
+          if (score > top) { top = score; pick = v; }
+        }
+        return [pick, top];
+      };
+      let last = '';
+      const report = () => {
+        const [v, score] = best();
+        const m = { type: 'state', score, playing: !!(v && !v.paused), inPiP: !!current() };
+        const key = JSON.stringify(m);
+        if (key === last) return;
+        last = key;
+        post(m);
+      };
+      let pending = 0;
+      const soon = () => { clearTimeout(pending); pending = setTimeout(report, 150); };
+      for (const e of ['play', 'playing', 'pause', 'ended', 'emptied', 'loadedmetadata', 'resize',
+                       'enterpictureinpicture', 'leavepictureinpicture', 'webkitpresentationmodechanged'])
+        document.addEventListener(e, soon, true);
+      new MutationObserver(soon).observe(document.documentElement, { childList: true, subtree: true });
+      window.addEventListener('pagehide', () => post({ type: 'gone' }));
+      window.elioPiP = (enter) => {
+        const now = current();
+        if (!enter) {
+          if (document.pictureInPictureElement) document.exitPictureInPicture();
+          else if (now) now.webkitSetPresentationMode('inline');
+          return 'exit';
+        }
+        if (now) return 'already';
+        const [v] = best();
+        if (!v) return 'none';
+        const legacy = () => v.webkitSetPresentationMode && v.webkitSetPresentationMode('picture-in-picture');
+        if (v.requestPictureInPicture) v.requestPictureInPicture().catch(legacy); else legacy();
+        return 'enter';
+      };
+      window.elioPiPBest = () => { const [v] = best(); return v ? (v.id || 'video') : null; };
+      report();
+    })();
+    """
+}
+
+extension Store {
+    func togglePictureInPicture() {
+        guard let webView = activeSession?.webView else { return }
+        PictureInPicture.shared.toggle(webView)
+    }
+
+    func pipRows(_ query: String) -> [CoucheRow] {
+        let pip = PictureInPicture.shared
+        guard PictureInPicture.isSupported, let webView = activeSession?.webView else { return [] }
+        let words = ["image", "pip", "video", "flottant", "flottante", "picture"]
+        let folded = Self.fold(query)
+        guard query.isEmpty ? pip.isActive(webView) || pip.isPlaying(webView)
+                : pip.hasVideo(webView) && folded.split(separator: " ").contains(where: { word in word.count >= 3 && words.contains { $0.hasPrefix(word) } })
+        else { return [] }
+        return [pip.isActive(webView)
+            ? CoucheRow(id: "pip", icon: "pip.exit", title: "Quitter l’image dans l’image", badge: "⌥⌘P", action: .pictureInPicture)
+            : CoucheRow(id: "pip", icon: "pip.enter", title: "Image dans l’image", detail: "La vidéo flotte au-dessus de tes fenêtres",
+                        badge: "⌥⌘P", action: .pictureInPicture)]
+    }
+}

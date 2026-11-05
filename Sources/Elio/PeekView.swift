@@ -25,6 +25,7 @@ extension Store {
     func closePeek() {
         guard let peek else { return }
         peek.session.webView.stopLoading()
+        peek.session.webView.closeAllMediaPresentations()
         withAnimation(.easeOut(duration: 0.2)) { self.peek = nil }
         if let page = sessions[peek.sourceID]?.webView { page.window?.makeFirstResponder(page) }
     }

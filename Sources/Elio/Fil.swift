@@ -127,6 +127,7 @@ enum CoucheAction {
     case toggleBlocking
     case bang(Bang)
     case split
+    case pictureInPicture
 }
 
 struct Toast: Identifiable {

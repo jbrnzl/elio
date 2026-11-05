@@ -22,6 +22,7 @@ A frameless macOS web browser. No tabs, no address bar: the page fills the windo
 - **Spaces, pins and folders**: pins are places you keep (Gmail, Notion…), threads are tasks. Each space has its own pins, folders and threads; a space can use its own browsing profile (cookies, logins). Favorites sit above every space.
 - **Arc import** (File › Importer depuis Arc, or type « arc » in the intent layer): copies spaces, pinned tabs, folders, favorites and Arc's per-space profiles. Arc is never modified; running it again only adds what is missing.
 - **Split view** (`⌥⌘N`): two threads side by side, each a live page, with a draggable divider (double-click it to go back to half and half). Start it from Présentation › Vue partagée, by dragging a fil from the sidebar onto the left or right half of the page, with `⌥⌘`-click on a link, « Ouvrir en vue partagée » in a sidebar row's menu, or `⌥↩` on a row of the intent layer. Click a page to focus it: the dock, find in page, zoom and shortcuts follow the focused side. The bar sits over the focused side and has a button to swap the sides; each page has a small close button in its top corner. The split comes back after a relaunch.
+- **Picture in picture** (`⌥⌘P`, Page › « Image dans l’image », or the intent layer): the page's main video floats above your windows. A video playing in a fil you leave goes into picture in picture by itself and comes back into the page when you return (Settings › Général to turn it off). The sites' own picture-in-picture buttons work too.
 - **Sidebar**: shows up when the pointer touches the left edge, or stays open with `⌘S`.
 - **Browser basics**: file uploads, downloads to `~/Downloads`, page dialogs (alert, confirm, prompt), camera and microphone (asked per site), find in page, zoom, full-screen video, sign-in popups.
 - **Page sleep**: a page you have not looked at for 15 minutes is released (at most 8 stay awake); it reloads when you come back. Pages playing media or with a sign-in popup open stay awake.
@@ -48,6 +49,7 @@ A frameless macOS web browser. No tabs, no address bar: the page fills the windo
 | `⌘Y` | Timeline |
 | `⌘`-click a link | Open it in a new thread, in the background |
 | `⌥⌘N` | Split view on or off |
+| `⌥⌘P` | Picture in picture |
 | `⌥⌘`-click a link, `⌥↩` in the intent layer | Open it beside the current page |
 | `⌘R` | Reload |
 | `Esc` | Close the layer or the threads view |

@@ -1,0 +1,134 @@
+import AppKit
+import Foundation
+import Testing
+import WebKit
+@testable import Elio
+
+@MainActor
+final class PageLoad: NSObject, WKNavigationDelegate {
+    private var continuation: CheckedContinuation<Void, Never>?
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { continuation?.resume(); continuation = nil }
+    func wait() async { await withCheckedContinuation { continuation = $0 } }
+}
+
+// Muted videos fed by canvas streams: no file, no audio track, and no window is ever shown.
+@MainActor
+struct PictureInPictureTests {
+    private static let page = """
+    <!doctype html><body style="margin:0">
+    <video id="small" muted playsinline width="200" height="120"></video>
+    <video id="large" muted playsinline width="640" height="360"></video>
+    <video id="opted-out" muted playsinline width="900" height="500" disablepictureinpicture></video>
+    <video id="tiny" muted playsinline width="40" height="30"></video>
+    <iframe id="frame" width="400" height="260" srcdoc="<video id='inner' muted playsinline width='320' height='180'></video>"></iframe>
+    <script>
+    function feed(v) {
+      const c = document.createElement('canvas'); c.width = 64; c.height = 36;
+      const g = c.getContext('2d');
+      setInterval(() => { g.fillStyle = '#' + Math.floor(Math.random() * 4096).toString(16).padStart(3, '0'); g.fillRect(0, 0, 64, 36); }, 50);
+      v.srcObject = c.captureStream(20);
+    }
+    for (const v of document.querySelectorAll('video')) feed(v);
+    document.getElementById('frame').onload = () => { const inner = document.getElementById('frame').contentDocument.getElementById('inner'); feed(inner); inner.play(); };
+    </script>
+    """
+
+    private func makeWebView(_ pip: PictureInPicture?) -> (WKWebView, NSWindow) {
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        configuration.mediaTypesRequiringUserActionForPlayback = []
+        pip?.install(in: configuration, store: nil)
+        let webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 1200, height: 900), configuration: configuration)
+        let window = NSWindow(contentRect: webView.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = webView
+        return (webView, window)
+    }
+
+    private func load(_ webView: WKWebView) async {
+        let delegate = PageLoad()
+        webView.navigationDelegate = delegate
+        webView.loadHTMLString(Self.page, baseURL: URL(string: "https://elio.test/"))
+        await delegate.wait()
+        _ = try? await webView.evaluateJavaScript("Promise.all([...document.querySelectorAll('video')].map(v => v.play())).then(() => 1)")
+        try? await Task.sleep(for: .milliseconds(600))
+    }
+
+    private func settle(until done: () -> Bool) async {
+        for _ in 0..<40 where !done() { try? await Task.sleep(for: .milliseconds(100)) }
+    }
+
+    @Test func thePreferenceUnlocksPictureInPicture() async throws {
+        #expect(PictureInPicture.isSupported)
+        let check = "document.getElementById('large').webkitSupportsPresentationMode('picture-in-picture')"
+        let (plain, w1) = makeWebView(nil)
+        await load(plain)
+        #expect(try await plain.evaluateJavaScript(check) as? Bool == false)
+        let (enabled, w2) = makeWebView(PictureInPicture())
+        await load(enabled)
+        #expect(try await enabled.evaluateJavaScript(check) as? Bool == true)
+        _ = (w1, w2)
+    }
+
+    @Test func picksTheLargestPlayingVideoAndReportsEveryFrame() async throws {
+        let pip = PictureInPicture()
+        let (webView, window) = makeWebView(pip)
+        await load(webView)
+        await settle { (pip.frames[ObjectIdentifier(webView)]?.count ?? 0) >= 2 }
+        let best = try await webView.evaluateJavaScript("elioPiPBest()", in: nil, contentWorld: PictureInPicture.world) as? String
+        #expect(best == "large")
+        let frames = try #require(pip.frames[ObjectIdentifier(webView)])
+        #expect(frames.count == 2)
+        let allPlaying = frames.values.allSatisfy { $0.playing }
+        #expect(allPlaying)
+        #expect(pip.isPlaying(webView) && pip.hasVideo(webView) && !pip.isActive(webView))
+        let main = frames.values.filter { $0.info.isMainFrame }.map(\.score)
+        let inner = frames.values.filter { !$0.info.isMainFrame }.map(\.score)
+        #expect(main.count == 1 && inner.count == 1)
+        #expect((main.first ?? 0) > (inner.first ?? 0))
+        _ = window
+    }
+
+    @Test func pausedVideosAreReported() async throws {
+        let pip = PictureInPicture()
+        let (webView, window) = makeWebView(pip)
+        await load(webView)
+        await settle { pip.isPlaying(webView) }
+        _ = try await webView.evaluateJavaScript("document.querySelectorAll('video').forEach(v => v.pause()); document.getElementById('frame').contentDocument.getElementById('inner').pause(); 1")
+        await settle { !pip.isPlaying(webView) }
+        #expect(!pip.isPlaying(webView))
+        #expect(pip.hasVideo(webView))
+        _ = window
+    }
+
+    @Test func elioRunsWithAUserGestureInEveryFrame() async throws {
+        let pip = PictureInPicture()
+        let (webView, window) = makeWebView(pip)
+        await load(webView)
+        await settle { (pip.frames[ObjectIdentifier(webView)]?.count ?? 0) >= 2 }
+        for frame in try #require(pip.frames[ObjectIdentifier(webView)]).values {
+            let active = try await webView.evaluateJavaScript("navigator.userActivation.isActive", in: frame.info, contentWorld: PictureInPicture.world)
+            #expect(active as? Bool == true)
+        }
+        _ = window
+    }
+
+    @Test func releasingForgetsThePage() async throws {
+        let pip = PictureInPicture()
+        let (webView, window) = makeWebView(pip)
+        await load(webView)
+        await settle { pip.hasVideo(webView) }
+        pip.release(webView)
+        #expect(!pip.hasVideo(webView) && !pip.isActive(webView))
+        _ = window
+    }
+
+    @Test func automaticPictureInPicture() {
+        typealias P = PictureInPicture
+        #expect(P.autoAction(enabled: true, playing: true, inPiP: false, automatic: false, shown: false) == .enter)
+        #expect(P.autoAction(enabled: false, playing: true, inPiP: false, automatic: false, shown: false) == .none)
+        #expect(P.autoAction(enabled: true, playing: false, inPiP: false, automatic: false, shown: false) == .none)
+        #expect(P.autoAction(enabled: true, playing: true, inPiP: true, automatic: false, shown: false) == .none)
+        #expect(P.autoAction(enabled: true, playing: true, inPiP: true, automatic: true, shown: true) == .exit)
+        #expect(P.autoAction(enabled: true, playing: true, inPiP: true, automatic: false, shown: true) == .none)
+    }
+}

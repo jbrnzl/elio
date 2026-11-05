@@ -211,6 +211,7 @@ struct RootView: View {
             LoginAssistant.shared.dismiss()
             store.extensions.activeChanged(from: previous)
             store.splitActiveChanged(from: previous)
+            PictureInPicture.shared.activeChanged(from: previous.flatMap { store.sessions[$0] }, to: store.activeSession, partner: store.splitPartner)
         }
         .onChange(of: store.fils) { store.pruneSplit() }
         .onChange(of: store.activeSpaceID) { store.restoreSplit() }
