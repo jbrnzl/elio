@@ -89,6 +89,9 @@ final class Store {
     // While a sidebar drag reorders things live, the file is written once, when the tab is dropped.
     @ObservationIgnored var holdSaves = false
     private static let historyLimit = 400
+    static let visitLimit = 200
+    @ObservationIgnored private var pendingSave: Task<Void, Never>?
+    private static let saveQueue = DispatchQueue(label: "elio.save", qos: .utility)
     @ObservationIgnored private let folder: URL
     @ObservationIgnored var pinch: CGFloat = 0
     @ObservationIgnored var pinchHandled = false
@@ -110,6 +113,9 @@ final class Store {
             try? FileManager.default.createDirectory(at: folder.appending(path: dir), withIntermediateDirectories: true)
         }
         load()
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.saveNow() }
+        }
         extensions.start(with: self)
         ContentBlocker.shared.start()
         startNetworkMonitor()
@@ -436,6 +442,7 @@ final class Store {
         fils[i].updatedAt = .now
         fils[i].visits.removeAll { $0.url == url }
         fils[i].visits.append(Visit(url: url, title: title, date: .now))
+        fils[i].visits.removeFirst(max(0, fils[i].visits.count - Self.visitLimit))
         let entryID = logHistory(filID: s.filID, url: url, title: title)
         save()
         Task { await Favicons.shared.harvest(from: s.webView) }
@@ -1017,17 +1024,38 @@ final class Store {
             .flatMap { fil in fil.visits.map { HistoryEntry(filID: fil.id, url: $0.url, title: $0.title, date: $0.date) } }
             .sorted { $0.date < $1.date }
         pages.adopt(history)
+        for i in fils.indices { fils[i].visits.removeFirst(max(0, fils[i].visits.count - Self.visitLimit)) }
         for fil in fils {
             if let image = NSImage(contentsOf: snapshotURL(fil.id)) { snapshots[fil.id] = image }
         }
     }
 
+    // Changes come in bursts (a page load saves several times): write once they settle, in order, off the main thread.
     func save() {
         guard !holdSaves else { return }
+        pendingSave?.cancel()
+        pendingSave = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled else { return }
+            self?.write(wait: false)
+        }
+    }
+
+    func saveNow() {
+        pendingSave?.cancel()
+        pendingSave = nil
+        write(wait: true)
+    }
+
+    private func write(wait: Bool) {
         let saved = Saved(fils: fils, activeID: activeID, history: history, spaces: spaces, folders: folders,
                           activeSpaceID: activeSpaceID, profileIDs: profileIDs)
-        guard let data = try? JSONEncoder().encode(saved) else { return }
-        try? data.write(to: dataURL, options: .atomic)
+        let url = dataURL
+        let work = {
+            guard let data = try? JSONEncoder().encode(saved) else { return }
+            try? data.write(to: url, options: .atomic)
+        }
+        if wait { Self.saveQueue.sync(execute: work) } else { Self.saveQueue.async(execute: work) }
     }
 
     // MARK: Input
