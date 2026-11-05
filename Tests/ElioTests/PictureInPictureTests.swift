@@ -131,4 +131,74 @@ struct PictureInPictureTests {
         #expect(P.autoAction(enabled: true, playing: true, inPiP: true, automatic: true, shown: true) == .exit)
         #expect(P.autoAction(enabled: true, playing: true, inPiP: true, automatic: false, shown: true) == .none)
     }
+
+    private func storeWithFilInOtherSpace() -> (Store, Fil, Space) {
+        let store = Store(folder: FileManager.default.temporaryDirectory.appending(path: "ElioTests-missing-\(UUID().uuidString)"), live: false)
+        let here = Space(name: "Perso"), there = Space(name: "Travail")
+        let current = Fil(title: "Ici", spaceID: here.id)
+        let video = Fil(title: "Vidéo", spaceID: there.id)
+        store.spaces = [here, there]
+        store.fils = [current, video]
+        store.activeSpaceID = here.id
+        store.activeID = current.id
+        return (store, video, there)
+    }
+
+    private func pipFor(_ store: Store, _ fil: Fil) -> (PictureInPicture, WKWebView, NSWindow, () -> Int) {
+        let pip = PictureInPicture()
+        let (webView, window) = makeWebView(pip)
+        pip.store = store
+        var forward = 0
+        pip.bringForward = { forward += 1 }
+        let configuration = webView.configuration
+        let session = FilSession(filID: fil.id, configuration: configuration)
+        session.webView.frame = webView.frame
+        window.contentView = session.webView
+        store.sessions[fil.id] = session
+        return (pip, session.webView, window, { forward })
+    }
+
+    @Test func returningToThePageSelectsTheFilInItsSpace() {
+        let (store, video, there) = storeWithFilInOtherSpace()
+        let (pip, webView, window, forward) = pipFor(store, video)
+        pip.returnToPage(of: webView)
+        #expect(store.activeID == video.id)
+        #expect(store.activeSpaceID == there.id)
+        #expect(forward() == 1)
+        _ = window
+    }
+
+    @Test func webKitsRestoreRequestReachesElio() async throws {
+        let (store, video, there) = storeWithFilInOtherSpace()
+        let (pip, webView, window, forward) = pipFor(store, video)
+        let session = try #require(store.sessions[video.id])
+        let delegate = PageLoad()
+        webView.navigationDelegate = delegate
+        webView.loadHTMLString(Self.page, baseURL: URL(string: "https://elio.test/"))
+        await delegate.wait()
+        _ = try await webView.evaluateJavaScript("document.getElementById('large').play(); 1")
+        try? await Task.sleep(for: .milliseconds(400))
+        let restore = NSSelectorFromString("_webViewFullscreenMayReturnToInline:")
+        #expect(session.responds(to: restore))
+        pip.mayReturnToInline(webView)
+        await settle { store.activeID == video.id }
+        #expect(store.activeID == video.id && store.activeSpaceID == there.id)
+        #expect(forward() == 1)
+        _ = window
+    }
+
+    @Test func theCloseButtonPausesSoTheFilStaysPut() async throws {
+        let (store, video, _) = storeWithFilInOtherSpace()
+        let before = store.activeID
+        let (pip, webView, window, forward) = pipFor(store, video)
+        let delegate = PageLoad()
+        webView.navigationDelegate = delegate
+        webView.loadHTMLString(Self.page, baseURL: URL(string: "https://elio.test/"))
+        await delegate.wait()
+        pip.mayReturnToInline(webView)
+        try? await Task.sleep(for: .milliseconds(500))
+        #expect(store.activeID == before)
+        #expect(forward() == 0)
+        _ = window
+    }
 }

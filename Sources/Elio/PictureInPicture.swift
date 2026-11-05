@@ -111,10 +111,29 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
             return
         }
         active.remove(id)
-        // « Back to the page » in the PiP window keeps the video playing; its close button pauses it.
-        if automatic.remove(id) != nil, isPlaying(webView), let store,
-           let fil = store.sessions.first(where: { $0.value.webView === webView })?.key, fil != store.activeID {
-            store.activate(fil)
+        automatic.remove(id)
+        if isPlaying(webView) { returnToPage(of: webView) }
+    }
+
+    // WebKit asks before the video flies back into a page that is not on screen.
+    func mayReturnToInline(_ webView: WKWebView) {
+        webView.evaluateJavaScript("elioPiPPlaying()", in: nil, in: Self.world) { [weak self] result in
+            if case .success(let playing) = result, playing as? Bool == true { self?.returnToPage(of: webView) }
+        }
+    }
+
+    // « Back to the page » keeps the video playing; the close button pauses it first, so it leaves the fil alone.
+    func returnToPage(of webView: WKWebView) {
+        guard let store, let fil = store.sessions.first(where: { $0.value.webView === webView })?.key else { return }
+        if fil != store.activeID && fil != store.split?.otherID { store.activate(fil) }
+        bringForward()
+    }
+
+    @ObservationIgnored var bringForward: () -> Void = {
+        NSApp.activate()
+        NSApp.windows.first { $0.canBecomeMain }.map { window in
+            if window.isMiniaturized { window.deminiaturize(nil) }
+            window.makeKeyAndOrderFront(nil)
         }
     }
 
@@ -168,6 +187,7 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
         return 'enter';
       };
       window.elioPiPBest = () => { const [v] = best(); return v ? (v.id || 'video') : null; };
+      window.elioPiPPlaying = () => { const v = current() || best()[0]; return !!(v && !v.paused); };
       report();
     })();
     """

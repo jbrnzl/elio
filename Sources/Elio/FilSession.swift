@@ -204,6 +204,10 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
         return .allow
     }
 
+    @objc func _webViewFullscreenMayReturnToInline(_ webView: WKWebView) {
+        PictureInPicture.shared.mayReturnToInline(webView)
+    }
+
     func webViewDidClose(_ webView: WKWebView) {
         popups.removeAll { window in
             guard window.contentView === webView else { return false }
