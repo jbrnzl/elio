@@ -8,7 +8,6 @@ struct SidebarView: View {
     @Environment(Store.self) private var store
     @Namespace private var spacesNS
     @State private var drag = SidebarDrag()
-    @State private var spaceFrames: [UUID: CGRect] = [:]
     @State private var hint: SpaceHint?
 
     var body: some View {
@@ -69,6 +68,19 @@ struct SidebarView: View {
                 .onChange(of: store.activeID) { withAnimation(.snappy(duration: 0.25)) { reveal(in: proxy, anchor: nil) } }
             }
             spacesBar
+        }
+        // Drawn over the whole sidebar, its point right above the space just clicked.
+        .overlayPreferenceValue(SpaceButtonAnchors.self) { anchors in
+            GeometryReader { proxy in
+                if let hint, let anchor = anchors[hint.space] {
+                    let button = proxy[anchor]
+                    SpaceHintCallout(arrowX: button.midX) { self.hint = nil }
+                        .id(hint.id)
+                        .frame(width: proxy.size.width, height: max(button.minY - 4, 0), alignment: .bottom)
+                        .transition(.opacity)
+                }
+            }
+            .animation(.easeOut(duration: 0.2), value: hint?.id)
         }
         .overlay(alignment: .topLeading) { SplitDropZone() }
         .overlay(alignment: .topLeading) { DragGhost() }
@@ -161,9 +173,9 @@ struct SidebarView: View {
         HStack(spacing: 4) {
             ForEach(Array(store.spaces.enumerated()), id: \.element.id) { index, space in
                 SpaceButton(space: space, active: space.id == store.activeSpaceID, ns: spacesNS) {
-                    hint = SpaceHint(x: spaceFrames[space.id]?.midX ?? 0)
+                    hint = SpaceHint(space: space.id)
                 }
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("spacesBar")) } action: { spaceFrames[space.id] = $0 }
+                .anchorPreference(key: SpaceButtonAnchors.self, value: .bounds) { [space.id: $0] }
                 .help(index < 9 ? "\(space.name) (⌃\(index + 1))" : space.name)
             }
             Button { store.newSpace() } label: {
@@ -184,16 +196,6 @@ struct SidebarView: View {
         }
         .padding(.horizontal, sidebarEdge)
         .frame(maxWidth: .infinity)
-        .coordinateSpace(.named("spacesBar"))
-        .overlay(alignment: .topLeading) {
-            if let hint {
-                SpaceHintCallout(arrowX: hint.x) { self.hint = nil }
-                    .id(hint.id)
-                    .alignmentGuide(.top) { $0[.bottom] + 4 }
-                    .transition(.opacity.combined(with: .offset(y: 4)))
-            }
-        }
-        .animation(.easeOut(duration: 0.2), value: hint?.id)
         .animation(.spring(duration: 0.3, bounce: 0.15), value: store.activeSpaceID)
         .padding(.top, 4)
     }
@@ -201,7 +203,14 @@ struct SidebarView: View {
 
 private struct SpaceHint: Equatable {
     let id = UUID()
-    let x: CGFloat
+    let space: UUID
+}
+
+private struct SpaceButtonAnchors: PreferenceKey {
+    static let defaultValue: [UUID: Anchor<CGRect>] = [:]
+    static func reduce(value: inout [UUID: Anchor<CGRect>], nextValue: () -> [UUID: Anchor<CGRect>]) {
+        value.merge(nextValue()) { $1 }
+    }
 }
 
 // Says the shortcuts right above the space just clicked; goes away on its own or at the next click.
