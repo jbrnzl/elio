@@ -189,7 +189,7 @@ struct SidebarView: View {
             if let hint {
                 SpaceHintCallout(arrowX: hint.x) { self.hint = nil }
                     .id(hint.id)
-                    .alignmentGuide(.top) { $0[.bottom] + 6 }
+                    .alignmentGuide(.top) { $0[.bottom] + 4 }
                     .transition(.opacity.combined(with: .offset(y: 4)))
             }
         }
@@ -211,21 +211,20 @@ struct SpaceHintCallout: View {
     @State private var monitor: Any?
 
     var body: some View {
-        Text(Store.spaceShortcutHint)
+        // The system font draws ⌃ like a caret; the symbol is the real control key.
+        let control = Image(systemName: "control")
+        Text("Astuce : ⌥⌘← → ou \(control)1…\(control)9 pour changer d’espace")
             .font(.system(size: 12, weight: .medium))
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
-            .background(Color.raised, in: .rect(cornerRadius: 10, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5))
-            .overlay(alignment: .bottomLeading) {
-                Rectangle()
-                    .fill(Color.raised)
-                    .frame(width: 10, height: 10)
-                    .rotationEffect(.degrees(45))
-                    .offset(x: max(arrowX - sidebarEdge - 5, 12), y: 5)
+            .padding(.bottom, CalloutShape.notch)
+            .background {
+                let shape = CalloutShape(tipX: arrowX - sidebarEdge)
+                shape.fill(Color.raised)
+                    .overlay(shape.stroke(.primary.opacity(0.12), lineWidth: 0.5))
+                    .shadow(color: .black.opacity(0.15), radius: 8, y: 3)
             }
-            .shadow(color: .black.opacity(0.15), radius: 8, y: 3)
             .padding(.horizontal, sidebarEdge)
             .allowsHitTesting(false)
             .task {
@@ -242,6 +241,31 @@ struct SpaceHintCallout: View {
                 if let monitor { NSEvent.removeMonitor(monitor) }
                 monitor = nil
             }
+    }
+}
+
+// A rounded bubble whose bottom edge folds into a small point, all one outline.
+struct CalloutShape: Shape {
+    static let notch: CGFloat = 6
+    let tipX: CGFloat
+    var radius: CGFloat = 10
+
+    func path(in rect: CGRect) -> Path {
+        let body = CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: rect.height - Self.notch)
+        let half = Self.notch
+        let x = min(max(tipX, body.minX + radius + half), body.maxX - radius - half)
+        var path = Path()
+        path.move(to: CGPoint(x: body.minX + radius, y: body.minY))
+        path.addLine(to: CGPoint(x: body.maxX - radius, y: body.minY))
+        path.addArc(tangent1End: CGPoint(x: body.maxX, y: body.minY), tangent2End: CGPoint(x: body.maxX, y: body.maxY), radius: radius)
+        path.addArc(tangent1End: CGPoint(x: body.maxX, y: body.maxY), tangent2End: CGPoint(x: body.minX, y: body.maxY), radius: radius)
+        path.addLine(to: CGPoint(x: x + half, y: body.maxY))
+        path.addLine(to: CGPoint(x: x, y: rect.maxY))
+        path.addLine(to: CGPoint(x: x - half, y: body.maxY))
+        path.addArc(tangent1End: CGPoint(x: body.minX, y: body.maxY), tangent2End: CGPoint(x: body.minX, y: body.minY), radius: radius)
+        path.addArc(tangent1End: CGPoint(x: body.minX, y: body.minY), tangent2End: CGPoint(x: body.maxX, y: body.minY), radius: radius)
+        path.closeSubpath()
+        return path
     }
 }
 

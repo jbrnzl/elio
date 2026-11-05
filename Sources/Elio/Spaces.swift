@@ -96,8 +96,6 @@ extension Store {
         return true
     }
 
-    static let spaceShortcutHint = "Astuce : ⌥⌘← → ou ⌃1…⌃9 pour changer d’espace"
-
     // Picked with the mouse, a space hints at its shortcuts a few times, until one is used: true when it should.
     @discardableResult
     func switchSpaceWithMouse(to id: UUID) -> Bool {
