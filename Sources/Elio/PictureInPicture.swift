@@ -129,11 +129,21 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
         bringForward()
     }
 
-    @ObservationIgnored var bringForward: () -> Void = {
-        NSApp.activate()
-        NSApp.windows.first { $0.canBecomeMain }.map { window in
+    @ObservationIgnored var bringForward: () -> Void = { PictureInPicture.bringElioForward() }
+
+    // The click landed in the PiP window, another process, so NSApp.activate() is refused; LaunchServices acts like a Dock click.
+    static func bringElioForward() {
+        if let window = NSApp.windows.first(where: { $0.canBecomeMain }) {
             if window.isMiniaturized { window.deminiaturize(nil) }
+            let behavior = window.collectionBehavior
+            if !window.isOnActiveSpace { window.collectionBehavior.insert(.moveToActiveSpace) }
             window.makeKeyAndOrderFront(nil)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { window.collectionBehavior = behavior }
+        }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = true
+        NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: configuration) { _, error in
+            if error != nil { DispatchQueue.main.async { NSApp.activate() } }
         }
     }
 
