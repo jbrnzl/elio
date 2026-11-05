@@ -227,6 +227,8 @@ struct SpaceHintCallout: View {
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
+            // Edge to edge, so the point is measured from where the bubble really starts.
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.bottom, CalloutShape.notch)
             .background {
                 let shape = CalloutShape(tipX: arrowX - sidebarEdge)
