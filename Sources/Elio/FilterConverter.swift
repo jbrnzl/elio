@@ -28,7 +28,7 @@ struct FilterList: Identifiable, Sendable {
 
 // Turns Adblock Plus / uBlock filter lists into WebKit content rule lists, each small enough for one WKContentRuleList.
 enum FilterConverter {
-    static let version = 2
+    static let version = 3
     static let chunkSize = 50_000
 
     struct Chunk: Sendable {
@@ -80,14 +80,22 @@ enum FilterConverter {
         json == "[]" ? "[\(rule)]" : String(json.dropLast()) + ",\(rule)]"
     }
 
+    static let cosmeticFile = "cosmetic.txt"
+
     static func chunks(from lists: [String]) -> [Chunk] {
+        convert(lists).chunks
+    }
+
+    // Generic hiding selectors stay out of the rule lists: WebKit would match tens of thousands of them on every page.
+    // `cosmetic` holds them for GenericCosmetics, one selector per line, then a tab and the sites it skips.
+    static func convert(_ lists: [String]) -> (chunks: [Chunk], cosmetic: String) {
         var parser = Parser()
         for list in lists {
             for line in list.split(whereSeparator: \.isNewline) {
                 parser.add(line.trimmingCharacters(in: .whitespaces))
             }
         }
-        return parser.chunks()
+        return (parser.chunks(), parser.cosmetic())
     }
 
     private struct Parser {
@@ -244,19 +252,6 @@ enum FilterConverter {
                 index += 1
             }
 
-            var css: [Rule] = []
-            let plain = genericSelectors.filter { !unhidden.contains($0) && unhiddenOn[$0] == nil && negatedGeneric[$0] == nil }
-            css += plain.map { Rule(action: "css-display-none", selector: $0) }
-            for selector in genericSelectors where !unhidden.contains(selector) {
-                let except = Set(negatedGeneric[selector] ?? []).union(unhiddenOn[selector] ?? [])
-                guard !except.isEmpty else { continue }
-                css.append(Rule(unlessDomain: except.sorted().map { "*" + $0 }, action: "css-display-none", selector: selector))
-            }
-            for (selector, domains) in negatedGeneric where !genericSeen.contains(selector) && !unhidden.contains(selector) {
-                let except = Set(domains).union(unhiddenOn[selector] ?? [])
-                css.append(Rule(unlessDomain: except.sorted().map { "*" + $0 }, action: "css-display-none", selector: selector))
-            }
-            let generic = css.map(\.encoded) + dedupe(genericHideExceptions).map(\.encoded)
             var specificLines: [String] = []
             for key in specificOrder {
                 guard let entry = specific[key] else { continue }
@@ -264,20 +259,33 @@ enum FilterConverter {
                     let blocked = unhiddenOn[selector] ?? []
                     let domains = entry.domains.filter { !blocked.contains($0) }
                     if domains.isEmpty { continue }
-                    specificLines.append(Rule(ifDomain: domains.map { "*" + $0 }, action: "css-display-none", selector: selector).encoded)
+                    // Typed "document", WebKit checks the rule once per page instead of once per request.
+                    specificLines.append(Rule(types: ["document"], ifDomain: domains.map { "*" + $0 }, action: "css-display-none", selector: selector).encoded)
                 }
             }
             let cssTail = dedupe(elemHideExceptions + pageExceptions).map(\.encoded)
             var cssStart = 0
             index = 0
-            repeat {
-                let slice = specificLines[min(cssStart, specificLines.count)..<min(cssStart + limit, specificLines.count)]
-                let lines = (index == 0 ? generic : []) + slice + cssTail
-                if !lines.isEmpty { result.append(Chunk(id: "css-\(index)", json: "[" + lines.joined(separator: ",") + "]")) }
+            while cssStart < specificLines.count {
+                let slice = specificLines[cssStart..<min(cssStart + limit, specificLines.count)]
+                result.append(Chunk(id: "css-\(index)", json: "[" + (Array(slice) + cssTail).joined(separator: ",") + "]"))
                 cssStart += limit
                 index += 1
-            } while cssStart < specificLines.count
+            }
             return result
+        }
+
+        func cosmetic() -> String {
+            var lines = (genericHideExceptions + elemHideExceptions + pageExceptions)
+                .compactMap { $0.ifDomain?.first.map { "@" + $0.dropFirst() } }
+            lines = Array(Set(lines)).sorted()
+            var listed = Set<String>()
+            for selector in genericSelectors + negatedGeneric.keys.sorted() where !unhidden.contains(selector) {
+                guard listed.insert(selector).inserted else { continue }
+                let except = Set(negatedGeneric[selector] ?? []).union(unhiddenOn[selector] ?? []).sorted()
+                lines.append(except.isEmpty ? selector : selector + "\t" + except.joined(separator: ","))
+            }
+            return lines.joined(separator: "\n")
         }
 
         private func dedupe(_ rules: [Rule]) -> [Rule] {

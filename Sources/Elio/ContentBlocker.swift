@@ -37,6 +37,10 @@ final class ContentBlocker {
     }
 
     @ObservationIgnored private var state: State?
+    @ObservationIgnored private var cosmetics = Task { GenericCosmetics() }
+    @ObservationIgnored private lazy var cosmeticsHandler = GenericCosmeticsHandler { [weak self] tokens, first, url in
+        await self?.cosmeticCSS(tokens: tokens, first: first, url: url)
+    }
 
     private var rulesFolder: URL { Self.folder.appending(path: "rules") }
     private var rawFolder: URL { Self.folder.appending(path: "raw") }
@@ -78,6 +82,7 @@ final class ContentBlocker {
 
     func install(in controller: WKUserContentController) {
         controllers.append(controller)
+        controller.addScriptMessageHandler(cosmeticsHandler, contentWorld: GenericCosmetics.world, name: "elioCosmetic")
         apply(to: controller)
     }
 
@@ -87,8 +92,11 @@ final class ContentBlocker {
         let wanted = enabled ? lists : []
         wanted.forEach(controller.add)
         installed[key] = wanted
-        let others = controller.userScripts.filter { $0.source != Self.youTubeScript }
+        let others = controller.userScripts.filter { ![Self.youTubeScript, GenericCosmetics.script].contains($0.source) }
         controller.removeAllUserScripts()
+        if enabled {
+            controller.addUserScript(WKUserScript(source: GenericCosmetics.script, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: GenericCosmetics.world))
+        }
         if enabled && !isAllowed(URL(string: "https://www.youtube.com")) {
             controller.addUserScript(WKUserScript(source: Self.youTubeScript, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .page))
         }
@@ -136,6 +144,19 @@ final class ContentBlocker {
         return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
     }
 
+    private func cosmeticCSS(tokens: [String], first: Bool, url: URL?) async -> String? {
+        guard enabled, !isAllowed(url) else { return nil }
+        return await cosmetics.value.reply(tokens: tokens, first: first, url: url)
+    }
+
+    // Pages ask for these only once their DOM is ready, so the first page does not wait for them.
+    private func loadCosmetics() {
+        let file = rulesFolder.appending(path: FilterConverter.cosmeticFile)
+        cosmetics = Task.detached(priority: .userInitiated) {
+            GenericCosmetics(text: (try? String(contentsOf: file, encoding: .utf8)) ?? "")
+        }
+    }
+
     func isAllowed(_ url: URL?) -> Bool {
         guard let site = Self.site(of: url) else { return false }
         return allowed.contains { site == $0 || site.hasSuffix("." + $0) }
@@ -169,11 +190,8 @@ final class ContentBlocker {
 
     private func loadLists() async {
         if let state, state.version == FilterConverter.version {
-            var found: [WKContentRuleList] = []
-            for id in state.chunks {
-                guard let list = try? await store.contentRuleList(forIdentifier: id) else { found = []; break }
-                found.append(list)
-            }
+            loadCosmetics()
+            let found = await lookUp(state.chunks)
             if found.count == state.chunks.count && !found.isEmpty {
                 use(found)
                 countRules(state.chunks)
@@ -189,12 +207,22 @@ final class ContentBlocker {
         await recompile()
     }
 
+    private func lookUp(_ ids: [String]) async -> [WKContentRuleList] {
+        let tasks = ids.map { id in Task { try? await store.contentRuleList(forIdentifier: id) } }
+        var found: [WKContentRuleList] = []
+        for task in tasks {
+            guard let list = await task.value else { return [] }
+            found.append(list)
+        }
+        return found
+    }
+
     private func copyBundled() {
         guard let bundled = Bundle.main.resourceURL?.appending(path: "Filters"),
               let files = try? FileManager.default.contentsOfDirectory(at: bundled, includingPropertiesForKeys: nil) else { return }
         let chunks = files.filter { $0.pathExtension == "json" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
         clearRules()
-        for file in chunks {
+        for file in chunks + [bundled.appending(path: FilterConverter.cosmeticFile)] {
             try? FileManager.default.copyItem(at: file, to: rulesFolder.appending(path: file.lastPathComponent))
         }
         saveState(chunks: chunks.map { $0.deletingPathExtension().lastPathComponent }, updated: nil)
@@ -233,6 +261,7 @@ final class ContentBlocker {
         var fresh: [WKContentRuleList] = []
         for task in tasks { if let list = await task.value { fresh.append(list) } }
         guard !fresh.isEmpty else { return }
+        loadCosmetics()
         use(fresh)
         countRules(ids)
     }
@@ -292,9 +321,10 @@ final class ContentBlocker {
         let raw = rawFolder
         let texts = FilterList.all.compactMap { try? String(contentsOf: raw.appending(path: $0.id + ".txt"), encoding: .utf8) }
         guard texts.count == FilterList.all.count else { return false }
-        let chunks = await Task.detached(priority: .utility) { FilterConverter.chunks(from: texts) }.value
+        let (chunks, cosmetic) = await Task.detached(priority: .utility) { FilterConverter.convert(texts) }.value
         guard !chunks.isEmpty else { return false }
         clearRules()
+        try? cosmetic.write(to: rulesFolder.appending(path: FilterConverter.cosmeticFile), atomically: true, encoding: .utf8)
         for chunk in chunks {
             try? chunk.json.write(to: rulesFolder.appending(path: chunk.id + ".json"), atomically: true, encoding: .utf8)
         }

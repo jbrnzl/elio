@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import QuartzCore
 import Testing
 import WebKit
 @testable import Elio
@@ -27,8 +28,15 @@ struct BlockingIntegrationTests {
         "ezoic", "prebid", "bing.com/bat", "clarity.ms", "tiktok", "snapchat", "pinterest", "ads.", "/ads/", "pixel",
     ]
 
+    struct Blocking {
+        var rules: [WKContentRuleList]
+        var cosmetics: GenericCosmetics?
+        var allowing: [String] = []
+    }
+
     private static var compiled: [String: [WKContentRuleList]] = [:]
     private static var converted: [FilterConverter.Chunk] = []
+    static var cosmetic = ""
     private static let store: WKContentRuleListStore = {
         let folder = FileManager.default.temporaryDirectory.appending(path: "ElioTests-rules", directoryHint: .isDirectory)
         try? FileManager.default.removeItem(at: folder)
@@ -36,19 +44,23 @@ struct BlockingIntegrationTests {
     }()
 
     static func chunks() async throws -> [FilterConverter.Chunk] {
+        try await convert().chunks
+    }
+
+    static func convert() async throws -> (chunks: [FilterConverter.Chunk], cosmetic: String) {
         var texts: [String] = []
         for list in FilterList.all where list.bundled {
             let (data, response) = try await URLSession.shared.data(from: list.url)
             try #require((response as? HTTPURLResponse)?.statusCode == 200, "\(list.id) download failed")
             texts.append(String(decoding: data, as: UTF8.self))
         }
-        return await Task.detached { FilterConverter.chunks(from: texts) }.value
+        return await Task.detached { FilterConverter.convert(texts) }.value
     }
 
     static func lists(allowing hosts: [String] = []) async throws -> [WKContentRuleList] {
         let key = hosts.joined(separator: ",")
         if let lists = compiled[key] { return lists }
-        if converted.isEmpty { converted = try await chunks() }
+        if converted.isEmpty { (converted, cosmetic) = try await convert() }
         var lists: [WKContentRuleList] = []
         for chunk in converted {
             let json = hosts.isEmpty ? chunk.json : FilterConverter.appending(FilterConverter.allowRule(for: hosts), to: chunk.json)
@@ -56,6 +68,46 @@ struct BlockingIntegrationTests {
         }
         compiled[key] = lists
         return lists
+    }
+
+    static func blocking(allowing hosts: [String] = []) async throws -> Blocking {
+        let rules = try await lists(allowing: hosts)
+        return Blocking(rules: rules, cosmetics: GenericCosmetics(text: cosmetic), allowing: hosts)
+    }
+
+    // Elio 0.16: the generic selectors as WebKit rules, matched on every page.
+    static func legacyBlocking() async throws -> Blocking {
+        let rules = try await lists().filter { !$0.identifier.hasPrefix("css") }
+        if let legacy = compiled["legacy"] { return Blocking(rules: rules + legacy) }
+        var lines: [String] = []
+        var off: [String] = []
+        for line in cosmetic.split(separator: "\n") {
+            if line.hasPrefix("@") { off.append("*" + line.dropFirst()); continue }
+            let parts = line.split(separator: "\t", maxSplits: 1)
+            let except = parts.count > 1 ? parts[1].split(separator: ",").map { "*" + $0 } : nil
+            lines.append(FilterConverter.Rule(unlessDomain: except, action: "css-display-none", selector: String(parts[0])).encoded)
+        }
+        if !off.isEmpty { lines.append(FilterConverter.Rule(ifDomain: off, action: "ignore-previous-rules").encoded) }
+        var legacy = [try #require(try await store.compileContentRuleList(forIdentifier: "legacy-generic", encodedContentRuleList: "[" + lines.joined(separator: ",") + "]"))]
+        for chunk in converted where chunk.id.hasPrefix("css") {
+            let json = chunk.json.replacingOccurrences(of: "\"resource-type\":[\"document\"],", with: "")
+            legacy.append(try #require(try await store.compileContentRuleList(forIdentifier: "legacy-" + chunk.id, encodedContentRuleList: json)))
+        }
+        compiled["legacy"] = legacy
+        return Blocking(rules: rules + legacy)
+    }
+
+    static func install(_ blocking: Blocking?, in controller: WKUserContentController) {
+        guard let blocking else { return }
+        blocking.rules.forEach(controller.add)
+        guard let cosmetics = blocking.cosmetics else { return }
+        let allowing = blocking.allowing
+        controller.addScriptMessageHandler(GenericCosmeticsHandler { tokens, first, url in
+            let host = url?.host()?.lowercased() ?? ""
+            if allowing.contains(where: { host == $0 || host.hasSuffix("." + $0) }) { return nil }
+            return cosmetics.reply(tokens: tokens, first: first, url: url)
+        }, contentWorld: GenericCosmetics.world, name: "elioCosmetic")
+        controller.addUserScript(WKUserScript(source: GenericCosmetics.script, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: GenericCosmetics.world))
     }
 
     final class Waiter: NSObject, WKNavigationDelegate {
@@ -66,7 +118,7 @@ struct BlockingIntegrationTests {
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) { finish() }
     }
 
-    static func load(_ url: String, rules: [WKContentRuleList], script: String? = nil, settle: Double = 6, probe: String = "''") async throws -> Page {
+    static func load(_ url: String, blocking: Blocking?, script: String? = nil, settle: Double = 6, probe: String = "''") async throws -> Page {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         configuration.mediaTypesRequiringUserActionForPlayback = .all
@@ -74,7 +126,7 @@ struct BlockingIntegrationTests {
             source: "document.addEventListener('play', (e) => { e.target.muted = true; e.target.pause(); }, true);",
             injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .page
         ))
-        rules.forEach(configuration.userContentController.add)
+        install(blocking, in: configuration.userContentController)
         if let script {
             configuration.userContentController.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .page))
         }
@@ -123,8 +175,8 @@ struct BlockingIntegrationTests {
 
     @Test(arguments: ["https://www.lemonde.fr/", "https://www.marmiton.org/", "https://www.leboncoin.fr/"])
     func newsSites(url: String) async throws {
-        let on = try await Self.load(url, rules: Self.lists())
-        let off = try await Self.load(url, rules: [])
+        let on = try await Self.load(url, blocking: Self.blocking())
+        let off = try await Self.load(url, blocking: nil)
         Self.report("\(url) requests on \(on.requests.count) off \(off.requests.count), ad/tracker on \(on.ads) off \(off.ads), title on «\(on.title)», text on \(on.text) off \(off.text)")
         #expect(!on.title.isEmpty)
         #expect(on.text > 200)
@@ -144,9 +196,9 @@ struct BlockingIntegrationTests {
     @Test(arguments: ["https://www.lemonde.fr/", "https://www.marmiton.org/", "https://www.leboncoin.fr/"])
     func cookieBanners(url: String) async throws {
         let site = URL(string: url)!.host()!.replacingOccurrences(of: "www.", with: "")
-        let off = try await Self.load(url, rules: [], probe: Self.bannerProbe)
-        let on = try await Self.load(url, rules: Self.lists(), probe: Self.bannerProbe)
-        let allowed = try await Self.load(url, rules: Self.lists(allowing: [site]), probe: Self.bannerProbe)
+        let off = try await Self.load(url, blocking: nil, probe: Self.bannerProbe)
+        let on = try await Self.load(url, blocking: Self.blocking(), probe: Self.bannerProbe)
+        let allowed = try await Self.load(url, blocking: Self.blocking(allowing: [site]), probe: Self.bannerProbe)
         Self.report("cookies \(site) off \(off.custom) on \(on.custom) allowed \(allowed.custom), text on \(on.text) off \(off.text)")
         #expect(on.text > 200)
         let banners = {
@@ -162,10 +214,78 @@ struct BlockingIntegrationTests {
         }
     }
 
+    static func specificSelectors(on host: String) -> [String] {
+        converted.filter { $0.id.hasPrefix("css") }.flatMap { chunk -> [String] in
+            let rules = (try? JSONSerialization.jsonObject(with: Data(chunk.json.utf8)) as? [[String: [String: Any]]]) ?? []
+            return rules.compactMap { rule in
+                let domains = (rule["trigger"]?["if-domain"] as? [String] ?? []).map { $0.replacingOccurrences(of: "*", with: "") }
+                guard domains.contains(where: { host == $0 || host.hasSuffix("." + $0) }) else { return nil }
+                return rule["action"]?["selector"] as? String
+            }
+        }
+    }
+
+    // The new hiding (site rules once per page, generic ones after load) must hide what Elio 0.16 hid.
+    @Test(arguments: ["https://www.lemonde.fr/", "https://www.marmiton.org/", "https://www.leboncoin.fr/", "https://www.leparisien.fr/",
+                      "https://www.jeuxvideo.com/"])
+    func hidingMatchesTheOldRules(url: String) async throws {
+        _ = try await Self.lists()
+        let host = URL(string: url)!.host()!
+        let selectors = GenericCosmetics(text: Self.cosmetic).selectors(on: host) + Self.specificSelectors(on: host)
+        let data = try JSONSerialization.data(withJSONObject: selectors)
+        let probe = """
+        JSON.stringify((() => {
+          const seen = new Set();
+          let hidden = 0, shown = 0;
+          for (const selector of \(String(decoding: data, as: UTF8.self))) {
+            let found;
+            try { found = document.querySelectorAll(selector); } catch (e) { continue; }
+            for (const element of found) {
+              if (seen.has(element)) continue;
+              seen.add(element);
+              if (element.getClientRects().length === 0) hidden++; else shown++;
+            }
+          }
+          return {hidden, shown};
+        })())
+        """
+        let off = try await Self.load(url, blocking: nil, probe: probe)
+        let before = try await Self.load(url, blocking: Self.legacyBlocking(), probe: probe)
+        let after = try await Self.load(url, blocking: Self.blocking(), probe: probe)
+        Self.report("hidden \(host) selectors \(selectors.count): off \(off.custom) before \(before.custom) after \(after.custom)")
+        let shown = { (page: Page) in (try? JSONSerialization.jsonObject(with: Data(page.custom.utf8)) as? [String: Int])?["shown"] ?? -1 }
+        #expect(shown(before) == 0)
+        #expect(shown(after) == 0)
+    }
+
+    // What the first page of a launch waits for on the blocker side: looking up the compiled lists, then reading the generic selectors.
+    @Test func startupLookups() async throws {
+        let ids = try await Self.lists().map(\.identifier)
+        let folder = FileManager.default.temporaryDirectory.appending(path: "ElioTests-rules", directoryHint: .isDirectory)
+        var serial: [Double] = []
+        var parallel: [Double] = []
+        for _ in 0..<5 {
+            var start = CACurrentMediaTime()
+            let store = try #require(WKContentRuleListStore(url: folder))
+            for id in ids { _ = try await store.contentRuleList(forIdentifier: id) }
+            serial.append((CACurrentMediaTime() - start) * 1000)
+            start = CACurrentMediaTime()
+            let fresh = try #require(WKContentRuleListStore(url: folder))
+            let tasks = ids.map { id in Task { try? await fresh.contentRuleList(forIdentifier: id) } }
+            for task in tasks { _ = await task.value }
+            parallel.append((CACurrentMediaTime() - start) * 1000)
+        }
+        let text = Self.cosmetic
+        let start = CACurrentMediaTime()
+        let cosmetics = await Task.detached { GenericCosmetics(text: text) }.value
+        let parse = (CACurrentMediaTime() - start) * 1000
+        Self.report("startup lookups ms serial \(serial.map { Int($0) }) parallel \(parallel.map { Int($0) }), generic parse \(Int(parse)) ms for \(cosmetics.count) selectors")
+    }
+
     @Test func allowedSiteLoadsAsWithoutRules() async throws {
         let url = "https://www.marmiton.org/"
-        let on = try await Self.load(url, rules: Self.lists())
-        let allowed = try await Self.load(url, rules: Self.lists(allowing: ["marmiton.org"]))
+        let on = try await Self.load(url, blocking: Self.blocking())
+        let allowed = try await Self.load(url, blocking: Self.blocking(allowing: ["marmiton.org"]))
         Self.report("toggle \(url): ad/tracker blocked \(on.ads), allowed \(allowed.ads)")
         #expect(allowed.ads > on.ads)
     }
@@ -173,8 +293,8 @@ struct BlockingIntegrationTests {
     @Test func adblockTesterScore() async throws {
         let url = "https://adblock-tester.com/"
         let probe = "document.querySelector('.final-score-value')?.textContent.trim()"
-        let on = try await Self.load(url, rules: Self.lists(), settle: 15, probe: probe)
-        let off = try await Self.load(url, rules: [], settle: 15, probe: probe)
+        let on = try await Self.load(url, blocking: Self.blocking(), settle: 15, probe: probe)
+        let off = try await Self.load(url, blocking: nil, settle: 15, probe: probe)
         Self.report("adblock-tester score on \(on.custom) off \(off.custom)")
         #expect(Int(on.custom) ?? 0 > Int(off.custom) ?? 0)
     }
@@ -190,8 +310,8 @@ struct BlockingIntegrationTests {
           host: location.hostname
         })
         """
-        let on = try await Self.load(url, rules: Self.lists(), script: ContentBlocker.youTubeScript, settle: 8, probe: probe)
-        let off = try await Self.load(url, rules: [], settle: 8, probe: probe)
+        let on = try await Self.load(url, blocking: Self.blocking(), script: ContentBlocker.youTubeScript, settle: 8, probe: probe)
+        let off = try await Self.load(url, blocking: nil, settle: 8, probe: probe)
         Self.report("youtube on \(on.custom) off \(off.custom)")
         #expect(on.custom.contains(#""parse":{"playerResponse":{},"x":1}"#))
         #expect(on.custom.contains(#""initial":["videoDetails"]"#))

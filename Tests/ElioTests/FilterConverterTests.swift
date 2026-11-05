@@ -9,6 +9,10 @@ struct FilterConverterTests {
         }
     }
 
+    private func cosmeticLines(_ lines: String...) -> [String] {
+        FilterConverter.convert([lines.joined(separator: "\n")]).cosmetic.split(separator: "\n").map(String.init)
+    }
+
     private func trigger(_ rule: [String: Any]) -> [String: Any] { rule["trigger"] as? [String: Any] ?? [:] }
     private func action(_ rule: [String: Any]) -> [String: Any] { rule["action"] as? [String: Any] ?? [:] }
 
@@ -60,18 +64,19 @@ struct FilterConverterTests {
 
     @Test func documentExceptionAllowsTheWholeSite() {
         let chunks = FilterConverter.chunks(from: ["||a.com^\n@@||site.fr^$document"])
-        #expect(chunks.map(\.id) == ["net-0", "css-0"])
+        #expect(chunks.map(\.id) == ["net-0"])
+        #expect(cosmeticLines("##.ad", "@@||site.fr^$document") == ["@site.fr", ".ad"])
         #expect(chunks.allSatisfy { $0.json.hasSuffix("{\"trigger\":{\"url-filter\":\".*\",\"if-domain\":[\"*site.fr\"]},\"action\":{\"type\":\"ignore-previous-rules\"}}]") })
     }
 
     @Test func cosmetic() {
         let all = rules("##.ad-banner", "example.com,~sub.example.com##.promo", "~lemonde.fr##.pub", "##.kept", "lemonde.fr#@#.kept")
         let css = all.filter { action($0)["type"] as? String == "css-display-none" }
-        let generic = css.first { action($0)["selector"] as? String == ".ad-banner" }
-        #expect(generic.map(trigger)?["url-filter"] as? String == ".*")
-        #expect(css.first { action($0)["selector"] as? String == ".promo" }.map(trigger)?["if-domain"] as? [String] == ["*example.com"])
-        #expect(css.first { action($0)["selector"] as? String == ".pub" }.map(trigger)?["unless-domain"] as? [String] == ["*lemonde.fr"])
-        #expect(css.first { action($0)["selector"] as? String == ".kept" }.map(trigger)?["unless-domain"] as? [String] == ["*lemonde.fr"])
+        #expect(css.map { action($0)["selector"] as? String } == [".promo"])
+        #expect(trigger(css[0])["if-domain"] as? [String] == ["*example.com"])
+        let generic = cosmeticLines("##.ad-banner", "example.com,~sub.example.com##.promo", "~lemonde.fr##.pub", "##.kept", "lemonde.fr#@#.kept",
+                                    "@@||quiet.fr^$generichide")
+        #expect(generic == ["@quiet.fr", ".ad-banner", ".kept\tlemonde.fr", ".pub\tlemonde.fr"])
     }
 
     @Test func cookieListIsBundled() {
@@ -94,12 +99,32 @@ struct FilterConverterTests {
         #expect(all.first.map(trigger)?["load-type"] as? [String] == ["third-party"])
         #expect(allow.map { trigger(all[$0])["if-domain"] as? [String] } == ["*leboncoin.fr"])
         let css = all.filter { action($0)["type"] as? String == "css-display-none" }
-        #expect(css.map { action($0)["selector"] as? String } == ["#didomi-host", "#didomi-popup"])
-        #expect(trigger(css[1])["if-domain"] as? [String] == ["*hd.se"])
+        #expect(css.map { action($0)["selector"] as? String } == ["#didomi-popup"])
+        #expect(trigger(css[0])["if-domain"] as? [String] == ["*hd.se"])
+        #expect(cosmeticLines("###didomi-host", "hd.se###didomi-popup") == ["#didomi-host"])
     }
 
     @Test func genericUnhideDropsTheSelector() {
         #expect(rules("##.gone", "#@#.gone").isEmpty)
+        #expect(cosmeticLines("##.gone", "#@#.gone").isEmpty)
+    }
+
+    @Test func genericSelectorToken() {
+        #expect(GenericCosmetics.token(of: ".ad-banner > div") == ".ad-banner")
+        #expect(GenericCosmetics.token(of: "div#sponsor.box") == "#sponsor")
+        #expect(GenericCosmetics.token(of: "a[href*=\".com/ads\"]") == nil)
+        #expect(GenericCosmetics.token(of: "div > .ad") == nil)
+        #expect(GenericCosmetics.token(of: ":not(.x) .ad") == nil)
+        #expect(GenericCosmetics.token(of: ".ad\\:wide") == nil)
+    }
+
+    @Test func genericHidingFollowsThePage() {
+        let cosmetics = GenericCosmetics(text: "@quiet.fr\n.ad\n#pub\tlemonde.fr\n[data-ad]")
+        #expect(cosmetics.css(for: [".ad", ".other"], first: true, host: "www.example.com") == "[data-ad]{display:none!important}\n.ad{display:none!important}")
+        #expect(cosmetics.css(for: ["#pub"], first: false, host: "www.lemonde.fr").isEmpty)
+        #expect(cosmetics.css(for: ["#pub"], first: false, host: "example.com") == "#pub{display:none!important}")
+        #expect(cosmetics.isOff(on: "news.quiet.fr"))
+        #expect(!cosmetics.isOff(on: "notquiet.fr"))
     }
 
     @Test func chunksStayUnderTheWebKitLimit() {

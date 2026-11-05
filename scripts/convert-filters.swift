@@ -32,11 +32,13 @@ struct ConvertFilters {
             texts.append(text)
         }
         let start = Date()
-        let chunks = FilterConverter.chunks(from: texts)
+        let (chunks, cosmetic) = FilterConverter.convert(texts)
         print(String(format: "converted in %.1f s", Date().timeIntervalSince(start)))
         let store = WKContentRuleListStore(url: cache.appending(path: "store"))!
         try? FileManager.default.removeItem(at: output)
         try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        try cosmetic.write(to: output.appending(path: FilterConverter.cosmeticFile), atomically: true, encoding: .utf8)
+        print("\(FilterConverter.cosmeticFile): \(cosmetic.split(separator: "\n").count) generic selectors and exceptions")
         var failed = false
         for chunk in chunks {
             let count = chunk.json.components(separatedBy: "{\"trigger\"").count - 1

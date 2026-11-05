@@ -12,7 +12,7 @@ import WebKit
        .serialized)
 struct PageLoadBenchmark {
     enum Variant: String, CaseIterable {
-        case baseline, full, noRules, noExtensions, noScripts, noDelegate, noUserAgent, netOnly, cssOnly
+        case baseline, full, noRules, noExtensions, noScripts, noDelegate, noUserAgent, netOnly, cssOnly, legacy, noGeneric
     }
 
     static let sites = [
@@ -79,19 +79,7 @@ struct PageLoadBenchmark {
         }
     }
 
-    private static var rules: [WKContentRuleList] = []
-    private static let ruleFolder = FileManager.default.temporaryDirectory.appending(path: "ElioBench-rules", directoryHint: .isDirectory)
     private static var stores: [UUID] = []
-
-    static func ruleLists() async throws -> [WKContentRuleList] {
-        if !rules.isEmpty { return rules }
-        try? FileManager.default.removeItem(at: ruleFolder)
-        let store = try #require(WKContentRuleListStore(url: ruleFolder))
-        for chunk in try await BlockingIntegrationTests.chunks() {
-            rules.append(try #require(try await store.compileContentRuleList(forIdentifier: chunk.id, encodedContentRuleList: chunk.json)))
-        }
-        return rules
-    }
 
     static func configuration(_ variant: Variant, store: WKWebsiteDataStore) async throws -> WKWebViewConfiguration {
         let configuration = WKWebViewConfiguration()
@@ -111,9 +99,11 @@ struct PageLoadBenchmark {
             ))
         }
         if variant != .noRules {
-            try await ruleLists()
-                .filter { variant == .netOnly ? !$0.identifier.hasPrefix("css") : variant == .cssOnly ? $0.identifier.hasPrefix("css") : true }
-                .forEach(configuration.userContentController.add)
+            var blocking = try await variant == .legacy ? BlockingIntegrationTests.legacyBlocking() : BlockingIntegrationTests.blocking()
+            if variant == .netOnly { blocking.rules.removeAll { $0.identifier.hasPrefix("css") }; blocking.cosmetics = nil }
+            if variant == .noGeneric { blocking.cosmetics = nil }
+            if variant == .cssOnly { blocking.rules.removeAll { !$0.identifier.hasPrefix("css") } }
+            BlockingIntegrationTests.install(blocking, in: configuration.userContentController)
         }
         if variant != .noExtensions {
             configuration.webExtensionController = extensions.controller
@@ -122,7 +112,6 @@ struct PageLoadBenchmark {
     }
 
     private static let extensions = WebExtensions()
-
     static func load(_ url: String, variant: Variant, store: WKWebsiteDataStore) async throws -> Timing {
         let configuration = try await configuration(variant, store: store)
         let frame = NSRect(x: 0, y: 0, width: 1280, height: 900)
@@ -168,11 +157,11 @@ struct PageLoadBenchmark {
     static func format(_ value: Double?) -> String { value.map { String(format: "%.0f", $0) } ?? "" }
 
     @Test func pageLoads() async throws {
-        _ = try await Self.ruleLists()
+        _ = try await BlockingIntegrationTests.legacyBlocking()
         var rows = ["run,site,variant,cache,commit,dcl,load,finish,maxGap,failed"]
         let runs = Int(ProcessInfo.processInfo.environment["ELIO_BENCH_RUNS"] ?? "") ?? 3
         let variants = ProcessInfo.processInfo.environment["ELIO_BENCH_VARIANTS"]?.split(separator: ",").compactMap { Variant(rawValue: String($0)) }
-            ?? Variant.allCases.filter { ![.netOnly, .cssOnly].contains($0) }
+            ?? Variant.allCases.filter { ![.netOnly, .cssOnly, .noGeneric].contains($0) }
         for run in 1...runs {
             let only = ProcessInfo.processInfo.environment["ELIO_BENCH_SITES"]?.split(separator: ",").map(String.init)
             for site in Self.sites where only?.contains(where: site.contains) ?? true {
@@ -195,7 +184,6 @@ struct PageLoadBenchmark {
         }
         try await Task.sleep(for: .seconds(2))
         for id in Self.stores { try? await WKWebsiteDataStore.remove(forIdentifier: id) }
-        try? FileManager.default.removeItem(at: Self.ruleFolder)
     }
 
     // What Store.save() pays on the main thread after every page once visits have piled up.
