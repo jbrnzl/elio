@@ -3,6 +3,7 @@ import Testing
 @testable import Elio
 
 @MainActor
+@Suite(.serialized)
 struct SaveTests {
     private let folder = FileManager.default.temporaryDirectory.appending(path: "ElioTests-save-\(UUID().uuidString)", directoryHint: .isDirectory)
     private var file: URL { folder.appending(path: "fils.json") }
@@ -21,8 +22,14 @@ struct SaveTests {
             store.save()
         }
         #expect(titles().isEmpty)
-        try await Task.sleep(for: .milliseconds(900))
+        var seen: [[String]] = []
+        let deadline = ContinuousClock.now + .seconds(5)
+        while titles() != ["Fil 5"], ContinuousClock.now < deadline {
+            if !titles().isEmpty { seen.append(titles()) }
+            try await Task.sleep(for: .milliseconds(20))
+        }
         #expect(titles() == ["Fil 5"])
+        #expect(seen.isEmpty, "intermediate saves: \(seen)")
     }
 
     @Test func largeHistorySavesOffTheMainThread() async throws {
