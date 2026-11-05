@@ -305,9 +305,6 @@ private struct SpaceButton: View {
                 .grayscale(active || highlighted ? 0 : 1)
                 .opacity(active ? 1 : highlighted ? 0.9 : 0.45)
                 .frame(width: 30, height: 28)
-                .overlay(alignment: .bottomTrailing) {
-                    if !active, let media = store.spaceMedia(space.id) { MediaDot(indicator: media).offset(x: -3, y: -3) }
-                }
                 .background {
                     if active {
                         RoundedRectangle(cornerRadius: 8, style: .continuous)

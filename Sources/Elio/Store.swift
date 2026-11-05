@@ -429,11 +429,6 @@ final class Store {
         sessions[id]?.media.indicator
     }
 
-    func spaceMedia(_ spaceID: UUID) -> MediaIndicator? {
-        MediaIndicator.strongest(fils.lazy.filter { $0.spaceID == spaceID && !$0.isFavorite }.map { self.media($0.id) })
-            .flatMap { $0 == .muted ? nil : $0 }
-    }
-
     func toggleMedia(_ id: UUID) {
         guard let session = sessions[id] else { return }
         if session.media.isCapturing { session.toggleCaptureMute() } else { toggleSound(id) }

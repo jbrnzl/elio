@@ -82,16 +82,6 @@ struct MediaIcon: View {
     }
 }
 
-struct MediaDot: View {
-    let indicator: MediaIndicator
-
-    var body: some View {
-        Circle()
-            .fill(indicator.style)
-            .frame(width: 6, height: 6)
-    }
-}
-
 // Tells each fil when its page plays sound, and mutes it. Web Audio is not seen.
 @MainActor
 final class MediaWatch: NSObject, WKScriptMessageHandler {
