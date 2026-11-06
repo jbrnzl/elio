@@ -63,14 +63,38 @@ struct ElioApp: App {
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1280, height: 820)
-        .commands {
-            CommandGroup(after: .appInfo) {
-                if AppFolder.updatesEnabled {
-                    Button("Rechercher les mises à jour…") { delegate.updater.checkForUpdates(nil) }
-                }
+        .commands { ElioCommands(fallback: store, delegate: delegate) }
+
+        Settings {
+            SettingsView()
+                .environment(store)
+        }
+    }
+}
+
+extension FocusedValues {
+    @Entry var store: Store?
+}
+
+// Menus act on the window in front.
+struct ElioCommands: Commands {
+    @FocusedValue(\.store) private var focused
+    let fallback: Store?
+    let delegate: AppDelegate
+
+    private var store: Store? { focused ?? fallback }
+
+    var body: some Commands {
+        CommandGroup(after: .appInfo) {
+            if AppFolder.updatesEnabled {
+                Button("Rechercher les mises à jour…") { delegate.updater.checkForUpdates(nil) }
+            }
+            if let store {
                 Button("Définir comme navigateur par défaut…") { store.makeDefaultBrowser() }
             }
-            CommandGroup(replacing: .newItem) {
+        }
+        CommandGroup(replacing: .newItem) {
+            if let store {
                 Button("Nouveau fil") { store.toggleCouche(.newFil) }
                     .keyboardShortcut("t")
                 Divider()
@@ -80,7 +104,9 @@ struct ElioApp: App {
                     }
                 }
             }
-            CommandMenu("Espaces") {
+        }
+        CommandMenu("Espaces") {
+            if let store {
                 Button(store.sidebarPinned ? "Masquer la barre latérale" : "Garder la barre latérale") { store.sidebarPinned.toggle() }
                     .keyboardShortcut("s")
                 Button("Épingler ou désépingler la page") { store.togglePin() }
@@ -102,10 +128,14 @@ struct ElioApp: App {
                         .environment(store)
                 }
             }
-            CommandMenu("Extensions") {
+        }
+        CommandMenu("Extensions") {
+            if let store {
                 ExtensionsCommands(extensions: store.extensions, store: store)
             }
-            CommandMenu("Page") {
+        }
+        CommandMenu("Page") {
+            if let store {
                 Button("Rechercher dans la page") { store.toggleFind() }
                 Button("Copier l’adresse") { store.copyURL() }
                     .keyboardShortcut("c", modifiers: [.command, .shift])
@@ -126,7 +156,9 @@ struct ElioApp: App {
                 Button("Taille réelle") { store.zoom(nil) }
                     .keyboardShortcut("0")
             }
-            CommandGroup(after: .sidebar) {
+        }
+        CommandGroup(after: .sidebar) {
+            if let store {
                 Divider()
                 Button(store.split == nil ? "Vue partagée" : "Quitter la vue partagée") { store.toggleSplit() }
                     .keyboardShortcut("n", modifiers: [.command, .option])
@@ -135,7 +167,9 @@ struct ElioApp: App {
                 Button("Échanger les côtés") { store.swapSplitSides() }
                     .disabled(store.split == nil)
             }
-            CommandMenu("Navigation") {
+        }
+        CommandMenu("Navigation") {
+            if let store {
                 Button("Couche d’intention") { store.toggleCouche() }
                     .keyboardShortcut("k")
                 Button("Changer de page") { store.toggleCouche() }
@@ -155,17 +189,14 @@ struct ElioApp: App {
                     .keyboardShortcut("h", modifiers: [.command, .shift])
                     .disabled(!(store.activeFil.map(isAwayFromHome) ?? false))
             }
-            CommandGroup(replacing: .help) {
+        }
+        CommandGroup(replacing: .help) {
+            if let store {
                 Button("Visite guidée") { store.startOnboarding() }
                 Divider()
                 Button("Signaler un bug…") { store.feedback = .bug }
                 Button("Proposer une idée…") { store.feedback = .idea }
             }
-        }
-
-        Settings {
-            SettingsView()
-                .environment(store)
         }
     }
 }

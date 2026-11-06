@@ -112,9 +112,43 @@ struct WindowDragArea: NSViewRepresentable {
     func updateNSView(_ nsView: NSView, context: Context) {}
 }
 
+// Reports the window a view lands in.
+struct WindowReader: NSViewRepresentable {
+    let onWindow: (NSWindow?) -> Void
+
+    final class Reader: ClickThroughView {
+        var onWindow: ((NSWindow?) -> Void)?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            onWindow?(window)
+        }
+    }
+
+    func makeNSView(context: Context) -> Reader {
+        let view = Reader()
+        view.onWindow = onWindow
+        return view
+    }
+
+    func updateNSView(_ nsView: Reader, context: Context) { nsView.onWindow = onWindow }
+}
+
 @MainActor
 final class EventMonitor {
     private var tokens: [Any] = []
+
+    // Each window's monitors act on events from that window, its sheets and popovers; others belong to another window.
+    static func handles(_ eventWindow: NSWindow?, own: NSWindow?) -> Bool {
+        guard let own else { return true }
+        guard let eventWindow else { return own.isKeyWindow }
+        var window: NSWindow? = eventWindow
+        while let current = window {
+            if current === own { return true }
+            window = current.parent ?? current.sheetParent
+        }
+        return false
+    }
 
     func install(_ store: Store) {
         guard tokens.isEmpty else { return }
@@ -126,7 +160,7 @@ final class EventMonitor {
             let digitKeyCodes: [UInt16: Int] = [18: 1, 19: 2, 20: 3, 21: 4, 23: 5, 22: 6, 26: 7, 28: 8, 25: 9]
             let digit = digitKeyCodes[code]
             let consumed = MainActor.assumeIsolated { () -> Bool in
-                guard let store else { return false }
+                guard let store, Self.handles(event.window, own: store.window) else { return false }
                 if store.peek != nil && !store.coucheVisible {
                     if code == 53 || (flags == .command && key == "w") {
                         store.closePeek()
@@ -146,7 +180,7 @@ final class EventMonitor {
                     return true
                 }
                 if flags == .command && key == "z" && !store.coucheVisible && store.canReopen {
-                    let responder = NSApp.keyWindow?.firstResponder
+                    let responder = event.window?.firstResponder
                     if responder is NSTextView { return false }
                     if let webView = store.activeSession?.webView, let view = responder as? NSView,
                        view === webView || view.isDescendant(of: webView) {
@@ -234,7 +268,10 @@ final class EventMonitor {
             tokens.append(keys)
         }
         if let modifiers = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged, handler: { [weak store] event in
-            if !event.modifierFlags.contains(.control) { MainActor.assumeIsolated { store?.endCycle() } }
+            MainActor.assumeIsolated {
+                guard let store, Self.handles(event.window, own: store.window), !event.modifierFlags.contains(.control) else { return }
+                store.endCycle()
+            }
             return event
         }) {
             tokens.append(modifiers)
@@ -243,7 +280,7 @@ final class EventMonitor {
             let delta = event.scrollingDeltaY
             let step: CGFloat = event.hasPreciseScrollingDeltas ? 36 : 1
             let consumed = MainActor.assumeIsolated { () -> Bool in
-                guard let store else { return false }
+                guard let store, Self.handles(event.window, own: store.window) else { return false }
                 if !store.showFrise { return store.swipeSpaces(with: event) }
                 guard !store.coucheVisible else { return false }
                 store.scrollAccumulator += delta
@@ -260,7 +297,7 @@ final class EventMonitor {
         if let pointer = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged], handler: { [weak store] event in
             let location = event.locationInWindow
             MainActor.assumeIsolated {
-                guard let store else { return }
+                guard let store, Self.handles(event.window, own: store.window) else { return }
                 // The bar belongs to the page: high over the sidebar does not count. Once shown, it stays while the pointer is on it.
                 let overSidebar = store.sidebarVisible && location.x < store.sidebarWidth
                 let fromTop = (event.window?.contentView?.bounds.height ?? 0) - location.y
@@ -289,7 +326,7 @@ final class EventMonitor {
             let button = event.buttonNumber
             if button == 2 {
                 let closed = MainActor.assumeIsolated {
-                    guard let store, let id = store.hoveredFilID else { return false }
+                    guard let store, Self.handles(event.window, own: store.window), let id = store.hoveredFilID else { return false }
                     store.hoveredFilID = nil
                     store.archive(id)
                     return true
@@ -297,11 +334,12 @@ final class EventMonitor {
                 return closed ? nil : event
             }
             guard button == 3 || button == 4 else { return event }
-            MainActor.assumeIsolated {
-                guard let webView = store?.activeSession?.webView else { return }
+            let handled = MainActor.assumeIsolated {
+                guard let store, Self.handles(event.window, own: store.window), let webView = store.activeSession?.webView else { return false }
                 if button == 3 { webView.goBack() } else { webView.goForward() }
+                return true
             }
-            return nil
+            return handled ? nil : event
         }) {
             tokens.append(sideButtons)
         }
@@ -309,7 +347,7 @@ final class EventMonitor {
             let phase = event.phase
             let delta = event.magnification
             MainActor.assumeIsolated {
-                guard let store else { return }
+                guard let store, Self.handles(event.window, own: store.window) else { return }
                 if phase == .began {
                     store.pinch = 0
                     store.pinchHandled = false

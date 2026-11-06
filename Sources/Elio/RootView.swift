@@ -203,6 +203,8 @@ struct RootView: View {
             }
         }
         .background(OpeningTrigger(store: store))
+        .background(WindowReader { store.window = $0 })
+        .focusedSceneValue(\.store, store)
         .sheet(item: Bindable(store).feedback, onDismiss: { store.feedbackContext = nil }) {
             FeedbackView(kind: $0, context: store.feedbackContext).environment(store)
         }
