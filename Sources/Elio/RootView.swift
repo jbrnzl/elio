@@ -204,6 +204,9 @@ struct RootView: View {
         }
         .background(OpeningTrigger(store: store))
         .background(WindowReader { store.window = $0 })
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { note in
+            if !store.isPrivate, let window = store.window, note.object as? NSWindow === window { store.extensions.windowFocused(store) }
+        }
         .focusedSceneValue(\.store, store)
         .sheet(item: Bindable(store).feedback, onDismiss: { store.feedbackContext = nil }) {
             FeedbackView(kind: $0, context: store.feedbackContext).environment(store)
@@ -211,7 +214,7 @@ struct RootView: View {
         .onChange(of: store.activeID) { previous, _ in
             if let peek = store.peek, peek.sourceID != store.activeID, peek.sourceID != store.split?.otherID { store.closePeek() }
             LoginAssistant.shared.dismiss()
-            store.extensions.activeChanged(from: previous)
+            if !store.isPrivate { store.extensions.activeChanged(in: store, from: previous) }
             store.splitActiveChanged(from: previous)
             PictureInPicture.shared.activeChanged(from: previous.flatMap { store.sessions[$0] }, to: store.activeSession, partner: store.splitPartner)
         }

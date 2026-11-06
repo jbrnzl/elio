@@ -84,4 +84,14 @@ struct LibraryTests {
         #expect(relaunched.library.restoringWindows.map(\.activeID) == [second.id])
         #expect(relaunched.library.restoringWindows.map(\.activeSpaceID) == [space.id])
     }
+
+    @Test func extensionsSeeEachTabInTheWindowShowingIt() {
+        let (a, b, first, second) = twoWindows()
+        b.activate(first.id)
+        let extensions = WebExtensions(persistent: false)
+        extensions.library = a.library
+        let firstTab = extensions.tab(for: a.sessions[first.id]!), secondTab = extensions.tab(for: a.sessions[second.id]!)
+        #expect(extensions.window(of: firstTab) === extensions.window(for: b))
+        #expect(extensions.window(of: secondTab) === extensions.window(for: a))
+    }
 }

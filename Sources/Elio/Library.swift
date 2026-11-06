@@ -81,10 +81,12 @@ final class Library {
     func register(_ store: Store) {
         windowRefs.removeAll { $0.store == nil || $0.store === store }
         windowRefs.append(WeakWindow(store: store))
+        if started && !isPrivate { extensions.windowOpened(store) }
     }
 
     func unregister(_ store: Store) {
         windowRefs.removeAll { $0.store == nil || $0.store === store }
+        if started && !isPrivate { extensions.windowClosed(store) }
     }
 
     func windows(including store: Store) -> [Store] {

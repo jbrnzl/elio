@@ -25,7 +25,8 @@ final class WebExtensions: NSObject, WKWebExtensionControllerDelegate {
     @ObservationIgnored private var ready = false
     @ObservationIgnored private var waiting: [() -> Void] = []
     @ObservationIgnored private var tabs: [UUID: ExtensionTab] = [:]
-    @ObservationIgnored private lazy var window = ExtensionWindow(extensions: self)
+    // One per Elio window, as extensions see them.
+    @ObservationIgnored private var windows: [ObjectIdentifier: ExtensionWindow] = [:]
     @ObservationIgnored private var managerWindow: NSWindow?
     @ObservationIgnored private var pageWindows: [String: NSWindow] = [:]
     @ObservationIgnored private var asking: [String: Task<Bool, Never>] = [:]
@@ -470,9 +471,35 @@ final class WebExtensions: NSObject, WKWebExtensionControllerDelegate {
         store?.activeSession.map(tab(for:))
     }
 
-    func activeChanged(from previous: UUID?) {
-        guard let tab = activeTab else { return }
+    func activeChanged(in store: Store, from previous: UUID?) {
+        guard let tab = store.activeSession.map(tab(for:)) else { return }
         controller.didActivateTab(tab, previousActiveTab: previous.flatMap { tabs[$0] })
+    }
+
+    func window(for store: Store) -> ExtensionWindow {
+        if let window = windows[ObjectIdentifier(store)] { return window }
+        let window = ExtensionWindow(store: store, extensions: self)
+        windows[ObjectIdentifier(store)] = window
+        return window
+    }
+
+    func windowOpened(_ store: Store) {
+        controller.didOpenWindow(window(for: store))
+    }
+
+    func windowClosed(_ store: Store) {
+        guard let window = windows.removeValue(forKey: ObjectIdentifier(store)) else { return }
+        controller.didCloseWindow(window)
+    }
+
+    func windowFocused(_ store: Store) {
+        controller.didFocusWindow(window(for: store))
+    }
+
+    // A tab belongs to the window showing it; the others to the window in front.
+    func window(of tab: ExtensionTab) -> ExtensionWindow? {
+        guard let library else { return nil }
+        return (library.window(showing: tab.session.filID) ?? library.frontWindow).map(window(for:))
     }
 
     func action(for context: WKWebExtensionContext) -> WKWebExtension.Action? {
@@ -534,11 +561,11 @@ final class WebExtensions: NSObject, WKWebExtensionControllerDelegate {
     // MARK: Delegate
 
     func webExtensionController(_ controller: WKWebExtensionController, openWindowsFor extensionContext: WKWebExtensionContext) -> [any WKWebExtensionWindow] {
-        [window]
+        (library?.windows ?? []).map(window(for:))
     }
 
     func webExtensionController(_ controller: WKWebExtensionController, focusedWindowFor extensionContext: WKWebExtensionContext) -> (any WKWebExtensionWindow)? {
-        window
+        store.map(window(for:))
     }
 
     func webExtensionController(_ controller: WKWebExtensionController, openNewTabUsing configuration: WKWebExtension.TabConfiguration,
@@ -633,17 +660,25 @@ final class WebExtensions: NSObject, WKWebExtensionControllerDelegate {
 
 @MainActor
 final class ExtensionWindow: NSObject, WKWebExtensionWindow {
+    weak var store: Store?
     weak var extensions: WebExtensions?
 
-    init(extensions: WebExtensions) { self.extensions = extensions }
+    init(store: Store, extensions: WebExtensions) {
+        self.store = store
+        self.extensions = extensions
+    }
 
-    func tabs(for context: WKWebExtensionContext) -> [any WKWebExtensionTab] { extensions?.openTabs ?? [] }
-    func activeTab(for context: WKWebExtensionContext) -> (any WKWebExtensionTab)? { extensions?.activeTab }
+    func tabs(for context: WKWebExtensionContext) -> [any WKWebExtensionTab] {
+        guard let extensions else { return [] }
+        return extensions.openTabs.filter { extensions.window(of: $0) === self }
+    }
+
+    func activeTab(for context: WKWebExtensionContext) -> (any WKWebExtensionTab)? { store?.activeSession.flatMap { extensions?.tab(for: $0) } }
     func windowType(for context: WKWebExtensionContext) -> WKWebExtension.WindowType { .normal }
     func windowState(for context: WKWebExtensionContext) -> WKWebExtension.WindowState { .normal }
     func isPrivate(for context: WKWebExtensionContext) -> Bool { false }
-    func frame(for context: WKWebExtensionContext) -> CGRect { extensions?.activeTab?.session.webView.window?.frame ?? .zero }
-    func screenFrame(for context: WKWebExtensionContext) -> CGRect { extensions?.activeTab?.session.webView.window?.screen?.frame ?? .zero }
+    func frame(for context: WKWebExtensionContext) -> CGRect { store?.window?.frame ?? .zero }
+    func screenFrame(for context: WKWebExtensionContext) -> CGRect { store?.window?.screen?.frame ?? .zero }
 }
 
 @MainActor
@@ -657,11 +692,12 @@ final class ExtensionTab: NSObject, WKWebExtensionTab {
     }
 
     func window(for context: WKWebExtensionContext) -> (any WKWebExtensionWindow)? {
-        extensions.flatMap { $0.controller.delegate?.webExtensionController?($0.controller, focusedWindowFor: context) }
+        extensions?.window(of: self)
     }
 
     func indexInWindow(for context: WKWebExtensionContext) -> Int {
-        extensions?.openTabs.firstIndex { $0 === self } ?? 0
+        guard let extensions else { return 0 }
+        return extensions.openTabs.filter { extensions.window(of: $0) === extensions.window(of: self) }.firstIndex { $0 === self } ?? 0
     }
 
     func webView(for context: WKWebExtensionContext) -> WKWebView? { session.webView }
