@@ -121,7 +121,8 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
             onOpenBeside?(url)
             return nil
         }
-        if navigationAction.modifierFlags.contains(.command), let url = navigationAction.request.url {
+        if navigationAction.modifierFlags.contains(.command) || (webView as? PageWebView)?.takeMenuNewFil() == true,
+           let url = navigationAction.request.url {
             onOpenInNewFil?(url)
             return nil
         }
@@ -151,6 +152,12 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
+        download.delegate = downloads
+    }
+
+    // « Télécharger le fichier lié » and « Télécharger l’image » hand their download here, not to the public callbacks.
+    @objc(_webView:contextMenuDidCreateDownload:)
+    func _webView(_ webView: WKWebView, contextMenuDidCreateDownload download: WKDownload) {
         download.delegate = downloads
     }
 
@@ -239,8 +246,42 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
 
 // Adds Elio's own entries to a page's right-click menu.
 final class PageWebView: WKWebView {
+    static let newWindowItems: Set<String> = ["WKMenuItemIdentifierOpenLinkInNewWindow", "WKMenuItemIdentifierOpenImageInNewWindow",
+                                              "WKMenuItemIdentifierOpenMediaInNewWindow", "WKMenuItemIdentifierOpenFrameInNewWindow"]
+    private var menuNewFilUntil: Date?
+
+    private struct Forward {
+        let target: AnyObject?
+        let action: Selector?
+    }
+
+    // Elio has one window: WebKit's « new window » items open a new fil in the background instead, like ⌘-click.
+    func adapt(_ menu: NSMenu) {
+        for item in menu.items where item.identifier.map({ Self.newWindowItems.contains($0.rawValue) }) == true {
+            item.title = item.identifier?.rawValue == "WKMenuItemIdentifierOpenLinkInNewWindow" ? "Ouvrir le lien dans un nouveau fil"
+                : item.identifier?.rawValue == "WKMenuItemIdentifierOpenImageInNewWindow" ? "Ouvrir l’image dans un nouveau fil"
+                : item.identifier?.rawValue == "WKMenuItemIdentifierOpenMediaInNewWindow" ? "Ouvrir la vidéo dans un nouveau fil"
+                : "Ouvrir le cadre dans un nouveau fil"
+            item.representedObject = Forward(target: item.target, action: item.action)
+            item.target = self
+            item.action = #selector(openInNewFilFromMenu(_:))
+        }
+    }
+
+    @objc func openInNewFilFromMenu(_ sender: NSMenuItem) {
+        guard let forward = sender.representedObject as? Forward, let action = forward.action else { return }
+        menuNewFilUntil = .now + 2
+        NSApp.sendAction(action, to: forward.target, from: sender)
+    }
+
+    func takeMenuNewFil() -> Bool {
+        defer { menuNewFilUntil = nil }
+        return menuNewFilUntil.map { $0 > .now } ?? false
+    }
+
     override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
         super.willOpenMenu(menu, with: event)
+        adapt(menu)
         guard let url, url.scheme?.hasPrefix("http") == true, url.host()?.hasSuffix("translate.goog") == false else { return }
         let language = Locale.current.language.languageCode?.identifier ?? "fr"
         let name = Locale.current.localizedString(forLanguageCode: language) ?? language

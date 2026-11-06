@@ -4,10 +4,10 @@ import WebKit
 @MainActor
 final class DownloadManager: NSObject, WKDownloadDelegate {
     var onEvent: ((String, URL?) -> Void)?
+    var folder = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
     private var destinations: [ObjectIdentifier: URL] = [:]
 
     func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String) async -> URL? {
-        let folder = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
         let name = suggestedFilename.isEmpty ? "Téléchargement" : suggestedFilename
         let base = (name as NSString).deletingPathExtension
         let ext = (name as NSString).pathExtension
