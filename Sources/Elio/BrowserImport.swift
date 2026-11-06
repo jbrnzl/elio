@@ -254,6 +254,7 @@ enum BrowserImport {
     }
 
     private static func keychainPassword(service: String, account: String) -> Data? {
+        guard Keychain.allowed() else { return nil }
         let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
                                     kSecAttrAccount as String: account, kSecReturnData as String: true]
         var result: AnyObject?

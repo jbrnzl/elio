@@ -67,6 +67,7 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
     }
 
     nonisolated static func keychainKey() -> SymmetricKey? {
+        guard Keychain.allowed() else { return nil }
         let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "Elio session cookies",
                                     kSecAttrAccount as String: "key"]
         var result: AnyObject?

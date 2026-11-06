@@ -12,6 +12,7 @@ enum PasswordVault {
     private static let kind = "Mot de passe Elio"
 
     static func save(server: String, account: String, password: String) {
+        guard Keychain.allowed() else { return }
         let match: [String: Any] = [kSecClass as String: kSecClassInternetPassword, kSecAttrServer as String: server,
                                     kSecAttrAccount as String: account, kSecAttrDescription as String: kind]
         let value = Data(password.utf8)
@@ -24,6 +25,7 @@ enum PasswordVault {
     }
 
     static func all() -> [Login] {
+        guard Keychain.allowed() else { return [] }
         let query: [String: Any] = [kSecClass as String: kSecClassInternetPassword, kSecAttrDescription as String: kind,
                                     kSecMatchLimit as String: kSecMatchLimitAll, kSecReturnAttributes as String: true]
         var result: AnyObject?
@@ -48,6 +50,7 @@ enum PasswordVault {
     }
 
     static func password(for login: Login) -> String? {
+        guard Keychain.allowed() else { return nil }
         let query: [String: Any] = [kSecClass as String: kSecClassInternetPassword, kSecAttrServer as String: login.server,
                                     kSecAttrAccount as String: login.account, kSecAttrDescription as String: kind,
                                     kSecReturnData as String: true]
@@ -57,6 +60,7 @@ enum PasswordVault {
     }
 
     static func delete(_ login: Login) {
+        guard Keychain.allowed() else { return }
         let query: [String: Any] = [kSecClass as String: kSecClassInternetPassword, kSecAttrServer as String: login.server,
                                     kSecAttrAccount as String: login.account, kSecAttrDescription as String: kind]
         SecItemDelete(query as CFDictionary)
