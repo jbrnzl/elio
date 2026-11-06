@@ -24,6 +24,18 @@ final class SidebarDrag {
     @ObservationIgnored private var spring: Task<Void, Never>?
     @ObservationIgnored private var springTarget: Item?
     static let springDelay: Duration = .milliseconds(600)
+    // Carried against the sidebar's left or right edge, the fil goes to the previous or next space, then on, space after space.
+    static let edgeZone: CGFloat = 24
+    static let edgeDwell: Duration = .milliseconds(350)
+    static let edgeRepeat: Duration = .milliseconds(600)
+    @ObservationIgnored private var edgeStepping: Task<Void, Never>?
+    @ObservationIgnored private var edge: Int?
+
+    static func edgeStep(at x: CGFloat, width: CGFloat, zone: CGFloat = edgeZone) -> Int? {
+        if x < zone { return -1 }
+        if x > width - zone && x <= width { return 1 }
+        return nil
+    }
     var frames: [Item: CGRect] = [:]
     // The visible part of the scrolling list: rows scrolled out of sight are not targets.
     var listFrame = CGRect.infinite
@@ -59,6 +71,8 @@ final class SidebarDrag {
             store.holdSaves = true
             pickedOrder = store.fils
             pickedSize = picked.value.size
+            // A fil picked up near an edge must leave it before that edge counts.
+            edge = Self.edgeStep(at: value.startLocation.x, width: store.sidebarWidth)
             if case .fil(let id) = picked.key { pickedFrom = (store.fils.first { $0.id == id }?.spaceID, store.profile(of: id)) }
             dragged = picked.key
         }
@@ -70,6 +84,7 @@ final class SidebarDrag {
             ?? (listFrame.contains(location) ? under.first : nil)
         hovered = target
         springIfHeld(over: target, store: store)
+        stepIfAtEdge(store: store)
         // Right after a move the frames still describe the old order; wait for the new layout before aiming again.
         guard target != lastTarget, Date.now.timeIntervalSince(lastMove) > 0.12 else { return }
         lastTarget = target
@@ -90,10 +105,27 @@ final class SidebarDrag {
         }
     }
 
+    private func stepIfAtEdge(store: Store) {
+        let step = Self.edgeStep(at: location.x, width: store.sidebarWidth)
+        guard step != edge else { return }
+        edge = step
+        edgeStepping?.cancel()
+        guard case .fil = dragged, let step, store.spaces.count > 1 else { return }
+        edgeStepping = Task { [weak self] in
+            try? await Task.sleep(for: Self.edgeDwell)
+            while !Task.isCancelled, let self, dragged != nil, edge == step {
+                store.stepSpace(step)
+                try? await Task.sleep(for: Self.edgeRepeat)
+            }
+        }
+    }
+
     func ended(store: Store) {
         ignoring = false
         spring?.cancel()
         springTarget = nil
+        edgeStepping?.cancel()
+        edge = nil
         guard let item = dragged else { return }
         if case .fil(let id) = item, let pageSide {
             store.fils = Self.undoMoves(of: id, in: store.fils, before: pickedOrder)
