@@ -32,6 +32,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
+    func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
+        let menu = NSMenu()
+        for (title, id) in [("Nouvelle fenêtre", "main"), ("Nouvelle fenêtre privée", "private")] {
+            let item = NSMenuItem(title: title, action: #selector(openWindowFromDock(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = id
+            menu.addItem(item)
+        }
+        return menu
+    }
+
+    @objc private func openWindowFromDock(_ item: NSMenuItem) {
+        guard let id = item.representedObject as? String else { return }
+        WindowOpener.open(id)
+        NSApp.activate()
+    }
+
     func application(_ application: NSApplication, open urls: [URL]) {
         guard let window = library?.frontWindow else {
             pendingURLs += urls
