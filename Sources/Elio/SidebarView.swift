@@ -28,7 +28,7 @@ struct SidebarView: View {
                                 FolderSection(folder: folder, pins: pins).id(folder.id)
                             }
                         }
-                        if store.sidebarEntries.isEmpty {
+                        if store.sidebarEntries.isEmpty && !store.isPrivate {
                             Text("Glisse un onglet ici pour l’épingler")
                                 .font(.system(size: 12))
                                 .foregroundStyle(.tertiary)
@@ -144,7 +144,10 @@ struct SidebarView: View {
             .padding(.leading, store.windowButtons.trailing + 4)
             .padding(.top, max(0, store.windowButtons.center - 14))
 
-            if let space = store.activeSpace {
+            if store.isPrivate {
+                PrivateHeader()
+                    .padding(.leading, sidebarEdge)
+            } else if let space = store.activeSpace {
                 SpaceHeader(space: space)
                     .id(space.id)
                     .padding(.leading, sidebarEdge)
@@ -152,7 +155,7 @@ struct SidebarView: View {
         }
         .padding(.trailing, sidebarEdge)
         .padding(.bottom, 12)
-        .contextMenu { SpaceMenu(space: store.activeSpace) }
+        .contextMenu { if !store.isPrivate { SpaceMenu(space: store.activeSpace) } }
     }
 
     private var favoritesGrid: some View {
@@ -175,20 +178,22 @@ struct SidebarView: View {
 
     private var spacesBar: some View {
         HStack(spacing: 4) {
-            ForEach(Array(store.spaces.enumerated()), id: \.element.id) { index, space in
+            ForEach(Array(store.spaces.enumerated()).filter { _ in !store.isPrivate }, id: \.element.id) { index, space in
                 SpaceButton(space: space, active: space.id == store.activeSpaceID, ns: spacesNS) {
                     hint = SpaceHint(space: space.id)
                 }
                 .anchorPreference(key: SpaceButtonAnchors.self, value: .bounds) { [space.id: $0] }
                 .help(index < 9 ? "\(space.name) (⌃\(index + 1))" : space.name)
             }
-            Button { store.newSpace() } label: {
-                Image(systemName: "plus")
-                    .font(.system(size: 14))
-                    .foregroundStyle(.secondary)
+            if !store.isPrivate {
+                Button { store.newSpace() } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 14))
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(IconButtonStyle(width: 30, height: 28))
+                .help("Nouvel espace")
             }
-            .buttonStyle(IconButtonStyle(width: 30, height: 28))
-            .help("Nouvel espace")
             Spacer(minLength: 0)
             Button { store.feedback = .bug } label: {
                 Image(systemName: "ladybug")
@@ -340,6 +345,31 @@ private struct SpaceButton: View {
 }
 
 private let spaceEmojis = Array("🪐🏠💼📚🎨🎮🎵🎬✈️🌍🍳🛒💡🧪🔬💻📷⚽️🏃🌱🐶❤️⭐️🔥🚀🎓💰🗂️🧘🎉☕️🌙").map(String.init)
+
+// Stands where the space would be: says the window keeps nothing.
+private struct PrivateHeader: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "eyeglasses")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 28, height: 28)
+                    .background(Store.privateSpaceColor.color, in: .rect(cornerRadius: 8, style: .continuous))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Navigation privée")
+                        .font(.system(size: 15, weight: .bold))
+                    Text("Rien n’est gardé à la fermeture")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+                .lineLimit(1)
+            }
+            .padding(.leading, rowInset - 4)
+            Divider().padding(.horizontal, 4)
+        }
+    }
+}
 
 private struct SpaceHeader: View {
     @Environment(Store.self) private var store

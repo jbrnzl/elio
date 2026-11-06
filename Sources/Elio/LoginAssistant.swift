@@ -26,7 +26,11 @@ final class LoginAssistant: NSObject, WKScriptMessageHandler {
     var offer: Offer?
     var saveOffer: SaveOffer?
 
-    func install(in controller: WKUserContentController) {
+    // Private pages fill saved logins but never offer to save new ones.
+    @ObservationIgnored private let readOnly = NSHashTable<WKUserContentController>.weakObjects()
+
+    func install(in controller: WKUserContentController, saving: Bool = true) {
+        if !saving { readOnly.add(controller) }
         controller.addUserScript(WKUserScript(source: Self.script, injectionTime: .atDocumentEnd, forMainFrameOnly: false, in: Self.world))
         controller.add(self, contentWorld: Self.world, name: "elioLogin")
     }
@@ -46,6 +50,7 @@ final class LoginAssistant: NSObject, WKScriptMessageHandler {
                 offer = Offer(host: host, logins: logins, webView: message.webView, frame: message.frameInfo)
             }
         case "submit":
+            if let controller = message.webView?.configuration.userContentController, readOnly.contains(controller) { return }
             let account = body["username"] as? String ?? ""
             guard let password = body["password"] as? String, !password.isEmpty else { return }
             let known = PasswordVault.logins(for: host).first { $0.account == account }

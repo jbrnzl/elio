@@ -148,7 +148,7 @@ struct PictureInPictureTests {
         let pip = PictureInPicture()
         let (webView, window) = makeWebView(pip)
         store.library.register(store)
-        pip.library = store.library
+        pip.libraries.add(store.library)
         var forward = 0
         pip.bringForward = { forward += 1 }
         let configuration = webView.configuration

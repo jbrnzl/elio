@@ -71,18 +71,18 @@ final class Store {
     var peek: Peek?
     // Only the first window keeps its splits across launches.
     var splits = Split.saved() {
-        didSet { if splits != oldValue && library.windows.first === self { Split.save(splits) } }
+        didSet { if splits != oldValue && library.windows.first === self && !isPrivate { Split.save(splits) } }
     }
     // Below 224 the window buttons and the four header buttons no longer fit.
     static let sidebarWidths: ClosedRange<CGFloat> = 224...440
     static let defaultSidebarWidth: CGFloat = 264
     var sidebarWidth = (UserDefaults.standard.object(forKey: "sidebarWidth") as? Double)
         .map { min(max(CGFloat($0), Store.sidebarWidths.lowerBound), Store.sidebarWidths.upperBound) } ?? Store.defaultSidebarWidth {
-        didSet { UserDefaults.standard.set(Double(sidebarWidth), forKey: "sidebarWidth") }
+        didSet { if !isPrivate { UserDefaults.standard.set(Double(sidebarWidth), forKey: "sidebarWidth") } }
     }
     var sidebarPinned = UserDefaults.standard.bool(forKey: "sidebarPinned") {
         didSet {
-            UserDefaults.standard.set(sidebarPinned, forKey: "sidebarPinned")
+            if !isPrivate { UserDefaults.standard.set(sidebarPinned, forKey: "sidebarPinned") }
             if sidebarPinned { onboard(.sidebarRevealed) }
         }
     }
@@ -176,7 +176,9 @@ final class Store {
         guard live else { return }
         let first = !library.started
         library.register(self)
-        if first {
+        if library.isPrivate {
+            startPrivate()
+        } else if first {
             startLibrary()
         } else {
             splits = [:]
@@ -186,7 +188,7 @@ final class Store {
             activeID = saved?.activeID.flatMap { id in fils.contains { $0.id == id && !$0.archived } ? id : nil }
         }
         if let id = activeID { _ = session(for: id) }
-        if first && !UserDefaults.standard.bool(forKey: Self.onboardingKey) {
+        if first && !isPrivate && !UserDefaults.standard.bool(forKey: Self.onboardingKey) {
             onboardingStep = .welcome
         } else if fils.isEmpty || activeID == nil && !first {
             coucheMode = .newFil
@@ -219,6 +221,33 @@ final class Store {
                 if let file { NSWorkspace.shared.activateFileViewerSelecting([file]) }
             }
         }
+    }
+
+    var isPrivate: Bool { library.isPrivate }
+    static let privateSpaceColor = SpaceColor(red: 0.42, green: 0.32, blue: 0.62)
+
+    // A private window: one space of its own, no saved data, no extensions.
+    private func startPrivate() {
+        library.started = true
+        spaces = [Space(name: "Navigation privée", emoji: "🕶️", color: Self.privateSpaceColor)]
+        activeSpaceID = spaces[0].id
+        library.startNetworkMonitor()
+        startSleepTimer()
+        downloads.onEvent = { [weak self] text, file in
+            self?.showToast(text, actionTitle: file == nil ? nil : "Afficher") {
+                if let file { NSWorkspace.shared.activateFileViewerSelecting([file]) }
+            }
+        }
+    }
+
+    // Closing a private window drops its pages and their data store with it.
+    func closePrivate() {
+        library.unregister(self)
+        sessions = [:]
+        library.configurations = [:]
+        fils = []
+        history = []
+        snapshots = [:]
     }
 
     @ObservationIgnored weak var window: NSWindow?
@@ -311,17 +340,18 @@ final class Store {
     func configuration(for profile: UUID?) -> WKWebViewConfiguration {
         if let existing = configurations[profile] { return existing }
         let configuration = WKWebViewConfiguration()
-        configuration.websiteDataStore = profile.map { WKWebsiteDataStore(forIdentifier: $0) } ?? .default()
+        configuration.websiteDataStore = isPrivate ? .nonPersistent() : profile.map { WKWebsiteDataStore(forIdentifier: $0) } ?? .default()
         configuration.preferences.isElementFullscreenEnabled = true
         // Without Safari's token, sites like Google take Elio for an unknown browser and serve their basic pages.
         configuration.applicationNameForUserAgent = "Version/\(ProcessInfo.processInfo.operatingSystemVersion.majorVersion).0 Safari/605.1.15"
-        LoginAssistant.shared.install(in: configuration.userContentController)
+        LoginAssistant.shared.install(in: configuration.userContentController, saving: !isPrivate)
         MediaWatch.shared.install(in: configuration.userContentController)
         ContentBlocker.shared.install(in: configuration.userContentController)
         PictureInPicture.shared.install(in: configuration, store: self)
+        configurations[profile] = configuration
+        guard !isPrivate else { return configuration }
         notifications.install(in: configuration.userContentController)
         configuration.webExtensionController = extensions.controller
-        configurations[profile] = configuration
         let name = profile.map { "session-cookies-\($0.uuidString).bin" } ?? "session-cookies.bin"
         sessionCookies[profile] = SessionCookies(cookies: configuration.websiteDataStore.httpCookieStore, file: folder.appending(path: name))
         return configuration
@@ -442,7 +472,7 @@ final class Store {
 
     // After a crash, offers to tell what happened; otherwise says once that the feedback ladybug exists.
     func checkLaunch() {
-        guard library.windows.first === self else { return }
+        guard library.windows.first === self, !isPrivate else { return }
         let crash = Diagnostics.crashSinceLastLaunch()
         let announced = UserDefaults.standard.bool(forKey: "feedbackAnnounced")
         guard crash != nil || !announced else { return }
@@ -599,14 +629,15 @@ final class Store {
         fils[i].visits.append(Visit(url: url, title: title, date: .now))
         let entryID = logHistory(filID: s.filID, url: url, title: title)
         save()
+        Task {
+            try? await Task.sleep(for: .milliseconds(700))
+            await snapshot(s.filID, entry: entryID, expecting: url)
+        }
+        guard !isPrivate else { return }
         Task { await Favicons.shared.harvest(from: s.webView, expecting: url) }
         Task {
             guard let text = await pageText(of: s), !text.isEmpty, s.webView.url == url else { return }
             pages.record(HistoryEntry(id: entryID, filID: s.filID, url: url, title: title, date: .now), text: text)
-        }
-        Task {
-            try? await Task.sleep(for: .milliseconds(700))
-            await snapshot(s.filID, entry: entryID, expecting: url)
         }
     }
 
@@ -866,6 +897,8 @@ final class Store {
             toggleSplit()
         case .reopenSession:
             reopenLastSession()
+        case .privateWindow:
+            WindowOpener.open("private")
         case .pictureInPicture:
             togglePictureInPicture()
         }
@@ -982,6 +1015,11 @@ final class Store {
                 CoucheRow(id: "feedback-\(kind.rawValue)", icon: kind == .bug ? "ladybug" : "lightbulb", title: kind.title,
                           detail: "Envoyé directement à Johann", badge: "Retour", action: .feedback(kind))
             }, at: 0)
+        }
+        let privateWords = ["prive", "privee", "incognito", "private", "fenetre"]
+        if words.contains(where: { word in word.count >= 4 && privateWords.contains { $0.hasPrefix(word) } }) {
+            rows.insert(CoucheRow(id: "private-window", icon: "eyeglasses", title: "Nouvelle fenêtre privée",
+                                  detail: "Rien n’est gardé quand tu la fermes", badge: "⇧⌘N", action: .privateWindow), at: 0)
         }
         let engineWords = ["moteur", "engine"]
         if words.contains(where: { word in word.count >= 4 && engineWords.contains { $0.hasPrefix(word) || word.hasPrefix($0) } }) {
@@ -1127,7 +1165,7 @@ final class Store {
         image.draw(in: NSRect(x: 0, y: 0, width: width, height: height))
         NSGraphicsContext.restoreGraphicsState()
         let data = rep.representation(using: .jpeg, properties: [.compressionFactor: 0.8])
-        try? data?.write(to: url)
+        if !isPrivate { try? data?.write(to: url) }
         return data
     }
 
@@ -1178,7 +1216,7 @@ final class Store {
 
     // Changes come in bursts (a page load saves several times): write once they settle, in order, off the main thread.
     func save() {
-        guard !holdSaves else { return }
+        guard !holdSaves, !isPrivate else { return }
         pendingSave?.cancel()
         pendingSave = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(500))
@@ -1194,6 +1232,7 @@ final class Store {
     }
 
     private func write(wait: Bool) {
+        guard !isPrivate else { return }
         let main = library.windows.first ?? self
         let saved = Saved(fils: fils, activeID: main.activeID, history: history, spaces: spaces, folders: folders,
                           activeSpaceID: main.activeSpaceID, profileIDs: profileIDs,

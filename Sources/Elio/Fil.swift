@@ -138,6 +138,7 @@ enum CoucheAction {
     case split
     case pictureInPicture
     case reopenSession
+    case privateWindow
 }
 
 struct Toast: Identifiable {

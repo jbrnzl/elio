@@ -210,6 +210,7 @@ extension Store {
 
     // Everything from Arc: spaces and pins, passwords and site logins.
     func importArc() async {
+        if refusedInPrivate() { return }
         if let arc = BrowserImport.available().first(where: { $0.id == "arc" }) {
             await importFrom(arc)
         } else {
@@ -219,6 +220,7 @@ extension Store {
 
     // Bookmarks (Arc's sidebar for Arc) and site logins, so sites stay signed in.
     func importFrom(_ source: BrowserSource) async {
+        if refusedInPrivate() { return }
         guard BrowserImport.canRead(source) else {
             let alert = NSAlert()
             alert.messageText = "Elio a besoin d’un accès pour lire \(source.name)"

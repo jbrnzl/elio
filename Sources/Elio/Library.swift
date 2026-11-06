@@ -14,7 +14,9 @@ final class Library {
     var folders: [Folder] = []
     var awake: Set<UUID> = []
     var recentlyClosed: [UUID] = []
-    @ObservationIgnored lazy var extensions = WebExtensions()
+    // A private window has its own library: nothing it holds is ever written, and it is gone when the window closes.
+    let isPrivate: Bool
+    @ObservationIgnored lazy var extensions = WebExtensions(persistent: !isPrivate)
     @ObservationIgnored var crashedHosts: Set<String> = []
     @ObservationIgnored var lastUsed: [UUID: Date] = [:]
     @ObservationIgnored var wakeStates: [UUID: Any] = [:]
@@ -29,7 +31,7 @@ final class Library {
         didSet {
             for (id, s) in oldValue where sessions[id] !== s {
                 PictureInPicture.shared.release(s.webView)
-                extensions.closeTab(id)
+                if !isPrivate { extensions.closeTab(id) }
                 s.stop()
             }
         }
@@ -57,6 +59,14 @@ final class Library {
 
     init(folder: URL) {
         self.folder = folder
+        isPrivate = false
+        pages = PageIndex(folder: folder)
+    }
+
+    // Its folder cannot exist, so even a write that slipped through lands nowhere.
+    init(private: Void) {
+        folder = URL(filePath: "/dev/null/elio-private", directoryHint: .isDirectory)
+        isPrivate = true
         pages = PageIndex(folder: folder)
     }
 

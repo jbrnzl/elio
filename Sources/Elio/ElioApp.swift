@@ -35,16 +35,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func application(_ application: NSApplication, open urls: [URL]) {
         guard let window = library?.frontWindow else {
             pendingURLs += urls
+            // Only private windows open: links never go there, they get a normal window.
+            if library != nil { WindowOpener.open("main") }
             return
         }
         urls.forEach(window.openExternal)
     }
 
     func attach(_ library: Library) {
-        guard self.library == nil else { return }
-        self.library = library
-        library.notifications.poster = systemNotifications
-        systemNotifications?.onClick = { library.notifications.clicked(fil: $0, page: $1) }
+        if self.library == nil {
+            self.library = library
+            library.notifications.poster = systemNotifications
+            systemNotifications?.onClick = { library.notifications.clicked(fil: $0, page: $1) }
+        }
         if let window = library.frontWindow { pendingURLs.forEach(window.openExternal) }
         pendingURLs = []
     }
@@ -64,6 +67,13 @@ struct ElioApp: App {
         // Elio reopens its own windows, with their space and fil.
         .restorationBehavior(.disabled)
         .commands { ElioCommands(library: library, delegate: delegate) }
+
+        WindowGroup("Navigation privée", id: "private") {
+            PrivateWindow()
+        }
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 1280, height: 820)
+        .restorationBehavior(.disabled)
 
         Settings {
             SettingsView()
@@ -89,6 +99,7 @@ struct ElioWindow: View {
         }
         .frame(minWidth: 720, minHeight: 480)
         .onAppear {
+            WindowOpener.open = { openWindow(id: $0) }
             guard store == nil else { return }
             let first = !library.started
             store = Store(library: library)
@@ -105,6 +116,38 @@ struct ElioWindow: View {
 
 extension FocusedValues {
     @Entry var store: Store?
+}
+
+// A private window: its own library, dark, gone without a trace when closed.
+struct PrivateWindow: View {
+    @State private var store: Store?
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Group {
+            if let store {
+                RootView().environment(store)
+            } else {
+                Color.clear
+            }
+        }
+        .frame(minWidth: 720, minHeight: 480)
+        .preferredColorScheme(.dark)
+        .onAppear {
+            WindowOpener.open = { openWindow(id: $0) }
+            if store == nil { store = Store(library: Library(private: ())) }
+        }
+        .onDisappear {
+            store?.closePrivate()
+            store = nil
+        }
+    }
+}
+
+// Opens windows from places SwiftUI's openWindow does not reach: the couche, the Dock menu.
+@MainActor
+enum WindowOpener {
+    static var open: (String) -> Void = { _ in }
 }
 
 // Menus act on the window in front.
@@ -128,6 +171,8 @@ struct ElioCommands: Commands {
         CommandGroup(replacing: .newItem) {
             Button("Nouvelle fenêtre") { openWindow(id: "main") }
                 .keyboardShortcut("n")
+            Button("Nouvelle fenêtre privée") { openWindow(id: "private") }
+                .keyboardShortcut("n", modifiers: [.command, .shift])
             if let store {
                 Button("Nouveau fil") { store.toggleCouche(.newFil) }
                     .keyboardShortcut("t")

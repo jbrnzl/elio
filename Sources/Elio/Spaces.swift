@@ -126,7 +126,15 @@ extension Store {
         selectSpace(at: (current + delta + spaces.count) % spaces.count)
     }
 
+    // A private window keeps only temporary fils: no pins, favorites, folders or other spaces.
+    func refusedInPrivate() -> Bool {
+        guard isPrivate else { return false }
+        showToast("Pas d’épingles ni d’espaces en navigation privée : tout se ferme avec la fenêtre.")
+        return true
+    }
+
     func newSpace() {
+        if refusedInPrivate() { return }
         let space = Space(name: "Espace \(spaces.count + 1)")
         spaces.append(space)
         switchSpace(to: space.id)
@@ -274,7 +282,7 @@ extension Store {
 
     // Takes a fil out of wherever it sits, then gives it its new kind and place.
     private func reshape(_ id: UUID, kind: Fil.Kind = .pin, _ change: (inout Fil) -> Void) {
-        guard let i = fils.firstIndex(where: { $0.id == id }) else { return }
+        guard let i = fils.firstIndex(where: { $0.id == id }), kind == .thread || !refusedInPrivate() else { return }
         for s in spaces.indices { spaces[s].layout.removeAll { $0 == id } }
         fils[i].kind = kind
         fils[i].isFavorite = false
@@ -361,6 +369,7 @@ extension Store {
     }
 
     func togglePin(_ id: UUID? = nil) {
+        if refusedInPrivate() { return }
         guard let id = id ?? activeID, let i = fils.firstIndex(where: { $0.id == id }) else { return }
         if fils[i].kind == .pin {
             unpin(id)
@@ -385,6 +394,7 @@ extension Store {
     }
 
     func toggleFavorite(_ id: UUID) {
+        if refusedInPrivate() { return }
         guard let i = fils.firstIndex(where: { $0.id == id }) else { return }
         fils[i].isFavorite.toggle()
         if fils[i].isFavorite {

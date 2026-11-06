@@ -22,9 +22,11 @@ final class Favicons {
     private func pageFile(_ host: String) -> URL { folder.appending(path: "\(host).page.icon") }
     private func guessFile(_ host: String) -> URL { folder.appending(path: "\(host).icon") }
 
-    func image(for url: URL?) -> NSImage? {
+    // `fetch: false` (private windows) only shows icons already known, so nothing reaches the cache.
+    func image(for url: URL?, fetch: Bool = true) -> NSImage? {
         guard let host = url?.host() else { return nil }
         if let image = images[host] { return image }
+        guard fetch else { return nil }
         if !requested.contains(host) {
             requested.insert(host)
             Task { await load(host) }
@@ -130,13 +132,14 @@ final class Favicons {
 }
 
 struct FaviconView: View {
+    @Environment(Store.self) private var store: Store?
     let url: URL?
     let title: String
     var size: CGFloat = 16
 
     var body: some View {
         Group {
-            if let image = Favicons.shared.image(for: url) {
+            if let image = Favicons.shared.image(for: url, fetch: store?.isPrivate != true) {
                 Image(nsImage: image)
                     .resizable()
                     .interpolation(.high)

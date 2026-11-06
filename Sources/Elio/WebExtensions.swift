@@ -11,13 +11,7 @@ final class WebExtensions: NSObject, WKWebExtensionControllerDelegate {
     static let store = URL(string: "https://chromewebstore.google.com/category/extensions")!
 
     // Extensions guess their browser from the user agent; built for Chrome, many refuse to start without its name.
-    @ObservationIgnored let controller: WKWebExtensionController = {
-        let configuration = WKWebExtensionController.Configuration.default()
-        let pages = configuration.webViewConfiguration ?? WKWebViewConfiguration()
-        pages.applicationNameForUserAgent = "Chrome/140.0.0.0 Safari/605.1.15"
-        configuration.webViewConfiguration = pages
-        return WKWebExtensionController(configuration: configuration)
-    }()
+    @ObservationIgnored let controller: WKWebExtensionController
     @ObservationIgnored weak var library: Library?
     var store: Store? { library?.frontWindow }
     private(set) var contexts: [WKWebExtensionContext] = []
@@ -36,6 +30,17 @@ final class WebExtensions: NSObject, WKWebExtensionControllerDelegate {
     @ObservationIgnored private var pageWindows: [String: NSWindow] = [:]
     @ObservationIgnored private var asking: [String: Task<Bool, Never>] = [:]
     @ObservationIgnored private var refused: Set<String> = []
+
+    init(persistent: Bool = true) {
+        let configuration: WKWebExtensionController.Configuration = persistent ? .default() : .nonPersistent()
+        let pages = configuration.webViewConfiguration ?? WKWebViewConfiguration()
+        pages.applicationNameForUserAgent = "Chrome/140.0.0.0 Safari/605.1.15"
+        configuration.webViewConfiguration = pages
+        controller = WKWebExtensionController(configuration: configuration)
+        // A private window never loads extensions, so its pages need not wait for them.
+        ready = !persistent
+        super.init()
+    }
 
     func start(with store: Store) {
         library = store.library
