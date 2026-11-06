@@ -147,7 +147,8 @@ struct PictureInPictureTests {
     private func pipFor(_ store: Store, _ fil: Fil) -> (PictureInPicture, WKWebView, NSWindow, () -> Int) {
         let pip = PictureInPicture()
         let (webView, window) = makeWebView(pip)
-        pip.store = store
+        store.library.register(store)
+        pip.library = store.library
         var forward = 0
         pip.bringForward = { forward += 1 }
         let configuration = webView.configuration

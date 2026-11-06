@@ -15,6 +15,7 @@ final class Store {
         didSet {
             guard activeID != oldValue else { return }
             stampActive(oldValue, activeID)
+            if let activeID { takeOver(activeID) }
             if let cycle, cycle.order.indices.contains(cycle.index), cycle.order[cycle.index] == activeID { return }
             cycle = nil
             if let activeID { markRecent(activeID) }
@@ -125,12 +126,7 @@ final class Store {
     }
     var downloads: DownloadManager { library.downloads }
 
-    private var pathMonitor: NWPathMonitor? {
-        get { library.pathMonitor }
-        set { library.pathMonitor = newValue }
-    }
     var pages: PageIndex { library.pages }
-    @ObservationIgnored private let forceOffline = ProcessInfo.processInfo.environment["ELIO_FORCE_OFFLINE"] != nil
 
     var sessions: [UUID: FilSession] {
         get { library.sessions }
@@ -176,35 +172,67 @@ final class Store {
 
     init(library: Library, live: Bool = true) {
         self.library = library
-        library.open = { [weak self] in self?.select($0) }
         guard live else { return }
+        let first = !library.started
+        library.register(self)
+        if first {
+            startLibrary()
+        } else {
+            activeSpaceID = library.windows.first { $0 !== self }?.activeSpaceID ?? spaces.first?.id
+        }
+        if let id = activeID { _ = session(for: id) }
+        if first && !UserDefaults.standard.bool(forKey: Self.onboardingKey) {
+            onboardingStep = .welcome
+        } else if fils.isEmpty || !first {
+            coucheMode = .newFil
+            coucheVisible = true
+        }
+    }
+
+    // Once per library, by its first window.
+    private func startLibrary() {
+        library.started = true
         for dir in ["snapshots", "history", "text"] {
             try? FileManager.default.createDirectory(at: folder.appending(path: dir), withIntermediateDirectories: true)
         }
         load()
-        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak library] _ in
             MainActor.assumeIsolated {
-                self?.closeSessionOnQuit()
-                self?.saveNow()
+                guard let window = library?.frontWindow else { return }
+                window.closeSessionOnQuit()
+                window.saveNow()
             }
         }
         extensions.start(with: self)
         ContentBlocker.shared.start()
-        startNetworkMonitor()
+        library.startNetworkMonitor()
         startSleepTimer()
         loadLastSession()
         offerLastSession()
-        downloads.onEvent = { [weak self] text, file in
-            self?.showToast(text, actionTitle: file == nil ? nil : "Afficher") {
+        downloads.onEvent = { [weak library] text, file in
+            library?.frontWindow?.showToast(text, actionTitle: file == nil ? nil : "Afficher") {
                 if let file { NSWorkspace.shared.activateFileViewerSelecting([file]) }
             }
         }
-        if let id = activeID { _ = session(for: id) }
-        if !UserDefaults.standard.bool(forKey: Self.onboardingKey) {
-            onboardingStep = .welcome
-        } else if fils.isEmpty {
-            coucheMode = .newFil
-            coucheVisible = true
+    }
+
+    @ObservationIgnored weak var window: NSWindow?
+
+    // On screen in any window: never put to sleep, and taken from the other window when shown here.
+    var onScreen: Set<UUID> {
+        Set(library.windows(including: self).flatMap { [$0.activeID, $0.split?.otherID].compactMap { $0 } })
+    }
+
+    // A page lives in one window at a time: showing it here takes it from the other one.
+    private func takeOver(_ id: UUID) {
+        for other in library.windows where other !== self {
+            if other.split?.otherID == id { other.split = nil }
+            guard other.activeID == id else { continue }
+            let title = other.filTitle(id) ?? "Ce fil"
+            let shown = onScreen
+            let next = other.recentFils.first { r in r != id && !shown.contains(r) && fils.contains { $0.id == r && !$0.archived } }
+            if let next { other.activate(next) } else { other.activeID = nil }
+            other.showToast("« \(title) » est passé dans l’autre fenêtre.", actionTitle: "Ramener") { [weak other] in other?.activate(id) }
         }
     }
 
@@ -299,8 +327,8 @@ final class Store {
         if let s = sessions[id] { return s }
         let s = makeSession(id, profile: profile(of: id))
         awake.insert(id)
-        s.pinHome = { [weak self] in self?.pinHome(of: id) }
-        s.onPeek = { [weak self] url in self?.openPeek(url, from: id) }
+        s.pinHome = { [weak self] in self?.owner(of: id)?.pinHome(of: id) }
+        s.onPeek = { [weak self] url in self?.owner(of: id)?.openPeek(url, from: id) }
         sessions[id] = s
         let state = wakeStates.removeValue(forKey: id)
         let cookies = sessionCookies[profile(of: id)]?.restored
@@ -317,12 +345,17 @@ final class Store {
         let s = FilSession(filID: id, configuration: configuration(for: profile))
         s.downloads = downloads
         s.media.muted = mutedFils.contains(id)
-        s.onFinish = { [weak self] s in self?.didFinish(s) }
-        s.isOnline = { [weak self] in self?.isOnline ?? true }
-        s.onOpenInNewFil = { [weak self] url in self?.openInBackgroundFil(url) }
-        s.onCrash = { [weak self] s in self?.pageCrashed(s) }
-        s.onOpenBeside = { [weak self] url in self?.openBeside(url) }
+        s.onFinish = { [weak library] s in library?.frontWindow?.didFinish(s) }
+        s.isOnline = { [weak library] in library?.isOnline ?? true }
+        s.onOpenInNewFil = { [weak self] url in self?.owner(of: id)?.openInBackgroundFil(url) }
+        s.onCrash = { [weak self] s in self?.owner(of: id)?.pageCrashed(s) }
+        s.onOpenBeside = { [weak self] url in self?.owner(of: id)?.openBeside(url) }
         return s
+    }
+
+    // The window a page's own requests go to, even after it moved to another window or this one closed.
+    private func owner(of id: UUID) -> Store? {
+        library.window(showing: id) ?? (library.windows.isEmpty ? self : library.frontWindow)
     }
 
     // MARK: Fils
@@ -424,8 +457,8 @@ final class Store {
 
     // A page whose web process died: shown, it is reloaded and the crash offered for reporting once per site;
     // hidden (often macOS reclaiming memory), it simply reloads the next time it is opened.
-    private func pageCrashed(_ session: FilSession) {
-        guard session.filID == activeID || session.filID == split?.otherID else {
+    func pageCrashed(_ session: FilSession) {
+        guard onScreen.contains(session.filID) else {
             sessions[session.filID] = nil
             awake.remove(session.filID)
             return
@@ -543,14 +576,14 @@ final class Store {
         sessions[id] = nil
         snapshots[id] = nil
         try? FileManager.default.removeItem(at: snapshotURL(id))
-        if activeID == id {
-            activeID = nil
-            if let next = spaceItems.first?.id { activate(next) }
+        for window in library.windows(including: self) where window.activeID == id {
+            window.activeID = nil
+            if let next = window.spaceItems.first(where: { !onScreen.contains($0.id) })?.id { window.activate(next) }
         }
         save()
     }
 
-    private func didFinish(_ s: FilSession) {
+    func didFinish(_ s: FilSession) {
         guard let url = s.webView.url, let i = fils.firstIndex(where: { $0.id == s.filID }) else { return }
         let title = s.webView.title.flatMap { $0.isEmpty ? nil : $0 } ?? url.host() ?? url.absoluteString
         fils[i].currentURL = url
@@ -650,25 +683,6 @@ final class Store {
     }
 
     // MARK: Local AI
-
-    private func startNetworkMonitor() {
-        let monitor = NWPathMonitor()
-        monitor.pathUpdateHandler = { [weak self] path in
-            let online = path.status == .satisfied
-            Task { @MainActor in self?.setOnline(online) }
-        }
-        monitor.start(queue: DispatchQueue(label: "elio.network"))
-        pathMonitor = monitor
-        isOnline = !forceOffline
-    }
-
-    private func setOnline(_ online: Bool) {
-        let online = online && !forceOffline
-        let cameBack = online && !isOnline
-        isOnline = online
-        guard cameBack else { return }
-        for session in sessions.values { session.retryOffline() }
-    }
 
     func pageText(of s: FilSession) async -> String? {
         let js = """
@@ -1167,8 +1181,9 @@ final class Store {
     }
 
     private func write(wait: Bool) {
-        let saved = Saved(fils: fils, activeID: activeID, history: history, spaces: spaces, folders: folders,
-                          activeSpaceID: activeSpaceID, profileIDs: profileIDs)
+        let main = library.windows.first ?? self
+        let saved = Saved(fils: fils, activeID: main.activeID, history: history, spaces: spaces, folders: folders,
+                          activeSpaceID: main.activeSpaceID, profileIDs: profileIDs)
         let url = dataURL
         let work = {
             guard let data = try? JSONEncoder().encode(saved) else { return }

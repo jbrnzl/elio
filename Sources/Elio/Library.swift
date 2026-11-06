@@ -41,16 +41,70 @@ final class Library {
     @ObservationIgnored var pendingSave: Task<Void, Never>?
     @ObservationIgnored let folder: URL
     @ObservationIgnored var lastSession: Store.LastSession?
-    @ObservationIgnored var open: (UUID) -> Void = { _ in }
     @ObservationIgnored lazy var notifications: WebNotifications = {
         let n = WebNotifications(file: folder.appending(path: "notification-sites.json"))
         n.filID = { [weak self] web in self?.sessions.first { $0.value.webView === web }?.key }
-        n.open = { [weak self] in self?.open($0) }
+        n.open = { [weak self] in self?.frontWindow?.select($0) }
         return n
     }()
+
+    @ObservationIgnored private var windowRefs: [WeakWindow] = []
+    @ObservationIgnored var started = false
+    @ObservationIgnored let forceOffline = ProcessInfo.processInfo.environment["ELIO_FORCE_OFFLINE"] != nil
 
     init(folder: URL) {
         self.folder = folder
         pages = PageIndex(folder: folder)
+    }
+
+    // MARK: Windows
+
+    private struct WeakWindow {
+        weak var store: Store?
+    }
+
+    var windows: [Store] { windowRefs.compactMap(\.store) }
+
+    func register(_ store: Store) {
+        windowRefs.removeAll { $0.store == nil || $0.store === store }
+        windowRefs.append(WeakWindow(store: store))
+    }
+
+    func unregister(_ store: Store) {
+        windowRefs.removeAll { $0.store == nil || $0.store === store }
+    }
+
+    func windows(including store: Store) -> [Store] {
+        windows.contains { $0 === store } ? windows : windows + [store]
+    }
+
+    // The window in front, which takes what has no window of its own: toasts, opened links, notifications.
+    var frontWindow: Store? {
+        windows.first { $0.window?.isKeyWindow == true } ?? windows.first { $0.window?.isMainWindow == true } ?? windows.first
+    }
+
+    func window(showing id: UUID) -> Store? {
+        windows.first { $0.activeID == id || $0.split?.otherID == id }
+    }
+
+    // MARK: Network
+
+    func startNetworkMonitor() {
+        let monitor = NWPathMonitor()
+        monitor.pathUpdateHandler = { [weak self] path in
+            let online = path.status == .satisfied
+            Task { @MainActor in self?.setOnline(online) }
+        }
+        monitor.start(queue: DispatchQueue(label: "elio.network"))
+        pathMonitor = monitor
+        isOnline = !forceOffline
+    }
+
+    private func setOnline(_ online: Bool) {
+        let online = online && !forceOffline
+        let cameBack = online && !isOnline
+        isOnline = online
+        guard cameBack else { return }
+        for session in sessions.values { session.retryOffline() }
     }
 }

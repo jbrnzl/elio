@@ -311,8 +311,8 @@ extension Store {
     }
 
     func archive(_ id: UUID) {
-        if id == activeID {
-            closeActive()
+        if let window = library.windows(including: self).first(where: { $0.activeID == id }) {
+            window.closeActive()
             return
         }
         if let i = fils.firstIndex(where: { $0.id == id }), fils[i].kind == .thread { fils[i].archived = true }
@@ -427,7 +427,7 @@ extension Store {
         if fils[i].kind == .pin, let s = spaces.firstIndex(where: { $0.id == spaceID }) { spaces[s].layout.append(id) }
         sessions[id] = nil
         awake.remove(id)
-        if activeID == id { activeID = spaceItems.first?.id }
+        for window in library.windows(including: self) where window.activeID == id { window.activeID = window.spaceItems.first?.id }
         save()
     }
 

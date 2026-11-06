@@ -29,8 +29,9 @@ extension Store {
 
     // Fils on screen, kept by a space, or playing, filming or listening stay open.
     private var protectedFils: Set<UUID> {
-        var ids = Set(spaces.compactMap(\.lastActiveID) + splits.values.map(\.otherID))
-        if let activeID { ids.insert(activeID) }
+        let windows = library.windows(including: self)
+        var ids = Set(spaces.compactMap(\.lastActiveID) + windows.flatMap { $0.splits.values.map(\.otherID) })
+        ids.formUnion(windows.compactMap(\.activeID))
         for (id, session) in sessions where session.media.playing || session.media.isCapturing
             || PictureInPicture.shared.isActive(session.webView) {
             ids.insert(id)
@@ -73,12 +74,13 @@ extension Store {
     // Only a normal quit closes fils: after a crash they all come back.
     func closeSessionOnQuit(mode: ReopenMode = Store.reopenMode) {
         guard mode == .fresh else { return }
-        let kept = Set(splits.values.map(\.otherID))
+        let windows = library.windows(including: self)
+        let kept = Set(windows.flatMap { $0.splits.values.map(\.otherID) })
         let closing = fils.filter { $0.kind == .thread && !$0.isFavorite && !$0.archived && !kept.contains($0.id) }.map(\.id)
         guard !closing.isEmpty else { return }
         let session = LastSession(ids: closing, activeID: activeID.flatMap { closing.contains($0) ? $0 : nil })
         for i in fils.indices where closing.contains(fils[i].id) { fils[i].archived = true }
-        if session.activeID != nil { activeID = nil }
+        for window in windows where window.activeID.map(closing.contains) == true { window.activeID = nil }
         lastSession = session
         if let data = try? JSONEncoder().encode(session) { try? data.write(to: lastSessionURL, options: .atomic) }
     }

@@ -23,7 +23,7 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
 
     enum AutoAction: Equatable { case enter, exit, none }
 
-    @ObservationIgnored weak var store: Store?
+    @ObservationIgnored weak var library: Library?
     @ObservationIgnored private(set) var frames: [ObjectIdentifier: [String: Frame]] = [:]
     private(set) var active: Set<ObjectIdentifier> = []
     @ObservationIgnored private var automatic: Set<ObjectIdentifier> = []
@@ -36,7 +36,7 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
 
     func install(in configuration: WKWebViewConfiguration, store: Store?) {
         guard Self.isSupported else { return }
-        self.store = store
+        self.library = store?.library
         Self.enable(on: configuration.preferences)
         let controller = configuration.userContentController
         controller.addUserScript(WKUserScript(source: Self.script, injectionTime: .atDocumentEnd, forMainFrameOnly: false, in: Self.world))
@@ -124,8 +124,8 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
 
     // « Back to the page » keeps the video playing; the close button pauses it first, so it leaves the fil alone.
     func returnToPage(of webView: WKWebView) {
-        guard let store, let fil = store.sessions.first(where: { $0.value.webView === webView })?.key else { return }
-        if fil != store.activeID && fil != store.split?.otherID { store.activate(fil) }
+        guard let library, let fil = library.sessions.first(where: { $0.value.webView === webView })?.key else { return }
+        if library.window(showing: fil) == nil { library.frontWindow?.activate(fil) }
         bringForward()
     }
 

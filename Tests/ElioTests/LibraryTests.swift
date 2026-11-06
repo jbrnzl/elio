@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import WebKit
 @testable import Elio
 
 @MainActor
@@ -20,5 +21,42 @@ struct LibraryTests {
         #expect(b.fils.map(\.id) == [first.id, second.id])
         #expect(a.activeID == first.id)
         #expect(b.activeID == second.id)
+    }
+
+    private func twoWindows() -> (Store, Store, Fil, Fil) {
+        let library = library()
+        let a = Store(library: library, live: false), b = Store(library: library, live: false)
+        library.register(a)
+        library.register(b)
+        let space = Space(name: "Perso")
+        let first = Fil(title: "Un", currentURL: URL(string: "about:blank"), spaceID: space.id)
+        let second = Fil(title: "Deux", currentURL: URL(string: "about:blank"), spaceID: space.id)
+        a.spaces = [space]
+        a.fils = [first, second]
+        a.activeSpaceID = space.id
+        b.activeSpaceID = space.id
+        // Ready-made pages, so nothing reaches the keychain the real configuration uses.
+        for fil in [first, second] { a.sessions[fil.id] = FilSession(filID: fil.id, configuration: WKWebViewConfiguration()) }
+        a.awake = [first.id, second.id]
+        a.activate(second.id)
+        a.activate(first.id)
+        return (a, b, first, second)
+    }
+
+    @Test func showingAFilTakesItFromTheOtherWindow() {
+        let (a, b, first, second) = twoWindows()
+        b.activate(first.id)
+        #expect(b.activeID == first.id)
+        #expect(a.activeID == second.id)
+        #expect(a.toast?.actionTitle == "Ramener")
+        #expect(a.onScreen == [first.id, second.id])
+    }
+
+    @Test func closingAFilShownInTheOtherWindowClosesItThere() {
+        let (a, b, first, second) = twoWindows()
+        b.archive(first.id)
+        #expect(a.activeID == second.id)
+        #expect(a.fils.first { $0.id == first.id }?.archived == true)
+        #expect(b.activeID == nil)
     }
 }

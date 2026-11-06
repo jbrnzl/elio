@@ -7,24 +7,25 @@ extension Store {
     static let maxAwake = 8
 
     func startSleepTimer() {
-        Task {
+        Task { [weak library] in
             while true {
                 try? await Task.sleep(for: .seconds(min(60, max(5, Self.sleepAfter))))
-                await sleepInactivePages()
-                archiveExpired()
+                guard let window = library?.frontWindow else { continue }
+                await window.sleepInactivePages()
+                window.archiveExpired()
             }
         }
     }
 
     func sleepInactivePages() async {
         let candidates = sessions.keys
-            .filter { $0 != activeID && $0 != split?.otherID }
+            .filter { !onScreen.contains($0) }
             .sorted { (lastUsed[$0] ?? .distantPast) > (lastUsed[$1] ?? .distantPast) }
         for (rank, id) in candidates.enumerated() {
             guard let session = sessions[id], !session.isLoading, !session.hasOpenPopups, !session.media.isCapturing,
                   !PictureInPicture.shared.isActive(session.webView) else { continue }
             func shouldSleep() -> Bool {
-                id != activeID && id != split?.otherID && (Date.now.timeIntervalSince(lastUsed[id] ?? .distantPast) > Self.sleepAfter || rank >= Self.maxAwake)
+                !onScreen.contains(id) && (Date.now.timeIntervalSince(lastUsed[id] ?? .distantPast) > Self.sleepAfter || rank >= Self.maxAwake)
             }
             guard shouldSleep() else { continue }
             if await session.webView.requestMediaPlaybackState() == .playing { continue }

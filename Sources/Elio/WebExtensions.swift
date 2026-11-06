@@ -18,7 +18,8 @@ final class WebExtensions: NSObject, WKWebExtensionControllerDelegate {
         configuration.webViewConfiguration = pages
         return WKWebExtensionController(configuration: configuration)
     }()
-    @ObservationIgnored weak var store: Store?
+    @ObservationIgnored weak var library: Library?
+    var store: Store? { library?.frontWindow }
     private(set) var contexts: [WKWebExtensionContext] = []
     private(set) var disabled = Set(UserDefaults.standard.stringArray(forKey: "disabledExtensions") ?? [])
     private(set) var installing: String?
@@ -37,7 +38,7 @@ final class WebExtensions: NSObject, WKWebExtensionControllerDelegate {
     @ObservationIgnored private var refused: Set<String> = []
 
     func start(with store: Store) {
-        self.store = store
+        library = store.library
         controller.delegate = self
         let changes: [Notification.Name] = [
             WKWebExtensionContext.permissionsWereGrantedNotification, WKWebExtensionContext.permissionsWereDeniedNotification,
