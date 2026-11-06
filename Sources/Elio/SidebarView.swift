@@ -65,7 +65,11 @@ struct SidebarView: View {
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(SidebarDrag.space)) } action: { drag.listFrame = $0 }
                 // Opening the sidebar lands on the current tab, and it stays in view as tabs change.
                 .onAppear { reveal(in: proxy, anchor: .center) }
-                .onChange(of: store.activeID) { withAnimation(.snappy(duration: 0.25)) { reveal(in: proxy, anchor: nil) } }
+                .onChange(of: store.activeID) { old, _ in
+                    // Closing the current tab hands over to another one: the list keeps its place.
+                    if let old, !store.awake.contains(old) { return }
+                    withAnimation(.snappy(duration: 0.25)) { reveal(in: proxy, anchor: nil) }
+                }
             }
             spacesBar
         }
