@@ -75,8 +75,26 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
         let id = ObjectIdentifier(webView)
         guard active.contains(id), restoring.insert(id).inserted else { return }
         returnToPage(of: webView)
-        exit(webView)
+        settle { [weak self, weak webView] in
+            if let self, let webView, self.restoring.contains(ObjectIdentifier(webView)) { self.exit(webView) }
+        }
     }
+
+    @ObservationIgnored var settle: (@escaping @MainActor () -> Void) -> Void = { PictureInPicture.afterPiPWindowMoves(then: $0) }
+
+    // Showing the fil makes PIPAgent fit its window to the screen once more; flying back before that makes the video jump.
+    static func afterPiPWindowMoves(timeout: Duration = .milliseconds(600), then done: @escaping @MainActor () -> Void) {
+        let wait = PiPWindowWait(done)
+        for name in [NSWindow.didMoveNotification, NSWindow.didResizeNotification] {
+            wait.tokens.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { note in
+                let window = note.object as? NSWindow
+                MainActor.assumeIsolated { if isPiPWindow(window) { wait.finish() } }
+            })
+        }
+        Task { try? await Task.sleep(for: timeout); wait.finish() }
+    }
+
+    static func isPiPWindow(_ window: NSWindow?) -> Bool { window.map { NSStringFromClass(type(of: $0)) == "PIPPanel" } ?? false }
 
     func isActive(_ webView: WKWebView?) -> Bool { webView.map { active.contains(ObjectIdentifier($0)) } ?? false }
     func hasVideo(_ webView: WKWebView?) -> Bool { webView.map { !(frames[ObjectIdentifier($0)] ?? [:]).isEmpty } ?? false }
@@ -258,5 +276,20 @@ extension Store {
             ? CoucheRow(id: "pip", icon: "pip.exit", title: "Quitter l’image dans l’image", badge: "⌥⌘P", action: .pictureInPicture)
             : CoucheRow(id: "pip", icon: "pip.enter", title: "Image dans l’image", detail: "La vidéo flotte au-dessus de tes fenêtres",
                         badge: "⌥⌘P", action: .pictureInPicture)]
+    }
+}
+
+@MainActor
+private final class PiPWindowWait {
+    var tokens: [NSObjectProtocol] = []
+    private var done: (@MainActor () -> Void)?
+    init(_ done: @escaping @MainActor () -> Void) { self.done = done }
+
+    func finish() {
+        tokens.forEach(NotificationCenter.default.removeObserver)
+        tokens = []
+        let done = self.done
+        self.done = nil
+        done?()
     }
 }

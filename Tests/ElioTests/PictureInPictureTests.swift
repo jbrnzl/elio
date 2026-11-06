@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import Foundation
 import Testing
 import WebKit
@@ -219,6 +220,33 @@ struct PictureInPictureTests {
             """, in: nil, contentWorld: PictureInPicture.world)
     }
 
+    private func pipPanel() throws -> NSPanel {
+        _ = dlopen("/System/Library/PrivateFrameworks/PIP.framework/PIP", RTLD_NOW)
+        let type = try #require(NSClassFromString("PIPPanel") as? NSPanel.Type)
+        return type.init(contentRect: NSRect(x: 0, y: 0, width: 320, height: 180), styleMask: [.nonactivatingPanel], backing: .buffered, defer: true)
+    }
+
+    @Test func theVideoFliesBackOnceThePiPWindowHasMoved() async throws {
+        let panel = try pipPanel()
+        let other = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 100, height: 100), styleMask: [.titled], backing: .buffered, defer: true)
+        #expect(PictureInPicture.isPiPWindow(panel) && !PictureInPicture.isPiPWindow(other))
+        var calls = 0
+        PictureInPicture.afterPiPWindowMoves(timeout: .seconds(30)) { calls += 1 }
+        other.setFrameOrigin(NSPoint(x: 40, y: 40))
+        #expect(calls == 0)
+        panel.setFrameOrigin(NSPoint(x: 20, y: 98))
+        #expect(calls == 1)
+        panel.setFrameOrigin(NSPoint(x: 20, y: 100))
+        #expect(calls == 1)
+
+        var late = 0
+        PictureInPicture.afterPiPWindowMoves(timeout: .milliseconds(50)) { late += 1 }
+        await settle { late > 0 }
+        #expect(late == 1)
+        panel.setFrameOrigin(NSPoint(x: 20, y: 98))
+        #expect(late == 1)
+    }
+
     @Test func onlyADoubleClickOnPIPAgentsWindowOpensThePage() {
         #expect(PictureInPicture.opensPage(clicks: 2, owner: "com.apple.PIPAgent"))
         #expect(!PictureInPicture.opensPage(clicks: 1, owner: "com.apple.PIPAgent"))
@@ -245,9 +273,15 @@ struct PictureInPictureTests {
         #expect(!pip.handleClick(count: 2, owner: Bundle.main.bundleIdentifier))
         #expect(store.activeID == before && forward() == 0)
 
+        var settled: [@MainActor () -> Void] = []
+        pip.settle = { settled.append($0) }
         #expect(pip.handleClick(count: 2, owner: agent))
         #expect(store.activeID == video.id && store.activeSpaceID == there.id)
         #expect(forward() == 1)
+        try? await Task.sleep(for: .milliseconds(300))
+        let early = try await webView.evaluateJavaScript("window.elioExits", in: nil, contentWorld: PictureInPicture.world)
+        #expect(early as? Int == 0 && settled.count == 1)
+        settled.forEach { $0() }
         try? await Task.sleep(for: .milliseconds(300))
         let exits = try await webView.evaluateJavaScript("window.elioExits", in: nil, contentWorld: PictureInPicture.world)
         #expect(exits as? Int == 1)
