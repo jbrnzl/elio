@@ -6,7 +6,11 @@ import WebKit
 @MainActor
 @Observable
 final class Store {
-    var fils: [Fil] = []
+    @ObservationIgnored let library: Library
+    var fils: [Fil] {
+        get { library.fils }
+        set { library.fils = newValue }
+    }
     var activeID: UUID? {
         didSet {
             guard activeID != oldValue else { return }
@@ -23,25 +27,46 @@ final class Store {
     var coucheSelection = 0
     var showFils = false
     var flipping = false
-    var snapshots: [UUID: NSImage] = [:]
-    var history: [HistoryEntry] = []
+    var snapshots: [UUID: NSImage] {
+        get { library.snapshots }
+        set { library.snapshots = newValue }
+    }
+    var history: [HistoryEntry] {
+        get { library.history }
+        set { library.history = newValue }
+    }
     var showFrise = false
     var friseIndex = 0
-    var isOnline = true
+    var isOnline: Bool {
+        get { library.isOnline }
+        set { library.isOnline = newValue }
+    }
     var answer: AnswerModel?
     var toast: Toast?
     var feedback: FeedbackKind?
     @ObservationIgnored var feedbackContext: FeedbackContext?
-    @ObservationIgnored lazy var extensions = WebExtensions()
-    @ObservationIgnored private var crashedHosts: Set<String> = []
+    var extensions: WebExtensions { library.extensions }
+    private var crashedHosts: Set<String> {
+        get { library.crashedHosts }
+        set { library.crashedHosts = newValue }
+    }
     var pointerNearBottom = true
     var onboardingStep: OnboardingStep?
     var onboardingCompleted = false
     var introRevealed = false
-    var spaces: [Space] = []
-    var folders: [Folder] = []
+    var spaces: [Space] {
+        get { library.spaces }
+        set { library.spaces = newValue }
+    }
+    var folders: [Folder] {
+        get { library.folders }
+        set { library.folders = newValue }
+    }
     var activeSpaceID: UUID?
-    var awake: Set<UUID> = []
+    var awake: Set<UUID> {
+        get { library.awake }
+        set { library.awake = newValue }
+    }
     var peek: Peek?
     var splits = Split.saved() {
         didSet { if splits != oldValue { Split.save(splits) } }
@@ -68,49 +93,71 @@ final class Store {
     var findQuery = ""
     var findNoMatch = false
 
-    @ObservationIgnored var lastUsed: [UUID: Date] = [:]
+    var lastUsed: [UUID: Date] {
+        get { library.lastUsed }
+        set { library.lastUsed = newValue }
+    }
     // Back/forward list and scroll position of sleeping pages, so waking one restores more than its address.
-    @ObservationIgnored var wakeStates: [UUID: Any] = [:]
-    @ObservationIgnored private var sessionCookies: [UUID?: SessionCookies] = [:]
-    @ObservationIgnored var mutedFils: Set<UUID> = []
+    var wakeStates: [UUID: Any] {
+        get { library.wakeStates }
+        set { library.wakeStates = newValue }
+    }
+    private var sessionCookies: [UUID?: SessionCookies] {
+        get { library.sessionCookies }
+        set { library.sessionCookies = newValue }
+    }
+    var mutedFils: Set<UUID> {
+        get { library.mutedFils }
+        set { library.mutedFils = newValue }
+    }
     @ObservationIgnored var recentFils: [UUID] = []
     // While ⌃ is held, ⌃Tab walks a frozen order so each press goes one fil further back.
     @ObservationIgnored private var cycle: (order: [UUID], index: Int)?
     // The fil under the pointer in the sidebar or the fils view, so a middle click closes it.
     @ObservationIgnored var hoveredFilID: UUID?
-    @ObservationIgnored var profileIDs: [String: UUID] = [:]
-    @ObservationIgnored private var configurations: [UUID?: WKWebViewConfiguration] = [:]
-    @ObservationIgnored let downloads = DownloadManager()
+    var profileIDs: [String: UUID] {
+        get { library.profileIDs }
+        set { library.profileIDs = newValue }
+    }
+    private var configurations: [UUID?: WKWebViewConfiguration] {
+        get { library.configurations }
+        set { library.configurations = newValue }
+    }
+    var downloads: DownloadManager { library.downloads }
 
-    @ObservationIgnored private var pathMonitor: NWPathMonitor?
-    @ObservationIgnored let pages: PageIndex
+    private var pathMonitor: NWPathMonitor? {
+        get { library.pathMonitor }
+        set { library.pathMonitor = newValue }
+    }
+    var pages: PageIndex { library.pages }
     @ObservationIgnored private let forceOffline = ProcessInfo.processInfo.environment["ELIO_FORCE_OFFLINE"] != nil
 
-    @ObservationIgnored var sessions: [UUID: FilSession] = [:] {
-        didSet {
-            for (id, s) in oldValue where sessions[id] !== s {
-                PictureInPicture.shared.release(s.webView)
-                extensions.closeTab(id)
-                s.stop()
-            }
-        }
+    var sessions: [UUID: FilSession] {
+        get { library.sessions }
+        set { library.sessions = newValue }
     }
-    @ObservationIgnored private var historyImages: [UUID: NSImage] = [:]
-    @ObservationIgnored private var missingImages: Set<UUID> = []
+    private var historyImages: [UUID: NSImage] {
+        get { library.historyImages }
+        set { library.historyImages = newValue }
+    }
+    private var missingImages: Set<UUID> {
+        get { library.missingImages }
+        set { library.missingImages = newValue }
+    }
     @ObservationIgnored var scrollAccumulator: CGFloat = 0
     @ObservationIgnored var spaceSwipe: CGFloat? = 0
-    // While a sidebar drag reorders things live, the file is written once, when the tab is dropped.
-    @ObservationIgnored var holdSaves = false
+    var holdSaves: Bool {
+        get { library.holdSaves }
+        set { library.holdSaves = newValue }
+    }
     private static let historyLimit = 400
-    @ObservationIgnored private var pendingSave: Task<Void, Never>?
+    private var pendingSave: Task<Void, Never>? {
+        get { library.pendingSave }
+        set { library.pendingSave = newValue }
+    }
     private static let saveQueue = DispatchQueue(label: "elio.save", qos: .utility)
-    @ObservationIgnored let folder: URL
-    @ObservationIgnored lazy var notifications: WebNotifications = {
-        let n = WebNotifications(file: folder.appending(path: "notification-sites.json"))
-        n.filID = { [weak self] web in self?.sessions.first { $0.value.webView === web }?.key }
-        n.open = { [weak self] in self?.select($0) }
-        return n
-    }()
+    var folder: URL { library.folder }
+    var notifications: WebNotifications { library.notifications }
     @ObservationIgnored var pinch: CGFloat = 0
     @ObservationIgnored var pinchHandled = false
 
@@ -123,9 +170,13 @@ final class Store {
     }()
 
     // `live: false` builds a bare store over `folder`, for tests: no saved data, extensions or monitors.
-    init(folder: URL = AppFolder.url, live: Bool = true) {
-        self.folder = folder
-        pages = PageIndex(folder: folder)
+    convenience init(folder: URL = AppFolder.url, live: Bool = true) {
+        self.init(library: Library(folder: folder), live: live)
+    }
+
+    init(library: Library, live: Bool = true) {
+        self.library = library
+        library.open = { [weak self] in self?.select($0) }
         guard live else { return }
         for dir in ["snapshots", "history", "text"] {
             try? FileManager.default.createDirectory(at: folder.appending(path: dir), withIntermediateDirectories: true)
@@ -161,8 +212,14 @@ final class Store {
 
     private static let onboardingKey = "onboardingDone"
     @ObservationIgnored private var pendingOnboardingEvents: [OnboardingEvent] = []
-    var recentlyClosed: [UUID] = []
-    @ObservationIgnored var lastSession: LastSession?
+    var recentlyClosed: [UUID] {
+        get { library.recentlyClosed }
+        set { library.recentlyClosed = newValue }
+    }
+    var lastSession: LastSession? {
+        get { library.lastSession }
+        set { library.lastSession = newValue }
+    }
 
     func startOnboarding() {
         closeCouche()
