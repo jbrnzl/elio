@@ -24,11 +24,17 @@ struct Fil: Codable, Hashable, Identifiable {
     var homeURL: URL?
     var isFavorite = false
     var archived = false
+    // A thread named after its address takes each page's title; one the user named keeps it.
+    var customTitle = false
 }
 
 extension Fil {
+    mutating func follow(pageTitle: String) {
+        if kind == .thread && !customTitle { title = pageTitle }
+    }
+
     enum CodingKeys: String, CodingKey {
-        case id, title, visits, currentURL, updatedAt, kind, spaceID, folderID, homeURL, isFavorite, archived
+        case id, title, visits, currentURL, updatedAt, kind, spaceID, folderID, homeURL, isFavorite, archived, customTitle
     }
 
     init(from decoder: Decoder) throws {
@@ -44,6 +50,7 @@ extension Fil {
         homeURL = try c.decodeIfPresent(URL.self, forKey: .homeURL)
         isFavorite = try c.decodeIfPresent(Bool.self, forKey: .isFavorite) ?? false
         archived = try c.decodeIfPresent(Bool.self, forKey: .archived) ?? false
+        customTitle = try c.decodeIfPresent(Bool.self, forKey: .customTitle) ?? (title.contains(" ") || !title.contains("."))
     }
 }
 

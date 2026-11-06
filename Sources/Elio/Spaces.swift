@@ -350,6 +350,7 @@ extension Store {
     func rename(_ id: UUID, to title: String) {
         guard let i = fils.firstIndex(where: { $0.id == id }) else { return }
         fils[i].title = title
+        fils[i].customTitle = true
         save()
     }
 

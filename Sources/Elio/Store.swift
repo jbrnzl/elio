@@ -241,12 +241,14 @@ final class Store {
     func newFil(_ input: String) {
         let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let url = Self.url(from: text) else { return }
-        addFil(title: Self.isAddress(text) ? (url.host() ?? text) : text.prefix(1).uppercased() + text.dropFirst(), url: url)
+        addFil(title: Self.isAddress(text) ? (url.host() ?? text) : text.prefix(1).uppercased() + text.dropFirst(), url: url,
+               customTitle: !Self.isAddress(text))
         onboard(.filCreated)
     }
 
-    private func addFil(title: String, url: URL) {
-        let fil = Fil(title: title, currentURL: url, spaceID: activeSpaceID)
+    private func addFil(title: String, url: URL, customTitle: Bool = false) {
+        var fil = Fil(title: title, currentURL: url, spaceID: activeSpaceID)
+        fil.customTitle = customTitle
         fils.insert(fil, at: 0)
         _ = session(for: fil.id)
         activeID = fil.id
@@ -463,6 +465,7 @@ final class Store {
         let title = s.webView.title.flatMap { $0.isEmpty ? nil : $0 } ?? url.host() ?? url.absoluteString
         fils[i].currentURL = url
         fils[i].updatedAt = .now
+        fils[i].follow(pageTitle: title)
         fils[i].visits.removeAll { $0.url == url }
         fils[i].visits.append(Visit(url: url, title: title, date: .now))
         let entryID = logHistory(filID: s.filID, url: url, title: title)
