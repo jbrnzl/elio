@@ -50,6 +50,18 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     var hasOpenPopups: Bool { popups.contains(where: \.isVisible) }
 
+    // Closing a fil must silence it now, even if something still holds the web view.
+    func stop() {
+        webView.pauseAllMediaPlayback()
+        webView.closeAllMediaPresentations()
+        webView.setCameraCaptureState(.none)
+        webView.setMicrophoneCaptureState(.none)
+        webView.stopLoading()
+        webView.removeFromSuperview()
+        popups.forEach { $0.close() }
+        popups = []
+    }
+
     func load(_ url: URL) {
         if url.isFileURL {
             webView.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())

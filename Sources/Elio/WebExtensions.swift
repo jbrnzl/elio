@@ -446,6 +446,11 @@ final class WebExtensions: NSObject, WKWebExtensionControllerDelegate {
         return tab
     }
 
+    func closeTab(_ id: UUID) {
+        guard let tab = tabs.removeValue(forKey: id) else { return }
+        controller.didCloseTab(tab, windowIsClosing: false)
+    }
+
     var openTabs: [ExtensionTab] {
         guard let store else { return [] }
         for (id, tab) in tabs where store.sessions[id] == nil {

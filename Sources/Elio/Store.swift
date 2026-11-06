@@ -87,7 +87,13 @@ final class Store {
     @ObservationIgnored private let forceOffline = ProcessInfo.processInfo.environment["ELIO_FORCE_OFFLINE"] != nil
 
     @ObservationIgnored var sessions: [UUID: FilSession] = [:] {
-        didSet { for (id, s) in oldValue where sessions[id] !== s { PictureInPicture.shared.release(s.webView) } }
+        didSet {
+            for (id, s) in oldValue where sessions[id] !== s {
+                PictureInPicture.shared.release(s.webView)
+                extensions.closeTab(id)
+                s.stop()
+            }
+        }
     }
     @ObservationIgnored private var historyImages: [UUID: NSImage] = [:]
     @ObservationIgnored private var missingImages: Set<UUID> = []
