@@ -429,16 +429,41 @@ extension Store {
         save()
     }
 
+    // To another space: a pin goes to the end of its pins, a thread to the top of its fils, a favorite becomes a pin there.
     func move(_ id: UUID, toSpace spaceID: UUID) {
-        guard let i = fils.firstIndex(where: { $0.id == id }) else { return }
+        guard let i = fils.firstIndex(where: { $0.id == id }), spaces.contains(where: { $0.id == spaceID }),
+              fils[i].spaceID != spaceID || fils[i].isFavorite else { return }
+        let from = (space: fils[i].spaceID, profile: profile(of: id))
         for s in spaces.indices { spaces[s].layout.removeAll { $0 == id } }
         fils[i].spaceID = spaceID
         fils[i].folderID = nil
-        if fils[i].kind == .pin, let s = spaces.firstIndex(where: { $0.id == spaceID }) { spaces[s].layout.append(id) }
-        sessions[id] = nil
-        awake.remove(id)
-        for window in library.windows(including: self) where window.activeID == id { window.activeID = window.spaceItems.first?.id }
+        if fils[i].isFavorite {
+            fils[i].isFavorite = false
+            fils[i].kind = .pin
+            fils[i].homeURL = fils[i].homeURL ?? fils[i].currentURL
+        }
+        if fils[i].kind == .pin, let s = spaces.firstIndex(where: { $0.id == spaceID }) {
+            spaces[s].layout.append(id)
+        } else {
+            fils.insert(fils.remove(at: i), at: 0)
+        }
+        arrived(id, from: from.space, profile: from.profile)
+    }
+
+    // After a fil changed space, by the menu or by dropping it there: the windows that showed it and its page follow.
+    func arrived(_ id: UUID, from oldSpace: UUID?, profile oldProfile: UUID?) {
+        guard let fil = fils.first(where: { $0.id == id }), fil.spaceID != oldSpace,
+              let space = spaces.first(where: { $0.id == fil.spaceID }) else { return }
+        // Another profile keeps other cookies: the page reloads in it.
+        if profile(of: id) != oldProfile {
+            sleep(id)
+            wakeStates[id] = nil
+        }
+        for window in library.windows(including: self) where window.activeID == id && window.activeSpaceID != space.id {
+            if let next = window.fallback(excluding: window.onScreen) { window.activate(next) } else { window.activeID = nil }
+        }
         save()
+        showToast("Déplacé vers \(space.emoji.map { "\($0) " } ?? "")\(space.name)")
     }
 
     // ⌘W: a thread is archived (still reachable from the timeline), a pin goes back to sleep.

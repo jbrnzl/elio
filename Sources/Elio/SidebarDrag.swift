@@ -18,6 +18,12 @@ final class SidebarDrag {
     @ObservationIgnored private var lastMove = Date.distantPast
     @ObservationIgnored private var ignoring = false
     @ObservationIgnored private var pickedOrder: [Fil] = []
+    @ObservationIgnored private var pickedSize = CGSize.zero
+    @ObservationIgnored private var pickedFrom: (space: UUID?, profile: UUID?)?
+    // Held over another space for a moment, the carried fil opens that space to be dropped at a precise spot.
+    @ObservationIgnored private var spring: Task<Void, Never>?
+    @ObservationIgnored private var springTarget: Item?
+    static let springDelay: Duration = .milliseconds(600)
     var frames: [Item: CGRect] = [:]
     // The visible part of the scrolling list: rows scrolled out of sight are not targets.
     var listFrame = CGRect.infinite
@@ -29,7 +35,8 @@ final class SidebarDrag {
 
     // The lifted element is drawn above the sidebar from the pointer alone, so list reflows never make it jump.
     var ghost: CGRect? {
-        guard let dragged, let size = frames[dragged]?.size else { return nil }
+        guard let dragged else { return nil }
+        let size = frames[dragged]?.size ?? pickedSize
         let x = min(grab.width, size.width - 8), y = min(grab.height, size.height - 8)
         return CGRect(origin: CGPoint(x: location.x - x, y: location.y - y), size: size)
     }
@@ -51,6 +58,8 @@ final class SidebarDrag {
             grab = CGSize(width: value.startLocation.x - picked.value.minX, height: value.startLocation.y - picked.value.minY)
             store.holdSaves = true
             pickedOrder = store.fils
+            pickedSize = picked.value.size
+            if case .fil(let id) = picked.key { pickedFrom = (store.fils.first { $0.id == id }?.spaceID, store.profile(of: id)) }
             dragged = picked.key
         }
         guard let item = dragged else { return }
@@ -60,6 +69,7 @@ final class SidebarDrag {
         let target = under.first { if case .space = $0 { true } else { false } }
             ?? (listFrame.contains(location) ? under.first : nil)
         hovered = target
+        springIfHeld(over: target, store: store)
         // Right after a move the frames still describe the old order; wait for the new layout before aiming again.
         guard target != lastTarget, Date.now.timeIntervalSince(lastMove) > 0.12 else { return }
         lastTarget = target
@@ -68,18 +78,37 @@ final class SidebarDrag {
         move(item, onto: target, store: store)
     }
 
+    private func springIfHeld(over target: Item?, store: Store) {
+        guard target != springTarget else { return }
+        springTarget = target
+        spring?.cancel()
+        guard case .fil = dragged, case .space(let space) = target, space != store.activeSpaceID else { return }
+        spring = Task { [weak self] in
+            try? await Task.sleep(for: Self.springDelay)
+            guard let self, !Task.isCancelled, dragged != nil, hovered == .space(space) else { return }
+            store.switchSpace(to: space)
+        }
+    }
+
     func ended(store: Store) {
         ignoring = false
+        spring?.cancel()
+        springTarget = nil
         guard let item = dragged else { return }
         if case .fil(let id) = item, let pageSide {
             store.fils = Self.undoMoves(of: id, in: store.fils, before: pickedOrder)
             store.openBeside(id, onLeft: pageSide == .left)
-        } else if case .fil(let id) = item, case .space(let space) = hovered, space != store.activeSpaceID {
+        } else if case .fil(let id) = item, case .space(let space) = hovered {
             store.move(id, toSpace: space)
-        } else if let hovered, hovered != lastTarget || Self.waitsForDrop(item, onto: hovered) {
-            // The last aim may have come during the pause after a move: honour it on release.
-            move(item, onto: hovered, store: store)
+        } else {
+            if let hovered, hovered != lastTarget || Self.waitsForDrop(item, onto: hovered) {
+                // The last aim may have come during the pause after a move: honour it on release.
+                move(item, onto: hovered, store: store)
+            }
+            // Dropped at a spot of the space it opened on the way.
+            if case .fil(let id) = item, let pickedFrom { store.arrived(id, from: pickedFrom.space, profile: pickedFrom.profile) }
         }
+        pickedFrom = nil
         withAnimation(.snappy(duration: 0.2)) {
             dragged = nil
             hovered = nil
