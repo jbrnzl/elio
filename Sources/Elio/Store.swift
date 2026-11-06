@@ -470,7 +470,7 @@ final class Store {
         fils[i].visits.append(Visit(url: url, title: title, date: .now))
         let entryID = logHistory(filID: s.filID, url: url, title: title)
         save()
-        Task { await Favicons.shared.harvest(from: s.webView) }
+        Task { await Favicons.shared.harvest(from: s.webView, expecting: url) }
         Task {
             guard let text = await pageText(of: s), !text.isEmpty, s.webView.url == url else { return }
             pages.record(HistoryEntry(id: entryID, filID: s.filID, url: url, title: title, date: .now), text: text)
