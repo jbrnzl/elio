@@ -70,6 +70,7 @@ final class Store {
     @ObservationIgnored var lastUsed: [UUID: Date] = [:]
     // Back/forward list and scroll position of sleeping pages, so waking one restores more than its address.
     @ObservationIgnored var wakeStates: [UUID: Any] = [:]
+    @ObservationIgnored private var sessionCookies: [UUID?: SessionCookies] = [:]
     @ObservationIgnored var mutedFils: Set<UUID> = []
     @ObservationIgnored var recentFils: [UUID] = []
     // While ⌃ is held, ⌃Tab walks a frozen order so each press goes one fil further back.
@@ -211,6 +212,8 @@ final class Store {
         PictureInPicture.shared.install(in: configuration, store: self)
         configuration.webExtensionController = extensions.controller
         configurations[profile] = configuration
+        let name = profile.map { "session-cookies-\($0.uuidString).bin" } ?? "session-cookies.bin"
+        sessionCookies[profile] = SessionCookies(cookies: configuration.websiteDataStore.httpCookieStore, file: folder.appending(path: name))
         return configuration
     }
 
@@ -223,8 +226,12 @@ final class Store {
         s.onPeek = { [weak self] url in self?.openPeek(url, from: id) }
         sessions[id] = s
         let state = wakeStates.removeValue(forKey: id)
+        let cookies = sessionCookies[profile(of: id)]?.restored
         if let url = fils.first(where: { $0.id == id })?.currentURL {
-            extensions.whenReady { ContentBlocker.shared.whenReady { if let state { s.webView.interactionState = state } else { s.load(url) } } }
+            extensions.whenReady { ContentBlocker.shared.whenReady { Task {
+                await cookies?.value
+                if let state { s.webView.interactionState = state } else { s.load(url) }
+            } } }
         }
         return s
     }
