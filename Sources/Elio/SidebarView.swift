@@ -746,7 +746,7 @@ private struct DragGhost: View {
     }
 }
 
-struct ItemRow: View {
+private struct ItemRow: View {
     @Environment(Store.self) private var store
     let fil: Fil
     var indent: CGFloat = 0
@@ -782,7 +782,6 @@ struct ItemRow: View {
                 .lineLimit(1)
                 .fontWeight(active ? .medium : .regular)
                 .foregroundStyle(.primary.opacity(asleep && !active ? 0.8 : 1))
-                .pointerStyle(active ? .horizontalText : nil)
                 .onTapGesture { tappedName(active: active) }
             }
             Spacer(minLength: 4)
@@ -843,11 +842,9 @@ struct ItemRow: View {
         return visit?.title ?? fil.currentURL?.host()
     }
 
-    // Like Finder: a click on the selected fil's name, or a double-click on any name, edits it.
-    static func clickRenames(active: Bool, clickCount: Int) -> Bool { active || clickCount >= 2 }
-
+    // Only the fil on screen is renamed from its name; on any other row the name selects it like the rest of the row.
     private func tappedName(active: Bool) {
-        if Self.clickRenames(active: active, clickCount: NSApp.currentEvent?.clickCount ?? 1) {
+        if active {
             store.renamingFilID = fil.id
         } else {
             store.select(fil.id)

@@ -28,12 +28,6 @@ struct RenameClickTests {
 
 @MainActor
 struct InlineRenameTests {
-    @Test func aClickOnTheSelectedNameOrADoubleClickEdits() {
-        #expect(ItemRow.clickRenames(active: true, clickCount: 1))
-        #expect(ItemRow.clickRenames(active: false, clickCount: 2))
-        #expect(!ItemRow.clickRenames(active: false, clickCount: 1))
-    }
-
     @Test func aRenamedFilKeepsItsName() {
         let store = Store(folder: FileManager.default.temporaryDirectory.appending(path: "ElioTests-missing-\(UUID().uuidString)"), live: false)
         let fil = Fil(title: "example.com", currentURL: URL(string: "https://example.com"))
