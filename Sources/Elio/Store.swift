@@ -392,6 +392,7 @@ final class Store {
         s.downloads = downloads
         s.media.muted = mutedFils.contains(id)
         s.onFinish = { [weak library] s in library?.frontWindow?.didFinish(s) }
+        s.onTitle = { [weak library] s in library?.frontWindow?.pageTitleChanged(s) }
         s.isOnline = { [weak library] in library?.isOnline ?? true }
         s.onOpenInNewFil = { [weak self] url in self?.owner(of: id)?.openInBackgroundFil(url) }
         s.onCrash = { [weak self] s in self?.owner(of: id)?.pageCrashed(s) }
@@ -409,14 +410,12 @@ final class Store {
     func newFil(_ input: String) {
         let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let url = Self.url(from: text) else { return }
-        addFil(title: Self.isAddress(text) ? (url.host() ?? text) : text.prefix(1).uppercased() + text.dropFirst(), url: url,
-               customTitle: !Self.isAddress(text))
+        addFil(title: Self.isAddress(text) ? (url.host() ?? text) : text.prefix(1).uppercased() + text.dropFirst(), url: url)
         onboard(.filCreated)
     }
 
-    private func addFil(title: String, url: URL, customTitle: Bool = false) {
-        var fil = Fil(title: title, currentURL: url, spaceID: activeSpaceID)
-        fil.customTitle = customTitle
+    private func addFil(title: String, url: URL) {
+        let fil = Fil(title: title, currentURL: url, spaceID: activeSpaceID)
         fils.insert(fil, at: 0)
         _ = session(for: fil.id)
         activeID = fil.id
@@ -650,6 +649,17 @@ final class Store {
             guard let text = await pageText(of: s), !text.isEmpty, s.webView.url == url else { return }
             pages.record(HistoryEntry(id: entryID, filID: s.filID, url: url, title: title, date: .now), text: text)
         }
+    }
+
+    // Single-page sites like GitHub change document.title without a new navigation.
+    func pageTitleChanged(_ s: FilSession) {
+        guard let title = s.webView.title, !title.isEmpty, let url = s.webView.url,
+              let i = fils.firstIndex(where: { $0.id == s.filID }) else { return }
+        let before = fils[i]
+        fils[i].follow(pageTitle: title)
+        if let v = fils[i].visits.lastIndex(where: { $0.url == url }) { fils[i].visits[v].title = title }
+        if let last = history.last, last.filID == s.filID, last.url == url { history[history.count - 1].title = title }
+        if fils[i] != before { save() }
     }
 
     private func logHistory(filID: UUID, url: URL, title: String) -> UUID {

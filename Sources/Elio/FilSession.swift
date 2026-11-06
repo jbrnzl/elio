@@ -18,6 +18,8 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
     var media = MediaActivity()
     @ObservationIgnored var mediaFrames: [String: (info: WKFrameInfo, playing: Bool)] = [:]
     @ObservationIgnored var onFinish: ((FilSession) -> Void)?
+    @ObservationIgnored var onTitle: ((FilSession) -> Void)?
+    @ObservationIgnored private var pendingTitle: Task<Void, Never>?
     @ObservationIgnored var isOnline: () -> Bool = { true }
     @ObservationIgnored var onOpenInNewFil: ((URL) -> Void)?
     @ObservationIgnored var onCrash: ((FilSession) -> Void)?
@@ -42,6 +44,7 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
             webView.observe(\.isLoading) { [weak self] _, _ in MainActor.assumeIsolated { self?.sync() } },
             webView.observe(\.canGoBack) { [weak self] _, _ in MainActor.assumeIsolated { self?.sync() } },
             webView.observe(\.canGoForward) { [weak self] _, _ in MainActor.assumeIsolated { self?.sync() } },
+            webView.observe(\.title) { [weak self] _, _ in MainActor.assumeIsolated { self?.titleChanged() } },
             webView.observe(\.cameraCaptureState) { [weak self] _, _ in MainActor.assumeIsolated { self?.syncCapture() } },
             webView.observe(\.microphoneCaptureState) { [weak self] _, _ in MainActor.assumeIsolated { self?.syncCapture() } },
         ]
@@ -67,6 +70,16 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
             webView.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
         } else {
             webView.load(URLRequest(url: url))
+        }
+    }
+
+    // Pages often set their title several times while loading: wait for it to settle so the sidebar does not flicker.
+    private func titleChanged() {
+        pendingTitle?.cancel()
+        pendingTitle = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled, let self else { return }
+            onTitle?(self)
         }
     }
 

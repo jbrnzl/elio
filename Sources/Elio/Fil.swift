@@ -24,18 +24,18 @@ struct Fil: Codable, Hashable, Identifiable {
     var homeURL: URL?
     var isFavorite = false
     var archived = false
-    // A thread named after its address takes each page's title; one the user named keeps it.
-    var customTitle = false
+    // A fil shows its page's title, unless the user renamed it.
+    var renamed = false
     var lastActiveAt: Date?
 }
 
 extension Fil {
     mutating func follow(pageTitle: String) {
-        if kind == .thread && !customTitle { title = pageTitle }
+        if !renamed { title = pageTitle }
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, title, visits, currentURL, updatedAt, kind, spaceID, folderID, homeURL, isFavorite, archived, customTitle, lastActiveAt
+        case id, title, visits, currentURL, updatedAt, kind, spaceID, folderID, homeURL, isFavorite, archived, renamed, lastActiveAt
     }
 
     init(from decoder: Decoder) throws {
@@ -51,8 +51,9 @@ extension Fil {
         homeURL = try c.decodeIfPresent(URL.self, forKey: .homeURL)
         isFavorite = try c.decodeIfPresent(Bool.self, forKey: .isFavorite) ?? false
         archived = try c.decodeIfPresent(Bool.self, forKey: .archived) ?? false
-        customTitle = try c.decodeIfPresent(Bool.self, forKey: .customTitle) ?? (title.contains(" ") || !title.contains("."))
+        renamed = try c.decodeIfPresent(Bool.self, forKey: .renamed) ?? false
         lastActiveAt = try c.decodeIfPresent(Date.self, forKey: .lastActiveAt)
+        if !renamed, let page = visits.last(where: { $0.url == currentURL })?.title, !page.isEmpty { title = page }
     }
 }
 

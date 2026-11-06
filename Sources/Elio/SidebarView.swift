@@ -770,7 +770,7 @@ private struct ItemRow: View {
                 FaviconView(url: fil.homeURL ?? fil.currentURL, title: fil.title)
             }
             Group {
-                if away, let page = awayTitle {
+                if away, fil.renamed, let page = awayTitle {
                     Text(fil.title) + Text("  /  ").foregroundStyle(.tertiary) + Text(page).foregroundStyle(.secondary)
                 } else {
                     Text(fil.title)
