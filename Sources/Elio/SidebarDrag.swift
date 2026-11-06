@@ -31,6 +31,7 @@ final class SidebarDrag {
     static let edgeRepeat: Duration = .milliseconds(600)
     @ObservationIgnored private var edgeStepping: Task<Void, Never>?
     @ObservationIgnored private var edge: Int?
+    @ObservationIgnored private var aimedSpace: UUID?
 
     static func edgeStep(at x: CGFloat, width: CGFloat, zone: CGFloat = edgeZone) -> Int? {
         if x < zone { return -1 }
@@ -84,7 +85,12 @@ final class SidebarDrag {
 
     private func aim(_ item: Item, store: Store) {
         aimAtPage(item, store: store)
-        let under = frames.filter { $0.key != item && $0.value.contains(location) }.map(\.key)
+        // Another space came up: the same spot there is a new aim.
+        if aimedSpace != store.activeSpaceID {
+            aimedSpace = store.activeSpaceID
+            lastTarget = nil
+        }
+        let under = targets(store).filter { $0.key != item && $0.value.contains(location) }.map(\.key)
         let target = under.first { if case .space = $0 { true } else { false } }
             ?? (listFrame.contains(location) ? under.first : nil)
             ?? landing(of: item, store: store)
@@ -102,7 +108,7 @@ final class SidebarDrag {
     // A fil let go anywhere over the sidebar lands somewhere: the gaps, the header and the empty space below count too.
     private func landing(of item: Item, store: Store) -> Item? {
         guard case .fil(let id) = item, pageSide == nil, location.x <= store.sidebarWidth else { return nil }
-        let rows = frames.filter { entry in
+        let rows = targets(store).filter { entry in
             if case .space = entry.key { return false }
             return entry.key != item
         }
@@ -115,6 +121,17 @@ final class SidebarDrag {
             if case .pin(let first) = store.sidebarEntries.first { return .fil(first.id) }
             return .pins
         case .end: return isPin ? .pins : .threadsEnd
+        }
+    }
+
+    // Right after a space change the old space's rows still report frames while they fade out: only the shown space counts.
+    private func targets(_ store: Store) -> [Item: CGRect] {
+        frames.filter { entry in
+            switch entry.key {
+            case .fil(let id): store.fils.first { $0.id == id }.map { $0.isFavorite || $0.spaceID == store.activeSpaceID } ?? false
+            case .folder(let id): store.folders.first { $0.id == id }?.spaceID == store.activeSpaceID
+            default: true
+            }
         }
     }
 
