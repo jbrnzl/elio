@@ -29,6 +29,7 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
     private(set) var active: Set<ObjectIdentifier> = []
     @ObservationIgnored private var automatic: Set<ObjectIdentifier> = []
     @ObservationIgnored private var doubleClicks: Any?
+    @ObservationIgnored private var restoring: Set<ObjectIdentifier> = []
 
     static func enable(on preferences: WKPreferences) {
         guard preferences.responds(to: setter) else { return }
@@ -55,7 +56,7 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
 
     func handleClick(in window: NSWindow?, count: Int) -> Bool {
         guard count == 2, Self.isPiPWindow(window) else { return false }
-        let webViews = active.compactMap { id in frames[id]?.values.lazy.compactMap(\.info.webView).first }
+        let webViews = active.subtracting(restoring).compactMap { id in frames[id]?.values.lazy.compactMap(\.info.webView).first }
         webViews.forEach(restore)
         return !webViews.isEmpty
     }
@@ -63,8 +64,7 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
     // Same path as the window's « back to the page » button: show the fil first, then let the video fly back into it.
     func restore(_ webView: WKWebView) {
         let id = ObjectIdentifier(webView)
-        guard active.remove(id) != nil else { return }
-        automatic.remove(id)
+        guard active.contains(id), restoring.insert(id).inserted else { return }
         returnToPage(of: webView)
         exit(webView)
     }
@@ -96,6 +96,7 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
         frames[id] = nil
         active.remove(id)
         automatic.remove(id)
+        restoring.remove(id)
     }
 
     // A video playing in a fil you leave floats on; it comes back into the page when you return.
@@ -138,7 +139,7 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
         }
         active.remove(id)
         automatic.remove(id)
-        if isPlaying(webView) { returnToPage(of: webView) }
+        if restoring.remove(id) == nil, isPlaying(webView) { returnToPage(of: webView) }
     }
 
     // WebKit asks before the video flies back into a page that is not on screen.

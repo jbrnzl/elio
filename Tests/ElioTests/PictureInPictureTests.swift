@@ -251,6 +251,12 @@ struct PictureInPictureTests {
         try? await Task.sleep(for: .milliseconds(300))
         let exits = try await webView.evaluateJavaScript("window.elioExits", in: nil, contentWorld: PictureInPicture.world)
         #expect(exits as? Int == 1)
+        #expect(!pip.handleClick(in: panel, count: 2))
+
+        let reports = pip.frames[ObjectIdentifier(webView)]?.values.map(\.score)
+        _ = try await webView.evaluateJavaScript("document.getElementById('large').width = 600; document.body.appendChild(document.createElement('div')); 1")
+        await settle { pip.frames[ObjectIdentifier(webView)]?.values.map(\.score) != reports }
+        #expect(pip.isActive(webView))
 
         try await fakePiP(webView, mode: "inline")
         await settle { pip.frames[ObjectIdentifier(webView)]?.values.contains(where: \.inPiP) == false }
