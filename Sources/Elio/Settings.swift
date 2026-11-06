@@ -10,6 +10,8 @@ struct SettingsView: View {
                 .tabItem { Label("Mots de passe", systemImage: "key") }
             ContentBlockerSettings()
                 .tabItem { Label("Blocage", systemImage: "shield") }
+            NotificationSettings()
+                .tabItem { Label("Notifications", systemImage: "bell") }
         }
     }
 }

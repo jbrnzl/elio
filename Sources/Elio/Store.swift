@@ -98,6 +98,12 @@ final class Store {
     @ObservationIgnored private var pendingSave: Task<Void, Never>?
     private static let saveQueue = DispatchQueue(label: "elio.save", qos: .utility)
     @ObservationIgnored private let folder: URL
+    @ObservationIgnored lazy var notifications: WebNotifications = {
+        let n = WebNotifications(file: folder.appending(path: "notification-sites.json"))
+        n.filID = { [weak self] web in self?.sessions.first { $0.value.webView === web }?.key }
+        n.open = { [weak self] in self?.select($0) }
+        return n
+    }()
     @ObservationIgnored var pinch: CGFloat = 0
     @ObservationIgnored var pinchHandled = false
 
@@ -210,6 +216,7 @@ final class Store {
         MediaWatch.shared.install(in: configuration.userContentController)
         ContentBlocker.shared.install(in: configuration.userContentController)
         PictureInPicture.shared.install(in: configuration, store: self)
+        notifications.install(in: configuration.userContentController)
         configuration.webExtensionController = extensions.controller
         configurations[profile] = configuration
         let name = profile.map { "session-cookies-\($0.uuidString).bin" } ?? "session-cookies.bin"

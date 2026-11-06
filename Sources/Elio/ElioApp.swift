@@ -7,6 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var store: Store?
     private var pendingURLs: [URL] = []
     private let updateWatcher = UpdateWatcher()
+    private var systemNotifications: SystemNotifications?
     // Only the release build has a feed URL; the beta and `swift run` builds never update themselves.
     private(set) lazy var updater = SPUStandardUpdaterController(
         startingUpdater: AppFolder.updatesEnabled,
@@ -16,6 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         AppMover.offerIfNeeded()
+        if SystemNotifications.isAvailable { systemNotifications = SystemNotifications() }
         updateWatcher.updater = updater.updater
         if AppFolder.updatesEnabled { updateWatcher.watchActivation() }
         // Shows the update pill without a real release, to check how it looks.
@@ -40,6 +42,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func attach(_ store: Store) {
         self.store = store
+        store.notifications.poster = systemNotifications
+        systemNotifications?.onClick = { store.notifications.clicked(fil: $0, page: $1) }
         pendingURLs.forEach(store.openExternal)
         pendingURLs = []
     }
@@ -161,6 +165,7 @@ struct ElioApp: App {
 
         Settings {
             SettingsView()
+                .environment(store)
         }
     }
 }
