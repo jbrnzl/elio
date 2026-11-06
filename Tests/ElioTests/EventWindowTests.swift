@@ -18,3 +18,15 @@ struct EventWindowTests {
         #expect(EventMonitor.handles(window(), own: nil))
     }
 }
+
+@MainActor
+struct WindowCascadeTests {
+    @Test func aNewWindowStepsAwayFromTheOthers() {
+        let frame = CGRect(x: 100, y: 100, width: 800, height: 600)
+        #expect(WindowCascade.topLeft(for: frame, avoiding: []) == CGPoint(x: 100, y: 700))
+        let second = WindowCascade.topLeft(for: frame, avoiding: [frame])
+        #expect(second == CGPoint(x: 124, y: 676))
+        let shifted = CGRect(x: 124, y: 76, width: 800, height: 600)
+        #expect(WindowCascade.topLeft(for: frame, avoiding: [frame, shifted]) == CGPoint(x: 148, y: 652))
+    }
+}

@@ -134,6 +134,29 @@ struct WindowReader: NSViewRepresentable {
     func updateNSView(_ nsView: Reader, context: Context) { nsView.onWindow = onWindow }
 }
 
+// A new window steps down and right from the ones already there, as macOS does.
+@MainActor
+enum WindowCascade {
+    static let step: CGFloat = 24
+
+    static func topLeft(for frame: CGRect, avoiding others: [CGRect]) -> CGPoint {
+        var point = CGPoint(x: frame.minX, y: frame.maxY)
+        while others.contains(where: { abs($0.minX - point.x) < 2 && abs($0.maxY - point.y) < 2 }) {
+            point.x += step
+            point.y -= step
+        }
+        return point
+    }
+
+    static func place(_ window: NSWindow) {
+        let others = NSApp.windows
+            .filter { $0 !== window && $0.styleMask.contains(.titled) && !$0.isMiniaturized && ($0.isVisible || NSApp.isHidden) }
+            .map(\.frame)
+        let point = topLeft(for: window.frame, avoiding: others)
+        if point != CGPoint(x: window.frame.minX, y: window.frame.maxY) { window.setFrameTopLeftPoint(point) }
+    }
+}
+
 @MainActor
 final class EventMonitor {
     private var tokens: [Any] = []

@@ -203,7 +203,10 @@ struct RootView: View {
             }
         }
         .background(OpeningTrigger(store: store))
-        .background(WindowReader { store.window = $0 })
+        .background(WindowReader { window in
+            store.window = window
+            if let window { DispatchQueue.main.async { WindowCascade.place(window) } }
+        })
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { note in
             if !store.isPrivate, let window = store.window, note.object as? NSWindow === window { store.extensions.windowFocused(store) }
         }
