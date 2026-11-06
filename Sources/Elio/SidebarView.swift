@@ -746,7 +746,7 @@ private struct DragGhost: View {
     }
 }
 
-private struct ItemRow: View {
+struct ItemRow: View {
     @Environment(Store.self) private var store
     let fil: Fil
     var indent: CGFloat = 0
@@ -769,16 +769,22 @@ private struct ItemRow: View {
             } else {
                 FaviconView(url: fil.homeURL ?? fil.currentURL, title: fil.title)
             }
-            Group {
-                if away, fil.renamed, let page = awayTitle {
-                    Text(fil.title) + Text("  /  ").foregroundStyle(.tertiary) + Text(page).foregroundStyle(.secondary)
-                } else {
-                    Text(fil.title)
+            if store.renamingFilID == fil.id {
+                FilNameField(fil: fil)
+            } else {
+                Group {
+                    if away, fil.renamed, let page = awayTitle {
+                        Text(fil.title) + Text("  /  ").foregroundStyle(.tertiary) + Text(page).foregroundStyle(.secondary)
+                    } else {
+                        Text(fil.title)
+                    }
                 }
+                .lineLimit(1)
+                .fontWeight(active ? .medium : .regular)
+                .foregroundStyle(.primary.opacity(asleep && !active ? 0.8 : 1))
+                .pointerStyle(active ? .horizontalText : nil)
+                .onTapGesture { tappedName(active: active) }
             }
-            .lineLimit(1)
-            .fontWeight(active ? .medium : .regular)
-            .foregroundStyle(.primary.opacity(asleep && !active ? 0.8 : 1))
             Spacer(minLength: 4)
             if let media = store.media(fil.id) {
                 if hover {
@@ -835,6 +841,63 @@ private struct ItemRow: View {
     private var awayTitle: String? {
         let visit = fil.visits.last { $0.url == fil.currentURL }
         return visit?.title ?? fil.currentURL?.host()
+    }
+
+    // Like Finder: a click on the selected fil's name, or a double-click on any name, edits it.
+    static func clickRenames(active: Bool, clickCount: Int) -> Bool { active || clickCount >= 2 }
+
+    private func tappedName(active: Bool) {
+        if Self.clickRenames(active: active, clickCount: NSApp.currentEvent?.clickCount ?? 1) {
+            store.renamingFilID = fil.id
+        } else {
+            store.select(fil.id)
+        }
+    }
+}
+
+// The name of a fil edited in place: Return or a click elsewhere keeps it, Escape leaves it as it was.
+private struct FilNameField: View {
+    @Environment(Store.self) private var store
+    let fil: Fil
+    @State private var name = ""
+    @State private var clickMonitor: Any?
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        TextField("Nom du fil", text: $name)
+            .textFieldStyle(.plain)
+            .fontWeight(.medium)
+            .focused($focused)
+            .onSubmit(commit)
+            .onExitCommand { store.renamingFilID = nil }
+            .onAppear {
+                name = fil.title
+                watchClicks()
+                DispatchQueue.main.async { focused = true }
+            }
+            .onDisappear(perform: stopWatchingClicks)
+            .onChange(of: focused) { _, now in if !now { commit() } }
+    }
+
+    private func commit() {
+        guard store.renamingFilID == fil.id else { return }
+        store.renamingFilID = nil
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty && trimmed != fil.title { store.rename(fil.id, to: trimmed) }
+    }
+
+    private func watchClicks() {
+        stopWatchingClicks()
+        clickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { event in
+            let root = event.window?.contentView?.superview ?? event.window?.contentView
+            if !isInTextField(root?.hitTest(event.locationInWindow)) { DispatchQueue.main.async { commit() } }
+            return event
+        }
+    }
+
+    private func stopWatchingClicks() {
+        if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
+        clickMonitor = nil
     }
 }
 

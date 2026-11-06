@@ -37,7 +37,7 @@ final class SidebarDrag {
     // One gesture for the whole sidebar: rows are rebuilt when a tab changes section, a gesture on a row would die with it.
     func changed(_ value: DragGesture.Value, store: Store) {
         if dragged == nil {
-            guard !ignoring else { return }
+            guard !ignoring, store.renamingFilID == nil else { return }
             let picked = frames.first { entry in
                 switch entry.key {
                 case .fil, .folder: entry.value.contains(value.startLocation) && listFrame.contains(value.startLocation)

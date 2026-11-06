@@ -120,6 +120,8 @@ final class Store {
     @ObservationIgnored private var cycle: (order: [UUID], index: Int)?
     // The fil under the pointer in the sidebar or the fils view, so a middle click closes it.
     @ObservationIgnored var hoveredFilID: UUID?
+    // The sidebar row whose name is being edited in place.
+    var renamingFilID: UUID?
     var profileIDs: [String: UUID] {
         get { library.profileIDs }
         set { library.profileIDs = newValue }
