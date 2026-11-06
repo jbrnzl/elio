@@ -67,6 +67,8 @@ struct GeneralSettings: View {
     @AppStorage(SearchEngine.defaultsKey) private var engineID = "duckduckgo"
     @AppStorage(SearchEngine.customKey) private var customTemplate = ""
     @AppStorage(PictureInPicture.autoKey) private var autoPiP = true
+    @AppStorage(Store.autoArchiveKey) private var autoArchive: TimeInterval = 12 * 3600
+    @AppStorage(Store.reopenKey) private var reopen = ReopenMode.fresh.rawValue
 
     var body: some View {
         Form {
@@ -93,6 +95,18 @@ struct GeneralSettings: View {
                     }
                 }
             }
+            Section {
+                Picker("Fermer les fils inutilisés après", selection: $autoArchive) {
+                    ForEach(Store.autoArchiveChoices, id: \.1) { Text($0.0).tag($0.1) }
+                }
+                Picker("À la réouverture", selection: $reopen) {
+                    Text("Repartir de zéro").tag(ReopenMode.fresh.rawValue)
+                    Text("Retrouver mes fils").tag(ReopenMode.restore.rawValue)
+                }
+                Text("Les épingles et les favoris restent toujours. Un fil fermé se retrouve dans la frise et la recherche, et Elio propose de rouvrir ceux de ta dernière session.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             if PictureInPicture.isSupported {
                 Section {
                     Toggle("Image dans l’image automatique", isOn: $autoPiP)
@@ -104,6 +118,6 @@ struct GeneralSettings: View {
         }
         .formStyle(.grouped)
         .scrollDisabled(true)
-        .frame(width: 460, height: (engineID == SearchEngine.customID ? 316 : 212) + (PictureInPicture.isSupported ? 92 : 0))
+        .frame(width: 460, height: (engineID == SearchEngine.customID ? 316 : 212) + 122 + (PictureInPicture.isSupported ? 92 : 0))
     }
 }

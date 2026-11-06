@@ -11,6 +11,7 @@ extension Store {
             while true {
                 try? await Task.sleep(for: .seconds(min(60, max(5, Self.sleepAfter))))
                 await sleepInactivePages()
+                archiveExpired()
             }
         }
     }

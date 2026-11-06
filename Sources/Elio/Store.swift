@@ -10,6 +10,7 @@ final class Store {
     var activeID: UUID? {
         didSet {
             guard activeID != oldValue else { return }
+            stampActive(oldValue, activeID)
             if let cycle, cycle.order.indices.contains(cycle.index), cycle.order[cycle.index] == activeID { return }
             cycle = nil
             if let activeID { markRecent(activeID) }
@@ -97,7 +98,7 @@ final class Store {
     private static let historyLimit = 400
     @ObservationIgnored private var pendingSave: Task<Void, Never>?
     private static let saveQueue = DispatchQueue(label: "elio.save", qos: .utility)
-    @ObservationIgnored private let folder: URL
+    @ObservationIgnored let folder: URL
     @ObservationIgnored lazy var notifications: WebNotifications = {
         let n = WebNotifications(file: folder.appending(path: "notification-sites.json"))
         n.filID = { [weak self] web in self?.sessions.first { $0.value.webView === web }?.key }
@@ -125,12 +126,17 @@ final class Store {
         }
         load()
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.saveNow() }
+            MainActor.assumeIsolated {
+                self?.closeSessionOnQuit()
+                self?.saveNow()
+            }
         }
         extensions.start(with: self)
         ContentBlocker.shared.start()
         startNetworkMonitor()
         startSleepTimer()
+        loadLastSession()
+        offerLastSession()
         downloads.onEvent = { [weak self] text, file in
             self?.showToast(text, actionTitle: file == nil ? nil : "Afficher") {
                 if let file { NSWorkspace.shared.activateFileViewerSelecting([file]) }
@@ -150,6 +156,7 @@ final class Store {
     private static let onboardingKey = "onboardingDone"
     @ObservationIgnored private var pendingOnboardingEvents: [OnboardingEvent] = []
     var recentlyClosed: [UUID] = []
+    @ObservationIgnored var lastSession: LastSession?
 
     func startOnboarding() {
         closeCouche()
@@ -774,6 +781,8 @@ final class Store {
             break
         case .split:
             toggleSplit()
+        case .reopenSession:
+            reopenLastSession()
         case .pictureInPicture:
             togglePictureInPicture()
         }
@@ -832,6 +841,7 @@ final class Store {
         let canAsk = LocalAI.canOffer && activeSession?.url != nil
         let aiStatus = LocalAI.shortStatus
         if q.isEmpty {
+            if let row = lastSessionRow { rows.append(row) }
             if canAsk {
                 rows.append(CoucheRow(id: "summary", icon: "sparkles", title: "Résumer cette page", detail: aiStatus ?? "Sur ton Mac, sans connexion", badge: "Local", action: .summarize))
             }

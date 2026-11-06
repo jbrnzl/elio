@@ -26,6 +26,7 @@ struct Fil: Codable, Hashable, Identifiable {
     var archived = false
     // A thread named after its address takes each page's title; one the user named keeps it.
     var customTitle = false
+    var lastActiveAt: Date?
 }
 
 extension Fil {
@@ -34,7 +35,7 @@ extension Fil {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, title, visits, currentURL, updatedAt, kind, spaceID, folderID, homeURL, isFavorite, archived, customTitle
+        case id, title, visits, currentURL, updatedAt, kind, spaceID, folderID, homeURL, isFavorite, archived, customTitle, lastActiveAt
     }
 
     init(from decoder: Decoder) throws {
@@ -51,6 +52,7 @@ extension Fil {
         isFavorite = try c.decodeIfPresent(Bool.self, forKey: .isFavorite) ?? false
         archived = try c.decodeIfPresent(Bool.self, forKey: .archived) ?? false
         customTitle = try c.decodeIfPresent(Bool.self, forKey: .customTitle) ?? (title.contains(" ") || !title.contains("."))
+        lastActiveAt = try c.decodeIfPresent(Date.self, forKey: .lastActiveAt)
     }
 }
 
@@ -135,6 +137,7 @@ enum CoucheAction {
     case bang(Bang)
     case split
     case pictureInPicture
+    case reopenSession
 }
 
 struct Toast: Identifiable {
