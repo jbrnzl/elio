@@ -45,17 +45,26 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
         controller.addUserScript(WKUserScript(source: Self.script, injectionTime: .atDocumentEnd, forMainFrameOnly: false, in: Self.world))
         controller.add(self, contentWorld: Self.world, name: "elioPiP")
         guard doubleClicks == nil else { return }
-        doubleClicks = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
-            MainActor.assumeIsolated { _ = self?.handleClick(in: event.window, count: event.clickCount) }
-            return event
+        doubleClicks = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
+            MainActor.assumeIsolated { _ = self?.handleClick(count: event.clickCount, owner: Self.owner(under: NSEvent.mouseLocation)) }
         }
     }
 
-    // The floating window is a PIPPanel in our own process; a double-click there only drags it unless Elio steps in.
-    static func isPiPWindow(_ window: NSWindow?) -> Bool { window.map { NSStringFromClass(type(of: $0)) == "PIPPanel" } ?? false }
+    // The floating video is drawn by PIPAgent, not by Elio, so its clicks only reach a global monitor.
+    nonisolated static let agent = "com.apple.PIPAgent"
 
-    func handleClick(in window: NSWindow?, count: Int) -> Bool {
-        guard count == 2, Self.isPiPWindow(window) else { return false }
+    nonisolated static func opensPage(clicks: Int, owner: String?) -> Bool { clicks == 2 && owner == agent }
+
+    static func owner(under point: NSPoint) -> String? {
+        let number = NSWindow.windowNumber(at: point, belowWindowWithWindowNumber: 0)
+        guard number > 0,
+              let info = (CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(number)) as? [[String: Any]])?.first,
+              let pid = info[kCGWindowOwnerPID as String] as? pid_t else { return nil }
+        return NSRunningApplication(processIdentifier: pid)?.bundleIdentifier
+    }
+
+    func handleClick(count: Int, owner: String?) -> Bool {
+        guard Self.opensPage(clicks: count, owner: owner) else { return false }
         let webViews = active.subtracting(restoring).compactMap { id in frames[id]?.values.lazy.compactMap(\.info.webView).first }
         webViews.forEach(restore)
         return !webViews.isEmpty

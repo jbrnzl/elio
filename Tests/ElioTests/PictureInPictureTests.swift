@@ -1,5 +1,4 @@
 import AppKit
-import Darwin
 import Foundation
 import Testing
 import WebKit
@@ -220,10 +219,12 @@ struct PictureInPictureTests {
             """, in: nil, contentWorld: PictureInPicture.world)
     }
 
-    private func pipPanel() throws -> NSPanel {
-        _ = dlopen("/System/Library/PrivateFrameworks/PIP.framework/PIP", RTLD_NOW)
-        let type = try #require(NSClassFromString("PIPPanel") as? NSPanel.Type)
-        return type.init(contentRect: NSRect(x: 0, y: 0, width: 320, height: 180), styleMask: [.nonactivatingPanel], backing: .buffered, defer: true)
+    @Test func onlyADoubleClickOnPIPAgentsWindowOpensThePage() {
+        #expect(PictureInPicture.opensPage(clicks: 2, owner: "com.apple.PIPAgent"))
+        #expect(!PictureInPicture.opensPage(clicks: 1, owner: "com.apple.PIPAgent"))
+        #expect(!PictureInPicture.opensPage(clicks: 3, owner: "com.apple.PIPAgent"))
+        #expect(!PictureInPicture.opensPage(clicks: 2, owner: "com.apple.Safari"))
+        #expect(!PictureInPicture.opensPage(clicks: 2, owner: nil))
     }
 
     @Test func doubleClickingThePiPWindowReturnsToTheFil() async throws {
@@ -239,19 +240,18 @@ struct PictureInPictureTests {
         await settle { pip.isActive(webView) }
         #expect(pip.isActive(webView))
 
-        let panel = try pipPanel()
-        #expect(PictureInPicture.isPiPWindow(panel) && !PictureInPicture.isPiPWindow(window))
-        #expect(!pip.handleClick(in: panel, count: 1))
-        #expect(!pip.handleClick(in: window, count: 2))
+        let agent = PictureInPicture.agent
+        #expect(!pip.handleClick(count: 1, owner: agent))
+        #expect(!pip.handleClick(count: 2, owner: Bundle.main.bundleIdentifier))
         #expect(store.activeID == before && forward() == 0)
 
-        #expect(pip.handleClick(in: panel, count: 2))
+        #expect(pip.handleClick(count: 2, owner: agent))
         #expect(store.activeID == video.id && store.activeSpaceID == there.id)
         #expect(forward() == 1)
         try? await Task.sleep(for: .milliseconds(300))
         let exits = try await webView.evaluateJavaScript("window.elioExits", in: nil, contentWorld: PictureInPicture.world)
         #expect(exits as? Int == 1)
-        #expect(!pip.handleClick(in: panel, count: 2))
+        #expect(!pip.handleClick(count: 2, owner: agent))
 
         let reports = pip.frames[ObjectIdentifier(webView)]?.values.map(\.score)
         _ = try await webView.evaluateJavaScript("document.getElementById('large').width = 600; document.body.appendChild(document.createElement('div')); 1")
@@ -261,7 +261,7 @@ struct PictureInPictureTests {
         try await fakePiP(webView, mode: "inline")
         await settle { pip.frames[ObjectIdentifier(webView)]?.values.contains(where: \.inPiP) == false }
         #expect(!pip.isActive(webView) && forward() == 1)
-        #expect(!pip.handleClick(in: panel, count: 2))
+        #expect(!pip.handleClick(count: 2, owner: agent))
         _ = window
     }
 }
