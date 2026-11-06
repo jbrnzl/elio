@@ -114,4 +114,16 @@ struct LibraryTests {
         #expect(a.activeID == nil)
         #expect(a.toast?.actionTitle == "Ramener")
     }
+
+    @Test func extensionsHearOfATabChangingWindow() {
+        let (a, b, first, _) = twoWindows()
+        let extensions = a.library.extensions
+        extensions.library = a.library
+        let tab = extensions.tab(for: a.sessions[first.id]!)
+        #expect(extensions.window(of: tab) === extensions.window(for: a))
+        #expect(extensions.moving(first.id) != nil)
+        b.activate(first.id)
+        #expect(extensions.window(of: tab) === extensions.window(for: b))
+        #expect(extensions.index(of: tab) == 0)
+    }
 }

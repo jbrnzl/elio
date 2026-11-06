@@ -12,10 +12,13 @@ final class Store {
         set { library.fils = newValue }
     }
     var activeID: UUID? {
+        // Before the change, so extensions still see the fil in the window it leaves.
+        willSet { if let newValue, newValue != activeID { takeOver(newValue) } }
         didSet {
             guard activeID != oldValue else { return }
             stampActive(oldValue, activeID)
-            if let activeID { takeOver(activeID) }
+            movedTabs.forEach { $0() }
+            movedTabs = []
             if let cycle, cycle.order.indices.contains(cycle.index), cycle.order[cycle.index] == activeID { return }
             cycle = nil
             if let activeID { markRecent(activeID) }
@@ -258,12 +261,15 @@ final class Store {
     }
 
     // A page lives in one window at a time: showing it here takes it from the other one.
+    @ObservationIgnored private var movedTabs: [() -> Void] = []
+
     private func takeOver(_ id: UUID) {
-        for other in library.windows where other !== self {
+        for other in library.windows where other !== self && (other.activeID == id || other.split?.otherID == id) {
+            if !isPrivate, let moved = extensions.moving(id) { movedTabs.append(moved) }
             if other.split?.otherID == id { other.split = nil }
             guard other.activeID == id else { continue }
             let title = other.filTitle(id) ?? "Ce fil"
-            let shown = onScreen
+            let shown = onScreen.union([id])
             if let next = other.fallback(excluding: shown.union([id])) { other.activate(next) } else { other.activeID = nil }
             other.showToast("« \(title) » est passé dans l’autre fenêtre.", actionTitle: "Ramener") { [weak other] in other?.activate(id) }
         }

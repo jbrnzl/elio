@@ -496,6 +496,21 @@ final class WebExtensions: NSObject, WKWebExtensionControllerDelegate {
         controller.didFocusWindow(window(for: store))
     }
 
+    // Before a fil changes window: the returned call tells extensions once it has.
+    func moving(_ id: UUID) -> (() -> Void)? {
+        guard let tab = tabs[id], let old = window(of: tab) else { return nil }
+        let index = index(of: tab)
+        return { [weak self] in
+            guard let self, window(of: tab) !== old else { return }
+            controller.didMoveTab(tab, from: index, in: old)
+        }
+    }
+
+    func index(of tab: ExtensionTab) -> Int {
+        let window = window(of: tab)
+        return openTabs.filter { self.window(of: $0) === window }.firstIndex { $0 === tab } ?? 0
+    }
+
     // A tab belongs to the window showing it; the others to the window in front.
     func window(of tab: ExtensionTab) -> ExtensionWindow? {
         guard let library else { return nil }
@@ -695,10 +710,7 @@ final class ExtensionTab: NSObject, WKWebExtensionTab {
         extensions?.window(of: self)
     }
 
-    func indexInWindow(for context: WKWebExtensionContext) -> Int {
-        guard let extensions else { return 0 }
-        return extensions.openTabs.filter { extensions.window(of: $0) === extensions.window(of: self) }.firstIndex { $0 === self } ?? 0
-    }
+    func indexInWindow(for context: WKWebExtensionContext) -> Int { extensions?.index(of: self) ?? 0 }
 
     func webView(for context: WKWebExtensionContext) -> WKWebView? { session.webView }
     func title(for context: WKWebExtensionContext) -> String? { session.webView.title }
