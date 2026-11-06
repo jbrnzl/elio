@@ -4,7 +4,7 @@ import SwiftUI
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    private var store: Store?
+    private var library: Library?
     private var pendingURLs: [URL] = []
     private let updateWatcher = UpdateWatcher()
     private var systemNotifications: SystemNotifications?
@@ -33,18 +33,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
     func application(_ application: NSApplication, open urls: [URL]) {
-        guard let store else {
+        guard let window = library?.frontWindow else {
             pendingURLs += urls
             return
         }
-        urls.forEach(store.openExternal)
+        urls.forEach(window.openExternal)
     }
 
-    func attach(_ store: Store) {
-        self.store = store
-        store.notifications.poster = systemNotifications
-        systemNotifications?.onClick = { store.notifications.clicked(fil: $0, page: $1) }
-        pendingURLs.forEach(store.openExternal)
+    func attach(_ library: Library) {
+        guard self.library == nil else { return }
+        self.library = library
+        library.notifications.poster = systemNotifications
+        systemNotifications?.onClick = { library.notifications.clicked(fil: $0, page: $1) }
+        if let window = library.frontWindow { pendingURLs.forEach(window.openExternal) }
         pendingURLs = []
     }
 }
@@ -52,22 +53,52 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 @main
 struct ElioApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
-    @State private var store = Store()
+    @State private var library = Library(folder: AppFolder.url)
 
     var body: some Scene {
-        Window("Elio", id: "main") {
-            RootView()
-                .environment(store)
-                .frame(minWidth: 720, minHeight: 480)
-                .onAppear { delegate.attach(store) }
+        WindowGroup("Elio", id: "main") {
+            ElioWindow(library: library, delegate: delegate)
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1280, height: 820)
-        .commands { ElioCommands(fallback: store, delegate: delegate) }
+        // Elio reopens its own windows, with their space and fil.
+        .restorationBehavior(.disabled)
+        .commands { ElioCommands(library: library, delegate: delegate) }
 
         Settings {
             SettingsView()
-                .environment(store)
+                .environment(library.frontWindow)
+        }
+    }
+}
+
+// One window: its own Store over the shared library.
+struct ElioWindow: View {
+    let library: Library
+    let delegate: AppDelegate
+    @State private var store: Store?
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Group {
+            if let store {
+                RootView().environment(store)
+            } else {
+                Color.clear
+            }
+        }
+        .frame(minWidth: 720, minHeight: 480)
+        .onAppear {
+            guard store == nil else { return }
+            let first = !library.started
+            store = Store(library: library)
+            delegate.attach(library)
+            if first { library.restoringWindows.forEach { _ in openWindow(id: "main") } }
+        }
+        .onDisappear {
+            guard let store else { return }
+            library.unregister(store)
+            store.save()
         }
     }
 }
@@ -79,10 +110,11 @@ extension FocusedValues {
 // Menus act on the window in front.
 struct ElioCommands: Commands {
     @FocusedValue(\.store) private var focused
-    let fallback: Store?
+    @Environment(\.openWindow) private var openWindow
+    let library: Library
     let delegate: AppDelegate
 
-    private var store: Store? { focused ?? fallback }
+    private var store: Store? { focused ?? library.frontWindow }
 
     var body: some Commands {
         CommandGroup(after: .appInfo) {
@@ -94,6 +126,8 @@ struct ElioCommands: Commands {
             }
         }
         CommandGroup(replacing: .newItem) {
+            Button("Nouvelle fenêtre") { openWindow(id: "main") }
+                .keyboardShortcut("n")
             if let store {
                 Button("Nouveau fil") { store.toggleCouche(.newFil) }
                     .keyboardShortcut("t")

@@ -48,8 +48,11 @@ final class Library {
         return n
     }()
 
-    @ObservationIgnored private var windowRefs: [WeakWindow] = []
+    // Observed, so the menus follow the windows that open and close.
+    private var windowRefs: [WeakWindow] = []
     @ObservationIgnored var started = false
+    // Windows open at the last quit, beyond the first, waiting to be reopened.
+    @ObservationIgnored var restoringWindows: [Store.SavedWindow] = []
     @ObservationIgnored let forceOffline = ProcessInfo.processInfo.environment["ELIO_FORCE_OFFLINE"] != nil
 
     init(folder: URL) {

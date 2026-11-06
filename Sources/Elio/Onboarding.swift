@@ -240,7 +240,7 @@ struct OnboardingDoneView: View {
                     }
                     GridRow {
                         GestureTile(keys: ["⌃", "1…9"], title: "Changer d’espace", detail: "Ou ⌥⌘← → pour passer au suivant")
-                            .gridCellColumns(2)
+                        GestureTile(keys: ["⌘", "N"], title: "Nouvelle fenêtre", detail: "⇧⌘N pour une fenêtre privée")
                     }
                 }
                 if !store.isDefaultBrowser {

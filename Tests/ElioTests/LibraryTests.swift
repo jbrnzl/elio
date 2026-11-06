@@ -59,4 +59,29 @@ struct LibraryTests {
         #expect(a.fils.first { $0.id == first.id }?.archived == true)
         #expect(b.activeID == nil)
     }
+
+    @Test func otherWindowsComeBackAfterRelaunch() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "ElioTests-windows-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let library = Library(folder: folder)
+        let a = Store(library: library, live: false), b = Store(library: library, live: false)
+        library.register(a)
+        library.register(b)
+        let space = Space(name: "Perso")
+        let first = Fil(title: "Un", currentURL: nil, spaceID: space.id), second = Fil(title: "Deux", currentURL: nil, spaceID: space.id)
+        a.spaces = [space]
+        a.fils = [first, second]
+        a.activeSpaceID = space.id
+        a.activeID = first.id
+        b.activeSpaceID = space.id
+        b.activeID = second.id
+        a.saveNow()
+
+        let relaunched = Store(folder: folder, live: false)
+        relaunched.load()
+        #expect(relaunched.activeID == first.id)
+        #expect(relaunched.library.restoringWindows.map(\.activeID) == [second.id])
+        #expect(relaunched.library.restoringWindows.map(\.activeSpaceID) == [space.id])
+    }
 }

@@ -69,8 +69,9 @@ final class Store {
         set { library.awake = newValue }
     }
     var peek: Peek?
+    // Only the first window keeps its splits across launches.
     var splits = Split.saved() {
-        didSet { if splits != oldValue { Split.save(splits) } }
+        didSet { if splits != oldValue && library.windows.first === self { Split.save(splits) } }
     }
     // Below 224 the window buttons and the four header buttons no longer fit.
     static let sidebarWidths: ClosedRange<CGFloat> = 224...440
@@ -178,12 +179,16 @@ final class Store {
         if first {
             startLibrary()
         } else {
-            activeSpaceID = library.windows.first { $0 !== self }?.activeSpaceID ?? spaces.first?.id
+            splits = [:]
+            let saved = library.restoringWindows.isEmpty ? nil : library.restoringWindows.removeFirst()
+            activeSpaceID = saved?.activeSpaceID.flatMap { id in spaces.contains { $0.id == id } ? id : nil }
+                ?? library.windows.first { $0 !== self }?.activeSpaceID ?? spaces.first?.id
+            activeID = saved?.activeID.flatMap { id in fils.contains { $0.id == id && !$0.archived } ? id : nil }
         }
         if let id = activeID { _ = session(for: id) }
         if first && !UserDefaults.standard.bool(forKey: Self.onboardingKey) {
             onboardingStep = .welcome
-        } else if fils.isEmpty || !first {
+        } else if fils.isEmpty || activeID == nil && !first {
             coucheMode = .newFil
             coucheVisible = true
         }
@@ -437,6 +442,7 @@ final class Store {
 
     // After a crash, offers to tell what happened; otherwise says once that the feedback ladybug exists.
     func checkLaunch() {
+        guard library.windows.first === self else { return }
         let crash = Diagnostics.crashSinceLastLaunch()
         let announced = UserDefaults.standard.bool(forKey: "feedbackAnnounced")
         guard crash != nil || !announced else { return }
@@ -1135,11 +1141,17 @@ final class Store {
         var folders: [Folder]?
         var activeSpaceID: UUID?
         var profileIDs: [String: UUID]?
+        var windows: [SavedWindow]?
+    }
+
+    struct SavedWindow: Codable {
+        var activeSpaceID: UUID?
+        var activeID: UUID?
     }
 
     private var dataURL: URL { folder.appending(path: "fils.json") }
 
-    private func load() {
+    func load() {
         defer { ensureSpace() }
         guard let data = try? Data(contentsOf: dataURL),
               let saved = try? JSONDecoder().decode(Saved.self, from: data) else { return }
@@ -1153,6 +1165,7 @@ final class Store {
         }
         activeSpaceID = saved.activeSpaceID
         profileIDs = saved.profileIDs ?? [:]
+        library.restoringWindows = saved.windows ?? []
         activeID = saved.activeID.flatMap { id in fils.contains { $0.id == id } ? id : nil }
         history = saved.history ?? fils
             .flatMap { fil in fil.visits.map { HistoryEntry(filID: fil.id, url: $0.url, title: $0.title, date: $0.date) } }
@@ -1183,7 +1196,8 @@ final class Store {
     private func write(wait: Bool) {
         let main = library.windows.first ?? self
         let saved = Saved(fils: fils, activeID: main.activeID, history: history, spaces: spaces, folders: folders,
-                          activeSpaceID: main.activeSpaceID, profileIDs: profileIDs)
+                          activeSpaceID: main.activeSpaceID, profileIDs: profileIDs,
+                          windows: library.windows.dropFirst().map { SavedWindow(activeSpaceID: $0.activeSpaceID, activeID: $0.activeID) })
         let url = dataURL
         let work = {
             guard let data = try? JSONEncoder().encode(saved) else { return }
