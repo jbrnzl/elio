@@ -94,4 +94,24 @@ struct LibraryTests {
         #expect(extensions.window(of: firstTab) === extensions.window(for: b))
         #expect(extensions.window(of: secondTab) === extensions.window(for: a))
     }
+
+    @Test func aWindowLosingItsOnlyFilFallsBackToAnotherOfItsSpace() {
+        let (a, b, first, second) = twoWindows()
+        let third = Fil(title: "Trois", currentURL: URL(string: "about:blank"), spaceID: a.activeSpaceID)
+        a.fils.append(third)
+        a.sessions[third.id] = FilSession(filID: third.id, configuration: WKWebViewConfiguration())
+        a.lastUsed[second.id] = nil
+        a.lastUsed[third.id] = .now
+        b.activate(first.id)
+        #expect(a.activeID == third.id)
+        #expect(a.toast?.actionTitle == "Ramener")
+    }
+
+    @Test func aWindowWithNothingElseInItsSpaceGoesEmpty() {
+        let (a, b, first, second) = twoWindows()
+        a.fils.removeAll { $0.id == second.id }
+        b.activate(first.id)
+        #expect(a.activeID == nil)
+        #expect(a.toast?.actionTitle == "Ramener")
+    }
 }

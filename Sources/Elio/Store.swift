@@ -264,10 +264,15 @@ final class Store {
             guard other.activeID == id else { continue }
             let title = other.filTitle(id) ?? "Ce fil"
             let shown = onScreen
-            let next = other.recentFils.first { r in r != id && !shown.contains(r) && fils.contains { $0.id == r && !$0.archived } }
-            if let next { other.activate(next) } else { other.activeID = nil }
+            if let next = other.fallback(excluding: shown.union([id])) { other.activate(next) } else { other.activeID = nil }
             other.showToast("« \(title) » est passé dans l’autre fenêtre.", actionTitle: "Ramener") { [weak other] in other?.activate(id) }
         }
+    }
+
+    // The most recently used fil of this window's space, awake or asleep, as ⌘W picks one.
+    func fallback(excluding ids: Set<UUID>) -> UUID? {
+        spaceItems.map(\.id).filter { !ids.contains($0) }.enumerated()
+            .max { a, b in (lastUsed[a.element] ?? .distantPast, -a.offset) < (lastUsed[b.element] ?? .distantPast, -b.offset) }?.element
     }
 
     // MARK: Onboarding
