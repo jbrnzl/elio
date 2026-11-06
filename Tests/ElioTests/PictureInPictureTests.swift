@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import Foundation
 import Testing
 import WebKit
@@ -200,6 +201,61 @@ struct PictureInPictureTests {
         try? await Task.sleep(for: .milliseconds(500))
         #expect(store.activeID == before)
         #expect(forward() == 0)
+        _ = window
+    }
+
+    private func fakePiP(_ webView: WKWebView, mode: String) async throws {
+        _ = try await webView.evaluateJavaScript("""
+            (() => {
+              const v = document.getElementById('large');
+              if (!('elioMode' in window)) {
+                window.elioExits = 0;
+                Object.defineProperty(v, 'webkitPresentationMode', { get: () => window.elioMode });
+                v.webkitSetPresentationMode = (m) => { window.elioExits++; };
+              }
+              window.elioMode = '\(mode)';
+              document.dispatchEvent(new Event('webkitpresentationmodechanged'));
+              return 1;
+            })()
+            """, in: nil, contentWorld: PictureInPicture.world)
+    }
+
+    private func pipPanel() throws -> NSPanel {
+        _ = dlopen("/System/Library/PrivateFrameworks/PIP.framework/PIP", RTLD_NOW)
+        let type = try #require(NSClassFromString("PIPPanel") as? NSPanel.Type)
+        return type.init(contentRect: NSRect(x: 0, y: 0, width: 320, height: 180), styleMask: [.nonactivatingPanel], backing: .buffered, defer: true)
+    }
+
+    @Test func doubleClickingThePiPWindowReturnsToTheFil() async throws {
+        let (store, video, there) = storeWithFilInOtherSpace()
+        let before = store.activeID
+        let (pip, webView, window, forward) = pipFor(store, video)
+        let delegate = PageLoad()
+        webView.navigationDelegate = delegate
+        webView.loadHTMLString(Self.page, baseURL: URL(string: "https://elio.test/"))
+        await delegate.wait()
+        _ = try await webView.evaluateJavaScript("document.getElementById('large').play(); 1")
+        try await fakePiP(webView, mode: "picture-in-picture")
+        await settle { pip.isActive(webView) }
+        #expect(pip.isActive(webView))
+
+        let panel = try pipPanel()
+        #expect(PictureInPicture.isPiPWindow(panel) && !PictureInPicture.isPiPWindow(window))
+        #expect(!pip.handleClick(in: panel, count: 1))
+        #expect(!pip.handleClick(in: window, count: 2))
+        #expect(store.activeID == before && forward() == 0)
+
+        #expect(pip.handleClick(in: panel, count: 2))
+        #expect(store.activeID == video.id && store.activeSpaceID == there.id)
+        #expect(forward() == 1)
+        try? await Task.sleep(for: .milliseconds(300))
+        let exits = try await webView.evaluateJavaScript("window.elioExits", in: nil, contentWorld: PictureInPicture.world)
+        #expect(exits as? Int == 1)
+
+        try await fakePiP(webView, mode: "inline")
+        await settle { pip.frames[ObjectIdentifier(webView)]?.values.contains(where: \.inPiP) == false }
+        #expect(!pip.isActive(webView) && forward() == 1)
+        #expect(!pip.handleClick(in: panel, count: 2))
         _ = window
     }
 }

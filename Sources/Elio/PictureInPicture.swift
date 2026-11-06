@@ -28,6 +28,7 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
     @ObservationIgnored private(set) var frames: [ObjectIdentifier: [String: Frame]] = [:]
     private(set) var active: Set<ObjectIdentifier> = []
     @ObservationIgnored private var automatic: Set<ObjectIdentifier> = []
+    @ObservationIgnored private var doubleClicks: Any?
 
     static func enable(on preferences: WKPreferences) {
         guard preferences.responds(to: setter) else { return }
@@ -42,6 +43,30 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
         let controller = configuration.userContentController
         controller.addUserScript(WKUserScript(source: Self.script, injectionTime: .atDocumentEnd, forMainFrameOnly: false, in: Self.world))
         controller.add(self, contentWorld: Self.world, name: "elioPiP")
+        guard doubleClicks == nil else { return }
+        doubleClicks = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
+            MainActor.assumeIsolated { _ = self?.handleClick(in: event.window, count: event.clickCount) }
+            return event
+        }
+    }
+
+    // The floating window is a PIPPanel in our own process; a double-click there only drags it unless Elio steps in.
+    static func isPiPWindow(_ window: NSWindow?) -> Bool { window.map { NSStringFromClass(type(of: $0)) == "PIPPanel" } ?? false }
+
+    func handleClick(in window: NSWindow?, count: Int) -> Bool {
+        guard count == 2, Self.isPiPWindow(window) else { return false }
+        let webViews = active.compactMap { id in frames[id]?.values.lazy.compactMap(\.info.webView).first }
+        webViews.forEach(restore)
+        return !webViews.isEmpty
+    }
+
+    // Same path as the window's « back to the page » button: show the fil first, then let the video fly back into it.
+    func restore(_ webView: WKWebView) {
+        let id = ObjectIdentifier(webView)
+        guard active.remove(id) != nil else { return }
+        automatic.remove(id)
+        returnToPage(of: webView)
+        exit(webView)
     }
 
     func isActive(_ webView: WKWebView?) -> Bool { webView.map { active.contains(ObjectIdentifier($0)) } ?? false }
