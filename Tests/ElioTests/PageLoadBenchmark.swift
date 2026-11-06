@@ -32,7 +32,7 @@ struct PageLoadBenchmark {
 
     // Records the four moments, then hands every delegate call to Elio's own delegate.
     final class Recorder: NSObject, WKNavigationDelegate {
-        let inner: (any WKNavigationDelegate)?
+        weak var inner: (any WKNavigationDelegate)?
         let start = CACurrentMediaTime()
         var timing = Timing()
         var done: CheckedContinuation<Void, Never>?
@@ -183,7 +183,7 @@ struct PageLoadBenchmark {
             try rows.joined(separator: "\n").write(toFile: out, atomically: true, encoding: .utf8)
         }
         try await Task.sleep(for: .seconds(2))
-        for id in Self.stores { try? await WKWebsiteDataStore.remove(forIdentifier: id) }
+        for id in Self.stores { do { try await WKWebsiteDataStore.remove(forIdentifier: id) } catch { print("[bench] remove failed: \(error)") } }
     }
 
     // What Store.save() pays on the main thread after every page once visits have piled up.
