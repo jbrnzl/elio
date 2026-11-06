@@ -149,7 +149,17 @@ struct SidebarView: View {
                     .padding(.leading, sidebarEdge)
             } else if let space = store.activeSpace {
                 SpaceHeader(space: space)
+                    .background {
+                        // Carrying a fil, the space reached shows its colors behind its name.
+                        if drag.dragged != nil {
+                            SpaceFill(space: space, opacity: 0.35)
+                                .clipShape(.rect(cornerRadius: 10, style: .continuous))
+                                .padding(.bottom, 10)
+                                .transition(.opacity)
+                        }
+                    }
                     .id(space.id)
+                    .transition(drag.dragged != nil ? .push(from: .bottom) : .identity)
                     .padding(.leading, sidebarEdge)
             }
         }

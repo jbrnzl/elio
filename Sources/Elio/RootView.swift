@@ -169,6 +169,14 @@ struct RootView: View {
                 .transition(.scale(scale: 0.96, anchor: .top).combined(with: .opacity))
             }
 
+            if let flash = store.spaceFlash {
+                SpaceFlashView(space: flash.space)
+                    .id(flash.id)
+                    .transition(.scale(scale: 0.9).combined(with: .opacity))
+                    .allowsHitTesting(false)
+                    .zIndex(9)
+            }
+
             if store.onboardingStep == .welcome {
                 WelcomeView()
                     .transition(.opacity)
@@ -228,6 +236,32 @@ struct RootView: View {
             monitor.install(store)
             NSApp.windows.forEach { $0.acceptsMouseMovedEvents = true }
             store.checkLaunch()
+        }
+    }
+}
+
+// Like the Desktop switch on macOS: the space reached while carrying a fil, big and brief.
+struct SpaceFlashView: View {
+    let space: Space
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Text(space.emoji ?? String(space.name.prefix(1)))
+                .font(.system(size: 44))
+            Text(space.name)
+                .font(.system(size: 15, weight: .semibold))
+                .lineLimit(1)
+        }
+        .frame(minWidth: 140)
+        .padding(.horizontal, 26)
+        .padding(.vertical, 20)
+        .background {
+            ZStack {
+                Rectangle().fill(.regularMaterial)
+                SpaceFill(space: space, opacity: 0.35)
+            }
+            .clipShape(.rect(cornerRadius: 20, style: .continuous))
+            .shadow(color: .black.opacity(0.18), radius: 16, y: 6)
         }
     }
 }

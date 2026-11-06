@@ -5,7 +5,8 @@ import SwiftUI
 @MainActor
 @Observable
 final class SidebarDrag {
-    enum Item: Hashable { case fil(UUID), folder(UUID), pins, threads, space(UUID) }
+    enum Item: Hashable { case fil(UUID), folder(UUID), pins, threads, threadsEnd, space(UUID) }
+    enum Spot: Equatable { case item(Item), top, end }
     enum Side { case left, right }
 
     static let space = "sidebar"
@@ -78,10 +79,15 @@ final class SidebarDrag {
         }
         guard let item = dragged else { return }
         location = value.location
+        aim(item, store: store)
+    }
+
+    private func aim(_ item: Item, store: Store) {
         aimAtPage(item, store: store)
         let under = frames.filter { $0.key != item && $0.value.contains(location) }.map(\.key)
         let target = under.first { if case .space = $0 { true } else { false } }
             ?? (listFrame.contains(location) ? under.first : nil)
+            ?? landing(of: item, store: store)
         hovered = target
         springIfHeld(over: target, store: store)
         stepIfAtEdge(store: store)
@@ -93,6 +99,37 @@ final class SidebarDrag {
         move(item, onto: target, store: store)
     }
 
+    // A fil let go anywhere over the sidebar lands somewhere: the gaps, the header and the empty space below count too.
+    private func landing(of item: Item, store: Store) -> Item? {
+        guard case .fil(let id) = item, pageSide == nil, location.x <= store.sidebarWidth else { return nil }
+        let rows = frames.filter { entry in
+            if case .space = entry.key { return false }
+            return entry.key != item
+        }
+        let isPin = store.fils.first { $0.id == id }?.kind == .pin
+        switch Self.spot(at: location, rows: rows, list: listFrame) {
+        case .item(let row): return row
+        // A pin stays a pin: it goes first among the pins.
+        case .top:
+            guard isPin else { return .threads }
+            if case .pin(let first) = store.sidebarEntries.first { return .fil(first.id) }
+            return .pins
+        case .end: return isPin ? .pins : .threadsEnd
+        }
+    }
+
+    // The row under the point, else the nearest one across a gap; above the list is the top, below its last row the end.
+    static func spot(at point: CGPoint, rows: [Item: CGRect], list: CGRect) -> Spot {
+        if point.y < list.minY { return .top }
+        let visible = rows.filter { $0.value.intersects(list) }
+        guard let last = visible.values.map(\.maxY).max(), point.y <= last else { return .end }
+        if let hit = visible.first(where: { $0.value.contains(point) }) { return .item(hit.key) }
+        func distance(_ rect: CGRect) -> CGFloat {
+            hypot(max(rect.minX - point.x, 0, point.x - rect.maxX), max(rect.minY - point.y, 0, point.y - rect.maxY))
+        }
+        return visible.min { distance($0.value) < distance($1.value) }.map { .item($0.key) } ?? .end
+    }
+
     private func springIfHeld(over target: Item?, store: Store) {
         guard target != springTarget else { return }
         springTarget = target
@@ -102,6 +139,7 @@ final class SidebarDrag {
             try? await Task.sleep(for: Self.springDelay)
             guard let self, !Task.isCancelled, dragged != nil, hovered == .space(space) else { return }
             store.switchSpace(to: space)
+            store.flashSpace()
         }
     }
 
@@ -115,6 +153,7 @@ final class SidebarDrag {
             try? await Task.sleep(for: Self.edgeDwell)
             while !Task.isCancelled, let self, dragged != nil, edge == step {
                 store.stepSpace(step)
+                store.flashSpace()
                 try? await Task.sleep(for: Self.edgeRepeat)
             }
         }
@@ -141,6 +180,7 @@ final class SidebarDrag {
             if case .fil(let id) = item, let pickedFrom { store.arrived(id, from: pickedFrom.space, profile: pickedFrom.profile) }
         }
         pickedFrom = nil
+        store.spaceFlash = nil
         withAnimation(.snappy(duration: 0.2)) {
             dragged = nil
             hovered = nil
@@ -206,6 +246,7 @@ final class SidebarDrag {
             }
         case (.fil(let id), .pins): store.moveFilToPins(id)
         case (.fil(let id), .threads): store.moveFilToThreads(id)
+        case (.fil(let id), .threadsEnd): store.moveFilToThreadsEnd(id)
         case (.folder(let id), .folder(let other)): store.moveFolder(id, nextTo: other, after: after)
         case (.folder(let id), .fil(let other)): store.moveFolder(id, nextTo: other, after: after)
         default: break

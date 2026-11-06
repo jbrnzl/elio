@@ -269,6 +269,14 @@ extension Store {
         save()
     }
 
+    func moveFilToThreadsEnd(_ id: UUID) {
+        withAnimation(.snappy(duration: 0.22)) {
+            reshape(id, kind: .thread) { $0.spaceID = self.activeSpaceID }
+            place(id, nextTo: threads.last { $0.id != id }?.id, after: true)
+        }
+        save()
+    }
+
     func moveFolder(_ id: UUID, nextTo target: UUID, after: Bool) {
         guard id != target, let s = spaces.firstIndex(where: { $0.id == activeSpaceID }),
               spaces[s].layout.contains(target), let from = spaces[s].layout.firstIndex(of: id) else { return }

@@ -122,6 +122,18 @@ final class Store {
     @ObservationIgnored var hoveredFilID: UUID?
     // The sidebar row whose name is being edited in place.
     var renamingFilID: UUID?
+    // The space just reached while carrying a fil, shown big for a moment.
+    var spaceFlash: (id: UUID, space: Space)?
+
+    func flashSpace() {
+        guard let space = activeSpace else { return }
+        let id = UUID()
+        withAnimation(.spring(duration: 0.25, bounce: 0.2)) { spaceFlash = (id, space) }
+        Task {
+            try? await Task.sleep(for: .milliseconds(600))
+            if spaceFlash?.id == id { withAnimation(.easeOut(duration: 0.2)) { spaceFlash = nil } }
+        }
+    }
     var profileIDs: [String: UUID] {
         get { library.profileIDs }
         set { library.profileIDs = newValue }
