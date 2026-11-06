@@ -37,6 +37,7 @@ extension Store {
         if let url = sessions[id]?.webView.url, let i = fils.firstIndex(where: { $0.id == id }) {
             fils[i].currentURL = url
         }
+        wakeStates[id] = sessions[id]?.webView.interactionState
         sessions[id] = nil
         awake.remove(id)
     }

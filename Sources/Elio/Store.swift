@@ -68,6 +68,8 @@ final class Store {
     var findNoMatch = false
 
     @ObservationIgnored var lastUsed: [UUID: Date] = [:]
+    // Back/forward list and scroll position of sleeping pages, so waking one restores more than its address.
+    @ObservationIgnored var wakeStates: [UUID: Any] = [:]
     @ObservationIgnored var mutedFils: Set<UUID> = []
     @ObservationIgnored var recentFils: [UUID] = []
     // While ⌃ is held, ⌃Tab walks a frozen order so each press goes one fil further back.
@@ -220,7 +222,10 @@ final class Store {
         s.pinHome = { [weak self] in self?.pinHome(of: id) }
         s.onPeek = { [weak self] url in self?.openPeek(url, from: id) }
         sessions[id] = s
-        if let url = fils.first(where: { $0.id == id })?.currentURL { extensions.whenReady { ContentBlocker.shared.whenReady { s.load(url) } } }
+        let state = wakeStates.removeValue(forKey: id)
+        if let url = fils.first(where: { $0.id == id })?.currentURL {
+            extensions.whenReady { ContentBlocker.shared.whenReady { if let state { s.webView.interactionState = state } else { s.load(url) } } }
+        }
         return s
     }
 
@@ -445,6 +450,7 @@ final class Store {
 
     func delete(_ id: UUID) {
         fils.removeAll { $0.id == id }
+        wakeStates[id] = nil
         for i in spaces.indices { spaces[i].layout.removeAll { $0 == id } }
         awake.remove(id)
         for entry in history where entry.filID == id { forgetHistoryImage(entry.id) }
