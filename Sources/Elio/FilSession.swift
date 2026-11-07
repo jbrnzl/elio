@@ -274,29 +274,28 @@ final class PageWebView: WKWebView {
     static let newWindowItems: Set<String> = ["WKMenuItemIdentifierOpenLinkInNewWindow", "WKMenuItemIdentifierOpenImageInNewWindow",
                                               "WKMenuItemIdentifierOpenMediaInNewWindow", "WKMenuItemIdentifierOpenFrameInNewWindow"]
     private var menuNewFilUntil: Date?
-
-    private struct Forward {
-        let target: AnyObject?
-        let action: Selector?
-    }
+    // WebKit's own target reads the item's representedObject, so the original target and action are kept here instead.
+    private var forwards: [ObjectIdentifier: (target: AnyObject?, action: Selector)] = [:]
 
     // Elio has one window: WebKit's « new window » items open a new fil in the background instead, like ⌘-click.
     func adapt(_ menu: NSMenu) {
+        forwards = [:]
         for item in menu.items where item.identifier.map({ Self.newWindowItems.contains($0.rawValue) }) == true {
+            guard let action = item.action else { continue }
             item.title = item.identifier?.rawValue == "WKMenuItemIdentifierOpenLinkInNewWindow" ? "Ouvrir le lien dans un nouveau fil"
                 : item.identifier?.rawValue == "WKMenuItemIdentifierOpenImageInNewWindow" ? "Ouvrir l’image dans un nouveau fil"
                 : item.identifier?.rawValue == "WKMenuItemIdentifierOpenMediaInNewWindow" ? "Ouvrir la vidéo dans un nouveau fil"
                 : "Ouvrir le cadre dans un nouveau fil"
-            item.representedObject = Forward(target: item.target, action: item.action)
+            forwards[ObjectIdentifier(item)] = (item.target, action)
             item.target = self
             item.action = #selector(openInNewFilFromMenu(_:))
         }
     }
 
     @objc func openInNewFilFromMenu(_ sender: NSMenuItem) {
-        guard let forward = sender.representedObject as? Forward, let action = forward.action else { return }
+        guard let forward = forwards[ObjectIdentifier(sender)] else { return }
         menuNewFilUntil = .now + 2
-        NSApp.sendAction(action, to: forward.target, from: sender)
+        NSApp.sendAction(forward.action, to: forward.target, from: sender)
     }
 
     func takeMenuNewFil() -> Bool {
