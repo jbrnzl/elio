@@ -1335,7 +1335,7 @@
      "tab-0",
      {
       "id": "tab-0",
-      "title": "Example 0",
+      "title": null,
       "childrenIds": [],
       "data": {
        "tab": {
@@ -1354,12 +1354,12 @@
      "tab-1",
      {
       "id": "tab-1",
-      "title": "Example 1",
+      "title": "QA",
       "childrenIds": [],
       "data": {
        "tab": {
         "savedURL": "https://example.com/1",
-        "savedTitle": "Example 1"
+        "savedTitle": "Portail d’authentification"
        }
       }
      },

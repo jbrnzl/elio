@@ -7,6 +7,7 @@ struct ArcImport {
     struct Tab {
         let title: String
         let url: URL
+        var renamed = false
     }
 
     enum Entry {
@@ -55,8 +56,10 @@ struct ArcImport {
         func tab(_ item: [String: Any]) -> Tab? {
             guard let data = item["data"] as? [String: Any], let tab = data["tab"] as? [String: Any],
                   let raw = tab["savedURL"] as? String, let url = URL(string: raw) else { return nil }
-            let title = (item["title"] as? String) ?? (tab["savedTitle"] as? String) ?? url.host() ?? raw
-            return Tab(title: title, url: url)
+            // Arc leaves an item's title null until the user names it; savedTitle is the page's own title.
+            let saved = tab["savedTitle"] as? String
+            let named = (item["title"] as? String).flatMap { $0.isEmpty || $0 == saved ? nil : $0 }
+            return Tab(title: named ?? saved ?? url.host() ?? raw, url: url, renamed: named != nil)
         }
 
         // Folders are flattened to one level; split views contribute their tabs.
@@ -177,7 +180,8 @@ extension Store {
 
             func makePin(_ tab: ArcImport.Tab, folder: UUID?) -> UUID? {
                 guard !known.contains(tab.url) else { return nil }
-                let pin = Fil(title: tab.title, currentURL: tab.url, kind: .pin, spaceID: spaceID, folderID: folder, homeURL: tab.url)
+                var pin = Fil(title: tab.title, currentURL: tab.url, kind: .pin, spaceID: spaceID, folderID: folder, homeURL: tab.url)
+                pin.renamed = tab.renamed
                 fils.append(pin)
                 addedPins += 1
                 return pin.id
@@ -200,7 +204,9 @@ extension Store {
         }
         let knownFavorites = Set(favorites.compactMap(\.homeURL))
         for tab in arc.favorites where !knownFavorites.contains(tab.url) {
-            fils.append(Fil(title: tab.title, currentURL: tab.url, kind: .pin, homeURL: tab.url, isFavorite: true))
+            var favorite = Fil(title: tab.title, currentURL: tab.url, kind: .pin, homeURL: tab.url, isFavorite: true)
+            favorite.renamed = tab.renamed
+            fils.append(favorite)
             addedPins += 1
         }
         save()

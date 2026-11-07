@@ -59,6 +59,19 @@ struct ArcImportTests {
         #expect(store.spaces.count == 5)
     }
 
+    @Test func namesGivenInArcStayAfterImport() throws {
+        let store = store()
+        store.importSidebar(try arc())
+        let named = try #require(store.fils.first { $0.homeURL == URL(string: "https://example.com/1") })
+        #expect(named.title == "QA")
+        #expect(named.renamed)
+        let untitled = try #require(store.fils.first { $0.homeURL == URL(string: "https://example.com/0") })
+        #expect(untitled.title == "Example 0")
+        #expect(!untitled.renamed)
+        let sameAsPage = try #require(store.fils.first { $0.homeURL == URL(string: "https://example.com/2") })
+        #expect(!sameAsPage.renamed)
+    }
+
     @Test func spacesSavedBeforeThemesStillDecode() throws {
         let old = #"{"id":"6F9F1D2E-6C1B-4B8C-9C55-1A2B3C4D5E6F","name":"Perso","emoji":"🪐","layout":[]}"#
         let space = try JSONDecoder().decode(Space.self, from: Data(old.utf8))
