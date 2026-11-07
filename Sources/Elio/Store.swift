@@ -984,7 +984,7 @@ final class Store {
             return [CoucheRow(id: "bang", icon: "magnifyingglass", title: q.isEmpty ? "Ouvrir \(bang.name)" : "Chercher « \(q) » sur \(bang.name)",
                               detail: inNewFil ? "Dans un nouveau fil" : nil, badge: "↩", action: .open(bang.address(for: q)))]
         }
-        // « yt », « map »… offer their site search, reached with Tab; Enter still searches the words themselves.
+        // « yt », « you », « wik »… offer their site search, reached with Tab; Enter still searches the words themselves.
         let bangHint = Bang.matching(q).map {
             CoucheRow(id: "bang-\($0.id)", icon: "arrow.right.to.line", title: "Chercher sur \($0.name)",
                       detail: "Tab, puis tape ta recherche", badge: "Tab", action: .bang($0))

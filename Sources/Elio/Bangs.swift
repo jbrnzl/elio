@@ -1,6 +1,6 @@
 import Foundation
 
-// Site searches reached by a short alias then Tab, like « yt » ⇥ « lofi » ↩ for YouTube.
+// Site searches reached by the start of an alias then Tab, like « you » ⇥ « lofi » ↩ for YouTube.
 struct Bang: Identifiable, Equatable {
     let id: String
     let name: String
@@ -27,10 +27,21 @@ struct Bang: Identifiable, Equatable {
              home: "https://github.com", template: "https://github.com/search?q=%s"),
     ]
 
+    // An exact alias wins; otherwise the shortest alias or name that starts with what was typed, from two letters.
     static func matching(_ text: String) -> Bang? {
-        let alias = text.trimmingCharacters(in: .whitespaces).lowercased()
-        guard !alias.isEmpty else { return nil }
-        return all.first { $0.aliases.contains(alias) }
+        let typed = fold(text.trimmingCharacters(in: .whitespaces))
+        guard !typed.isEmpty, !typed.contains(where: \.isWhitespace) else { return nil }
+        if let exact = all.first(where: { $0.aliases.map(fold).contains(typed) }) { return exact }
+        guard typed.count >= 2 else { return nil }
+        let candidates = all.enumerated().compactMap { index, bang -> (length: Int, index: Int, bang: Bang)? in
+            let lengths = (bang.aliases + [bang.name]).map(fold).filter { $0.hasPrefix(typed) }.map(\.count)
+            return lengths.min().map { ($0, index, bang) }
+        }
+        return candidates.min { ($0.length, $0.index) < ($1.length, $1.index) }?.bang
+    }
+
+    private static func fold(_ text: String) -> String {
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
     }
 
     func address(for query: String) -> String {
