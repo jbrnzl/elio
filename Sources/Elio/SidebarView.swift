@@ -385,6 +385,7 @@ private struct SpaceHeader: View {
     @Environment(Store.self) private var store
     let space: Space
     @State private var hover = false
+    @State private var headerHover = false
     @State private var picking = false
     @State private var name = ""
     @State private var renaming = false
@@ -425,6 +426,16 @@ private struct SpaceHeader: View {
                     .help("Renommer l’espace")
                 }
                 Spacer(minLength: 4)
+                if headerHover && !renaming && !store.closableFils(in: space.id).isEmpty {
+                    Button { confirmCloseSpace(space, store: store) } label: {
+                        Image(systemName: "xmark.circle")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(IconButtonStyle(width: 24, height: 24))
+                    .help("Tout fermer dans cet espace")
+                    .transition(.opacity)
+                }
                 Menu { SpaceMenu(space: space) } label: {
                     Image(systemName: "slider.horizontal.3")
                         .font(.system(size: 12, weight: .medium))
@@ -438,6 +449,8 @@ private struct SpaceHeader: View {
             }
             .font(.system(size: 17, weight: .bold))
             .frame(height: 30)
+            .contentShape(.rect)
+            .onHover { inside in withAnimation(.easeOut(duration: 0.15)) { headerHover = inside } }
             .padding(.leading, rowInset - 4)
             .padding(.trailing, 4)
             .popover(isPresented: $picking, arrowEdge: .bottom) {
@@ -570,6 +583,9 @@ struct SpaceMenu: View {
                     store.setSpaceColor(space.id, to: nil)
                 }
             }
+            Divider()
+            Button("Tout fermer…") { confirmCloseSpace(space, store: store) }
+                .disabled(store.closableFils(in: space.id).isEmpty)
             Divider()
             Button("Déplacer à gauche") { store.moveSpace(space.id, by: -1) }
                 .disabled(index == 0)
@@ -959,6 +975,19 @@ private struct ItemMenu: View {
         Button(fil.kind == .pin ? "Mettre en veille" : "Fermer le fil") { store.archive(fil.id) }
         Button("Supprimer", role: .destructive) { store.delete(fil.id) }
     }
+}
+
+// It also takes the pins: always asked first, with the count.
+@MainActor
+func confirmCloseSpace(_ space: Space, store: Store) {
+    let count = store.closableFils(in: space.id).count
+    guard count > 0 else { return }
+    let alert = NSAlert()
+    alert.messageText = count == 1 ? "Fermer le fil de \(space.name) ?" : "Fermer les \(count) fils de \(space.name) ?"
+    alert.informativeText = "Épingles et dossiers compris. L’espace reste. « Rouvrir » ou ⌘Z les ramène."
+    alert.addButton(withTitle: "Tout fermer")
+    alert.addButton(withTitle: "Annuler").keyEquivalent = "\u{1b}"
+    if alert.runModal() == .alertFirstButtonReturn { store.closeSpace(space.id) }
 }
 
 @MainActor

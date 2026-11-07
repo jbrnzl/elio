@@ -337,6 +337,48 @@ extension Store {
         save()
     }
 
+    // MARK: Closing a whole space
+
+    func closableFils(in spaceID: UUID) -> [UUID] {
+        fils.filter { $0.spaceID == spaceID && !$0.isFavorite && !$0.archived }.map(\.id)
+    }
+
+    // Everything in the space goes, pins and folders too; the space stays. « Rouvrir » brings it all back, ⌘Z one fil at a time.
+    func closeSpace(_ spaceID: UUID) {
+        let ids = closableFils(in: spaceID)
+        guard let s = spaces.firstIndex(where: { $0.id == spaceID }), !ids.isEmpty else { return }
+        let layout = spaces[s].layout
+        for window in library.windows(including: self) {
+            window.splits[spaceID] = nil
+            if let id = window.activeID, ids.contains(id) { window.activeID = nil }
+        }
+        for i in fils.indices where ids.contains(fils[i].id) { fils[i].archived = true }
+        spaces[s].layout.removeAll { id in folders.contains { $0.id == id } }
+        spaces[s].lastActiveID = nil
+        ids.forEach(sleep)
+        recentlyClosed += ids
+        save()
+        let name = spaces[s].name
+        showToast(ids.count == 1 ? "Le fil de \(name) est fermé." : "Les \(ids.count) fils de \(name) sont fermés.",
+                  actionTitle: "Rouvrir", for: .seconds(10)) { [weak self] in self?.reopenSpace(spaceID, ids: ids, layout: layout) }
+    }
+
+    func reopenSpace(_ spaceID: UUID, ids: [UUID], layout: [UUID]) {
+        unarchive(ids)
+        if let s = spaces.firstIndex(where: { $0.id == spaceID }) {
+            let added = spaces[s].layout.filter { !layout.contains($0) }
+            spaces[s].layout = layout.filter { id in folders.contains { $0.id == id } || fils.contains { $0.id == id } } + added
+        }
+        save()
+    }
+
+    // A pin reopened alone from a closed space brings its folder back with it.
+    func revealFolder(of id: UUID) {
+        guard let folderID = fils.first(where: { $0.id == id })?.folderID, let folder = folders.first(where: { $0.id == folderID }),
+              let s = spaces.firstIndex(where: { $0.id == folder.spaceID }), !spaces[s].layout.contains(folderID) else { return }
+        spaces[s].layout.append(folderID)
+    }
+
     var canReopen: Bool {
         recentlyClosed.contains { id in fils.contains { $0.id == id } }
     }

@@ -58,6 +58,7 @@ extension Store {
 
     func unarchive(_ ids: [UUID]) {
         for i in fils.indices where ids.contains(fils[i].id) { fils[i].archived = false }
+        ids.forEach(revealFolder)
         recentlyClosed.removeAll(where: ids.contains)
         save()
     }

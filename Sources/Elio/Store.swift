@@ -564,7 +564,10 @@ final class Store {
 
     func activate(_ id: UUID) {
         guard let index = fils.firstIndex(where: { $0.id == id }) else { return }
-        if fils[index].archived { fils[index].archived = false }
+        if fils[index].archived {
+            fils[index].archived = false
+            revealFolder(of: id)
+        }
         if let spaceID = fils[index].spaceID, !fils[index].isFavorite, spaceID != activeSpaceID {
             activeSpaceID = spaceID
         }
