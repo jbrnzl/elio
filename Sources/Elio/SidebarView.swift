@@ -299,7 +299,7 @@ struct CalloutShape: Shape {
     }
 }
 
-private struct SpaceButton: View {
+struct SpaceButton: View {
     static let dragPrefix = "elio-space:"
     @Environment(Store.self) private var store
     @Environment(SidebarDrag.self) private var drag
@@ -317,12 +317,14 @@ private struct SpaceButton: View {
 
     private var highlighted: Bool { hover || (drag.dragged != nil && drag.hovered == .space(space.id)) }
 
+    // Emojis keep their colors; the spaces you are not in are only a little softer.
+    static func iconOpacity(active: Bool, highlighted: Bool) -> Double { active ? 1 : highlighted ? 0.9 : 0.75 }
+
     var body: some View {
         Button { if store.switchSpaceWithMouse(to: space.id) { hintShortcuts() } } label: {
             Text(space.emoji ?? String(space.name.prefix(1)))
                 .font(.system(size: 14))
-                .grayscale(active || highlighted ? 0 : 1)
-                .opacity(active ? 1 : highlighted ? 0.9 : 0.45)
+                .opacity(Self.iconOpacity(active: active, highlighted: highlighted))
                 .frame(width: 30, height: 28)
                 .background {
                     if active {
