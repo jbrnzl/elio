@@ -328,10 +328,7 @@ struct SpaceButton: View {
                 .frame(width: 30, height: 28)
                 .background {
                     if active {
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(Color.raised)
-                            .overlay(SpaceFill(space: space, opacity: 0.3).clipShape(.rect(cornerRadius: 8, style: .continuous)))
-                            .shadow(color: .black.opacity(0.1), radius: 1.5, y: 1)
+                        SpaceTile(space: space)
                             .matchedGeometryEffect(id: "activeSpace", in: ns)
                     } else if highlighted {
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -380,6 +377,18 @@ private struct PrivateHeader: View {
             .padding(.leading, rowInset - 4)
             Divider().padding(.horizontal, 4)
         }
+    }
+}
+
+// A space's icon tile, in the switcher and beside the space's name: a light card tinted with the space's colors.
+struct SpaceTile: View {
+    let space: Space
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 8, style: .continuous)
+            .fill(Color.raised)
+            .overlay(SpaceFill(space: space, opacity: 0.3).clipShape(.rect(cornerRadius: 8, style: .continuous)))
+            .shadow(color: .black.opacity(0.1), radius: 1.5, y: 1)
     }
 }
 
@@ -463,25 +472,13 @@ private struct SpaceHeader: View {
         }
     }
 
+    // The same tile as the space's icon in the switcher below.
     private var chip: some View {
-        ZStack {
-            if space.color == nil && space.theme == nil {
-                RoundedRectangle(cornerRadius: 8, style: .continuous).fill(.secondary.opacity(0.12))
-            } else {
-                SpaceFill(space: space, opacity: 0.55).clipShape(.rect(cornerRadius: 8, style: .continuous))
-            }
-            if let emoji = space.emoji {
-                Text(emoji).font(.system(size: 15))
-            } else if let color = space.color {
-                Circle().fill(color.color).frame(width: 10, height: 10)
-            } else {
-                Text(String(space.name.prefix(1)).uppercased())
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .frame(width: 28, height: 28)
-        .contentShape(.rect)
+        Text(space.emoji ?? String(space.name.prefix(1)))
+            .font(.system(size: 15, weight: space.emoji == nil ? .semibold : .regular))
+            .frame(width: 28, height: 28)
+            .background(SpaceTile(space: space))
+            .contentShape(.rect)
     }
 
     private func startRename() {
