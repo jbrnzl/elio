@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 import WebKit
@@ -21,6 +22,29 @@ struct LibraryTests {
         #expect(b.fils.map(\.id) == [first.id, second.id])
         #expect(a.activeID == first.id)
         #expect(b.activeID == second.id)
+    }
+
+    // In the background or hidden no window is key or main: the window used last takes the link.
+    @Test func theWindowUsedLastTakesWhatHasNoWindowWhileElioIsInTheBackground() {
+        let library = library()
+        let a = Store(library: library, live: false), b = Store(library: library, live: false)
+        library.register(a)
+        library.register(b)
+        let first = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: true)
+        let second = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: true)
+        a.window = first
+        b.window = second
+        #expect(library.frontWindow === a)
+
+        NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: second)
+        #expect(library.frontWindow === b)
+
+        let elsewhere = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: true)
+        NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: elsewhere)
+        #expect(library.frontWindow === b)
+
+        library.unregister(b)
+        #expect(library.frontWindow === a)
     }
 
     private func twoWindows() -> (Store, Store, Fil, Fil) {

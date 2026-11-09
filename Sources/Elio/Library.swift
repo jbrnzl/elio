@@ -22,6 +22,8 @@ final class Library {
     @ObservationIgnored var wakeStates: [UUID: Any] = [:]
     @ObservationIgnored var sessionCookies: [UUID?: SessionCookies] = [:]
     @ObservationIgnored var mutedFils: Set<UUID> = []
+    @ObservationIgnored private weak var lastKey: NSWindow?
+    @ObservationIgnored private var keyWatch: NSObjectProtocol?
     @ObservationIgnored var profileIDs: [String: UUID] = [:]
     @ObservationIgnored var configurations: [UUID?: WKWebViewConfiguration] = [:]
     @ObservationIgnored let downloads = DownloadManager()
@@ -79,6 +81,12 @@ final class Library {
     var windows: [Store] { windowRefs.compactMap(\.store) }
 
     func register(_ store: Store) {
+        if keyWatch == nil {
+            keyWatch = NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: nil) { [weak self] note in
+                let window = note.object as? NSWindow
+                MainActor.assumeIsolated { self?.windowBecameKey(window) }
+            }
+        }
         windowRefs.removeAll { $0.store == nil || $0.store === store }
         windowRefs.append(WeakWindow(store: store))
         if started && !isPrivate { extensions.windowOpened(store) }
@@ -94,8 +102,14 @@ final class Library {
     }
 
     // The window in front, which takes what has no window of its own: toasts, opened links, notifications.
+    // While Elio is in the background or hidden no window is key or main: the one used last takes them.
     var frontWindow: Store? {
-        windows.first { $0.window?.isKeyWindow == true } ?? windows.first { $0.window?.isMainWindow == true } ?? windows.first
+        windows.first { $0.window?.isKeyWindow == true } ?? windows.first { $0.window?.isMainWindow == true }
+            ?? lastKey.flatMap { key in windows.first { $0.window === key } } ?? windows.first
+    }
+
+    func windowBecameKey(_ window: NSWindow?) {
+        if let window, windows.contains(where: { $0.window === window }) { lastKey = window }
     }
 
     func window(showing id: UUID) -> Store? {

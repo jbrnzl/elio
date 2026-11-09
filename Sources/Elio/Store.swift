@@ -448,6 +448,8 @@ final class Store {
         showFils = false
         flipping = false
         addFil(title: url.host() ?? url.lastPathComponent, url: url)
+        if window?.isMiniaturized == true { window?.deminiaturize(nil) }
+        window?.makeKeyAndOrderFront(nil)
         NSApp.activate()
     }
 
