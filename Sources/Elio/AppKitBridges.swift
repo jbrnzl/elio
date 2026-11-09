@@ -251,7 +251,12 @@ final class EventMonitor {
                     case 125: store.moveSelection(1)
                     case 53: store.closeCouche()
                     case 48:
-                        if store.coucheBang == nil, let bang = Bang.matching(store.coucheQuery) { store.activateBang(bang) }
+                        if store.coucheBang == nil, let bang = Bang.matching(store.coucheTyped) {
+                            store.activateBang(bang)
+                        } else if store.coucheCompletion != nil, let editor = event.window?.firstResponder as? NSTextView {
+                            store.acceptCompletion()
+                            editor.moveToEndOfDocument(nil)
+                        }
                     case 51 where store.coucheBang != nil && store.coucheQuery.isEmpty:
                         withAnimation(.snappy(duration: 0.2)) { store.coucheBang = nil }
                     default: return false

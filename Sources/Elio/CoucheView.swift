@@ -90,7 +90,10 @@ struct CoucheView: View {
         .onAppear { requestFocus() }
         .onChange(of: store.coucheMode) { requestFocus() }
         .onChange(of: store.coucheFocusRequests) { requestFocus(keepingText: true) }
-        .onChange(of: store.coucheQuery) { store.coucheSelection = 0 }
+        .onChange(of: store.coucheQuery) { old, _ in
+            store.coucheSelection = 0
+            complete(after: old)
+        }
     }
 
     // The web view keeps first responder while the layer animates in, so a single request can be dropped.
@@ -108,11 +111,24 @@ struct CoucheView: View {
                 try? await Task.sleep(for: .milliseconds(40))
                 if focused, let editor = NSApp.keyWindow?.firstResponder as? NSTextView {
                     // Taking the keyboard back keeps an edit going; the untouched URL from ⌘L stays all selected.
-                    if keepingText && store.coucheQuery != store.prefilledQuery { editor.moveToEndOfDocument(nil) } else { editor.selectAll(nil) }
+                    if let c = store.coucheCompletion, store.coucheQuery == c.full {
+                        editor.setSelectedRange(NSRange(location: (c.typed as NSString).length, length: (c.suffix as NSString).length))
+                    } else if keepingText && store.coucheQuery != store.prefilledQuery { editor.moveToEndOfDocument(nil) } else { editor.selectAll(nil) }
                     return
                 }
             }
         }
+    }
+
+    // Only a keystroke at the end of the field completes: not a change made in code, nor text still being composed.
+    private func complete(after old: String) {
+        let editor = store.window?.firstResponder as? NSTextView
+        let end = (store.coucheQuery as NSString).length
+        let typing = editor.map { $0.string == store.coucheQuery && !$0.hasMarkedText() && $0.selectedRange() == NSRange(location: end, length: 0) } ?? false
+        guard let suffix = store.completeCouche(after: old, typing: typing), let editor else { return }
+        editor.replaceCharacters(in: NSRange(location: end, length: 0), with: suffix)
+        editor.didChangeText()
+        editor.setSelectedRange(NSRange(location: end, length: (suffix as NSString).length))
     }
 
     private var sectionTitle: String? {

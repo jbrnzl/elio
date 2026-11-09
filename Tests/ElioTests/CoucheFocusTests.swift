@@ -48,7 +48,7 @@ struct CoucheFocusTests {
         page.onRefusedFocus = { refused += 1 }
         window.makeFirstResponder(page)
         #expect(!pageHolds(window, page))
-        try await Task.sleep(for: .milliseconds(50))
+        for _ in 0..<50 where refused == 0 { try await Task.sleep(for: .milliseconds(20)) }
         #expect(refused == 1)
         window.selectKeyView(following: field)
         try await Task.sleep(for: .milliseconds(300))

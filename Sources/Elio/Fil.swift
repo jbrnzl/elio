@@ -149,6 +149,12 @@ struct Toast: Identifiable {
     var action: (@MainActor () -> Void)?
 }
 
+struct CoucheCompletion: Equatable {
+    let typed: String
+    let suffix: String
+    var full: String { typed + suffix }
+}
+
 struct CoucheRow: Identifiable {
     let id: String
     let icon: String

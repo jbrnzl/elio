@@ -30,6 +30,7 @@ final class Store {
     var coucheMode = CoucheMode.normal
     var coucheQuery = ""
     var coucheBang: Bang?
+    var coucheCompletion: CoucheCompletion?
     var coucheSelection = 0
     var showFils = false
     var flipping = false
@@ -854,6 +855,7 @@ final class Store {
             coucheMode = mode
             coucheQuery = ""
             prefilledQuery = nil
+            coucheCompletion = nil
             coucheBang = nil
             coucheSelection = 0
             coucheVisible = true
@@ -873,6 +875,7 @@ final class Store {
             coucheMode = .normal
             coucheQuery = url.absoluteString
             prefilledQuery = coucheQuery
+            coucheCompletion = nil
             coucheBang = nil
             coucheSelection = 0
             coucheVisible = true
@@ -899,6 +902,29 @@ final class Store {
         coucheSelection = min(max(coucheSelection + delta, 0), count - 1)
     }
 
+    // What the user typed, without the completed part shown selected after it.
+    var coucheTyped: String {
+        guard let c = coucheCompletion, coucheQuery == c.full else { return coucheQuery }
+        return c.typed
+    }
+
+    // Called on each edit; returns the text to add, selected, after the caret. Deleting never completes.
+    func completeCouche(after old: String, typing: Bool) -> String? {
+        if let c = coucheCompletion, coucheQuery == c.full { return nil }
+        let oldTyped = coucheCompletion.flatMap { old == $0.full ? $0.typed : nil } ?? old
+        coucheCompletion = nil
+        let new = coucheQuery
+        guard typing, coucheVisible, coucheBang == nil, new != prefilledQuery,
+              old == prefilledQuery || !oldTyped.hasPrefix(new),
+              let suffix = SiteRanking(history: history, fils: fils).completion(for: new) else { return nil }
+        coucheCompletion = CoucheCompletion(typed: new, suffix: suffix)
+        return suffix
+    }
+
+    func acceptCompletion() {
+        coucheCompletion = nil
+    }
+
     func runSelected() {
         let rows = coucheRows
         guard rows.indices.contains(coucheSelection) else { return }
@@ -908,6 +934,7 @@ final class Store {
     func activateBang(_ bang: Bang) {
         withAnimation(.snappy(duration: 0.2)) {
             coucheBang = bang
+            coucheCompletion = nil
             coucheQuery = ""
             coucheSelection = 0
         }
@@ -920,6 +947,7 @@ final class Store {
         }
         closeCouche()
         coucheBang = nil
+        coucheCompletion = nil
         coucheQuery = ""
         switch action {
         case .open(let text):
@@ -1009,6 +1037,7 @@ final class Store {
 
     private func rows(inNewFil: Bool) -> [CoucheRow] {
         let q = coucheQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        let typed = coucheTyped.trimmingCharacters(in: .whitespacesAndNewlines)
         let address = Self.isAddress(q)
         let targetFil = inNewFil ? "dans un nouveau fil" : activeFil.map { "dans le fil « \($0.title) »" }
         if let bang = coucheBang {
@@ -1016,7 +1045,7 @@ final class Store {
                               detail: inNewFil ? "Dans un nouveau fil" : nil, badge: "↩", action: .open(bang.address(for: q)))]
         }
         // « yt », « you », « wik »… offer their site search, reached with Tab; Enter still searches the words themselves.
-        let bangHint = Bang.matching(q).map {
+        let bangHint = Bang.matching(typed).map {
             CoucheRow(id: "bang-\($0.id)", icon: "arrow.right.to.line", title: "Chercher sur \($0.name)",
                       detail: "Tab, puis tape ta recherche", badge: "Tab", action: .bang($0))
         }
@@ -1043,9 +1072,17 @@ final class Store {
             rows += splitRows(q) + pipRows(q)
             return rows
         }
+        let ranking = SiteRanking(history: history, fils: fils)
+        var sites = ranking.matching(typed)
+        // The completed site is the direct row itself: Enter and the highlighted row open the same page.
+        let completed = coucheCompletion != nil && q == coucheCompletion?.full
+            ? sites.first { $0.site == URL(string: "https://" + q).flatMap(SiteRanking.site) } : nil
+        if let completed, URL(string: "https://" + q).flatMap(SiteRanking.key) == SiteRanking.key(completed.url) {
+            sites.removeAll { $0 == completed }
+        }
         rows.append(CoucheRow(id: "direct", icon: address ? "arrow.right" : "magnifyingglass",
                               title: address ? "Ouvrir \(q)" : "Chercher « \(q) »",
-                              detail: [address ? nil : "Avec \(SearchEngine.current.name)", targetFil]
+                              detail: [address ? completed?.title : "Avec \(SearchEngine.current.name)", targetFil]
                                 .compactMap { $0 }.joined(separator: " · "), badge: "Direct", action: .open(q)))
         if let bangHint { rows.append(bangHint) }
         if canAsk && !address {
@@ -1065,6 +1102,15 @@ final class Store {
             }
         }
         rows += fils.filter { $0.id != activeID && !$0.archived && !suggested.contains($0.id) && matches($0.title) }.prefix(8).map(filRow)
+        let siteRows = sites.map { site in
+            CoucheRow(id: "site-\(site.site)", icon: "clock", title: site.title.isEmpty ? site.site : site.title,
+                      detail: site.site, badge: nil, action: .open(site.url.absoluteString))
+        }
+        rows.removeAll { row in
+            guard case .visit(let visit, _) = row.action else { return false }
+            return sites.contains { SiteRanking.key($0.url) == SiteRanking.key(visit.url) }
+        }
+        rows.insert(contentsOf: siteRows, at: (rows.firstIndex { $0.id == bangHint?.id } ?? 0) + 1)
         if words.contains("arc") || words.contains(where: { $0.count >= 4 && ("importer".hasPrefix($0) || $0.hasPrefix("import")) }) {
             rows.insert(CoucheRow(id: "import-arc", icon: "square.and.arrow.down", title: "Importer mes espaces et épingles depuis Arc",
                                   detail: "Ne modifie rien dans Arc", badge: "Import", action: .importArc), at: 0)
