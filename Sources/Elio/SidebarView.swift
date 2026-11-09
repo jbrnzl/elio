@@ -718,7 +718,7 @@ private struct FolderSection: View {
             if folder.isOpen {
                 if store.library.liveFolders[folder.id]?.signedOut == true {
                     Button { _ = store.openFil(URL(string: "https://github.com/login")!, inBackground: false) } label: {
-                        Label("Connecte-toi à GitHub pour voir tes PR", systemImage: "person.crop.circle.badge.questionmark")
+                        Label("Connecte-toi à GitHub", systemImage: "person.crop.circle.badge.questionmark")
                             .font(.system(size: 12))
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
@@ -728,6 +728,7 @@ private struct FolderSection: View {
                             .contentShape(.rect)
                     }
                     .buttonStyle(RowButtonStyle())
+                    .help("Pour voir tes PR ouvertes et celles à relire")
                 }
                 ForEach(pins) { ItemRow(fil: $0, indent: 24).id($0.id) }
             }
