@@ -268,7 +268,7 @@ struct ElioCommands: Commands {
             if let store {
                 Button("Couche d’intention") { store.toggleCouche() }
                     .keyboardShortcut("k")
-                Button("Changer de page") { store.toggleCouche() }
+                Button("Changer de page") { store.editURL() }
                     .keyboardShortcut("l")
                 Button("Vue des fils") { store.toggleFils() }
                     .keyboardShortcut("f", modifiers: [.command, .shift])

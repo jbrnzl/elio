@@ -26,6 +26,7 @@ final class Store {
     }
     var coucheVisible = false
     var coucheFocusRequests = 0
+    @ObservationIgnored var prefilledQuery: String?
     var coucheMode = CoucheMode.normal
     var coucheQuery = ""
     var coucheBang: Bang?
@@ -852,6 +853,26 @@ final class Store {
         withAnimation(.spring(duration: 0.32, bounce: 0.2)) {
             coucheMode = mode
             coucheQuery = ""
+            prefilledQuery = nil
+            coucheBang = nil
+            coucheSelection = 0
+            coucheVisible = true
+        }
+        onboard(.coucheOpened)
+    }
+
+    // ⌘L and a click on the address: the page's own URL, all selected, so typing replaces it and an arrow edits it.
+    func editURL() {
+        guard let url = activeSession?.url ?? activeFil?.currentURL else { return toggleCouche() }
+        guard onboardingStep != .welcome && onboardingStep != .done else { return }
+        if coucheVisible && coucheMode == .normal {
+            closeCouche()
+            return
+        }
+        withAnimation(.spring(duration: 0.32, bounce: 0.2)) {
+            coucheMode = .normal
+            coucheQuery = url.absoluteString
+            prefilledQuery = coucheQuery
             coucheBang = nil
             coucheSelection = 0
             coucheVisible = true

@@ -50,7 +50,7 @@ struct DockView: View {
                 .disabled(!session.canGoForward)
                 .help("Page suivante")
                 .buttonStyle(IconButtonStyle(width: 30, height: 26))
-                Button { store.toggleCouche() } label: {
+                Button { store.editURL() } label: {
                     HStack(spacing: 8) {
                         Text(store.activeFil?.title ?? "")
                             .fontWeight(.semibold)

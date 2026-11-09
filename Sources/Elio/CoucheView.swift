@@ -107,8 +107,8 @@ struct CoucheView: View {
                 focused = true
                 try? await Task.sleep(for: .milliseconds(40))
                 if focused, let editor = NSApp.keyWindow?.firstResponder as? NSTextView {
-                    // Focusing selects the whole field; the next key would erase what was typed.
-                    if keepingText { editor.moveToEndOfDocument(nil) }
+                    // Taking the keyboard back keeps an edit going; the untouched URL from ⌘L stays all selected.
+                    if keepingText && store.coucheQuery != store.prefilledQuery { editor.moveToEndOfDocument(nil) } else { editor.selectAll(nil) }
                     return
                 }
             }
