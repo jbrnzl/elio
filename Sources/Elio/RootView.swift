@@ -227,6 +227,7 @@ struct RootView: View {
             LoginAssistant.shared.dismiss()
             if !store.isPrivate { store.extensions.activeChanged(in: store, from: previous) }
             store.splitActiveChanged(from: previous)
+            if !store.library.closedPRs.isEmpty { Task { store.pruneClosedPRs() } }
             PictureInPicture.shared.activeChanged(from: previous.flatMap { store.sessions[$0] }, to: store.activeSession, partner: store.splitPartner)
         }
         .onChange(of: store.fils) { store.pruneSplit() }

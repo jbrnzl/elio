@@ -27,15 +27,17 @@ struct Fil: Codable, Hashable, Identifiable {
     // A fil shows its page's title, unless the user renamed it.
     var renamed = false
     var lastActiveAt: Date?
+    // A pin a live folder keeps up to date (the pull request's address); nil for everything the user placed.
+    var sourceKey: String?
 }
 
 extension Fil {
     mutating func follow(pageTitle: String) {
-        if !renamed { title = pageTitle }
+        if !renamed && sourceKey == nil { title = pageTitle }
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, title, visits, currentURL, updatedAt, kind, spaceID, folderID, homeURL, isFavorite, archived, renamed, lastActiveAt
+        case id, title, visits, currentURL, updatedAt, kind, spaceID, folderID, homeURL, isFavorite, archived, renamed, lastActiveAt, sourceKey
     }
 
     init(from decoder: Decoder) throws {
@@ -53,7 +55,8 @@ extension Fil {
         archived = try c.decodeIfPresent(Bool.self, forKey: .archived) ?? false
         renamed = try c.decodeIfPresent(Bool.self, forKey: .renamed) ?? false
         lastActiveAt = try c.decodeIfPresent(Date.self, forKey: .lastActiveAt)
-        if !renamed, let page = visits.last(where: { $0.url == currentURL })?.title, !page.isEmpty { title = page }
+        sourceKey = try c.decodeIfPresent(String.self, forKey: .sourceKey)
+        if !renamed, sourceKey == nil, let page = visits.last(where: { $0.url == currentURL })?.title, !page.isEmpty { title = page }
     }
 }
 
@@ -104,6 +107,13 @@ struct Folder: Codable, Hashable, Identifiable {
     var name: String
     var spaceID: UUID
     var isOpen = false
+    // A live folder fills itself: today, with the user's GitHub pull requests.
+    var source: FolderSource?
+}
+
+enum FolderSource: Codable, Hashable {
+    // `scope`: an organization (« acme ») or repositories (« acme/web, acme/api »).
+    case githubPRs(scope: String)
 }
 
 struct HistoryEntry: Codable, Hashable, Identifiable {

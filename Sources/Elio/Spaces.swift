@@ -470,6 +470,7 @@ extension Store {
     func toggleFolder(_ id: UUID) {
         guard let i = folders.firstIndex(where: { $0.id == id }) else { return }
         withAnimation(.snappy(duration: 0.25)) { folders[i].isOpen.toggle() }
+        if folders[i].isOpen && folders[i].source != nil { refreshLiveFolderIfStale(id) }
         save()
     }
 

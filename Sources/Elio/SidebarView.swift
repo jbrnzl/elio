@@ -650,6 +650,20 @@ private struct FolderSection: View {
     let pins: [Fil]
     @State private var hover = false
 
+    private var liveHelp: String {
+        let status = store.library.liveFolders[folder.id]
+        let when = status?.lastSync.map { "Mis à jour \(store.relativeDate($0))" }
+        return ["Tes PR ouvertes et celles à relire, depuis GitHub", status?.signedOut == true ? "Non connecté à GitHub" : nil,
+                status?.failed == true ? "Dernière mise à jour impossible" : when].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    private func askScope(_ current: String) {
+        if let scope = promptText("Dépôts ou organisation GitHub : « acme », ou « acme/web, acme/api ». Tes PR ouvertes et celles à relire, sans les brouillons.",
+                                  value: current) {
+            store.feedWithPRs(folder.id, scope: scope)
+        }
+    }
+
     var body: some View {
         let receiving = drag.hovered == .folder(folder.id) && { if case .fil = drag.dragged { true } else { false } }()
         VStack(alignment: .leading, spacing: 6) {
@@ -659,6 +673,12 @@ private struct FolderSection: View {
                     .frame(width: 16)
                 Text(folder.name)
                     .lineLimit(1)
+                if folder.source != nil {
+                    Image(systemName: "arrow.triangle.pull")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.tertiary)
+                        .help(liveHelp)
+                }
                 Spacer()
                 if !folder.isOpen, let media = MediaIndicator.strongest(pins.map { store.media($0.id) }) {
                     MediaIcon(indicator: media).help(media.label)
@@ -685,9 +705,30 @@ private struct FolderSection: View {
                 Button("Renommer le dossier…") {
                     if let name = promptText("Renommer le dossier", value: folder.name) { store.renameFolder(folder.id, to: name) }
                 }
+                Divider()
+                if case .githubPRs(let scope) = folder.source {
+                    Button("Actualiser") { Task { await store.refreshLiveFolder(folder.id) } }
+                    Button("Modifier les dépôts…") { askScope(scope) }
+                    Button("Ne plus alimenter") { store.stopFeeding(folder.id) }
+                } else {
+                    Button("Alimenter avec mes PR GitHub…") { askScope("") }
+                }
             }
             .reorderable(.folder(folder.id), drag: drag)
             if folder.isOpen {
+                if store.library.liveFolders[folder.id]?.signedOut == true {
+                    Button { _ = store.openFil(URL(string: "https://github.com/login")!, inBackground: false) } label: {
+                        Label("Connecte-toi à GitHub pour voir tes PR", systemImage: "person.crop.circle.badge.questionmark")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.leading, rowInset + 24)
+                            .frame(height: 28)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(RowButtonStyle())
+                }
                 ForEach(pins) { ItemRow(fil: $0, indent: 24).id($0.id) }
             }
         }

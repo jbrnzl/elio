@@ -234,6 +234,7 @@ final class Store {
         ContentBlocker.shared.start()
         library.startNetworkMonitor()
         startSleepTimer()
+        startLiveFolders()
         loadLastSession()
         offerLastSession()
         downloads.onEvent = { [weak library] text, file in

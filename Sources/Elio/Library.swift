@@ -55,6 +55,10 @@ final class Library {
     // Observed, so the menus follow the windows that open and close.
     private var windowRefs: [WeakWindow] = []
     @ObservationIgnored var started = false
+    var liveFolders: [UUID: LiveFolderStatus] = [:]
+    @ObservationIgnored var syncingFolders: Set<UUID> = []
+    @ObservationIgnored var closedPRs: Set<UUID> = []
+    @ObservationIgnored lazy var prFetcher = GitHubPRFetcher()
     // Windows open at the last quit, beyond the first, waiting to be reopened.
     @ObservationIgnored var restoringWindows: [Store.SavedWindow] = []
     @ObservationIgnored let forceOffline = ProcessInfo.processInfo.environment["ELIO_FORCE_OFFLINE"] != nil
