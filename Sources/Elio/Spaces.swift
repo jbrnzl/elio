@@ -555,9 +555,13 @@ extension Store {
         showToast("Lien copié")
     }
 
+    var findShown: Bool { findVisible && activeSession != nil && !showFils && !showFrise }
+
+    // ⌘F over the fils, the frise or an empty fil shows nothing, so it must not leave the bar marked open.
     func toggleFind() {
-        withAnimation(.snappy(duration: 0.25)) { findVisible.toggle() }
-        if !findVisible { findNoMatch = false }
+        let open = !findShown && activeSession != nil && !showFils && !showFrise
+        withAnimation(.snappy(duration: 0.25)) { findVisible = open }
+        if !open { findNoMatch = false }
     }
 
     func find(backwards: Bool = false, fromCurrent: Bool = false) {

@@ -195,7 +195,7 @@ final class EventMonitor {
                     }
                 }
                 if flags == .command && key == "w" {
-                    if store.coucheVisible { store.closeCouche() } else if store.findVisible { store.toggleFind() } else { store.closeActive() }
+                    if store.coucheVisible { store.closeCouche() } else if store.findShown { store.toggleFind() } else { store.closeActive() }
                     return true
                 }
                 if flags == .command && key == "z" && !store.coucheVisible && store.canReopen {
@@ -232,12 +232,12 @@ final class EventMonitor {
                         store.toggleFind()
                         return true
                     }
-                    if store.findVisible && key == "g" && (flags == .command || flags == [.command, .shift]) {
+                    if store.findShown && key == "g" && (flags == .command || flags == [.command, .shift]) {
                         store.find(backwards: flags.contains(.shift))
                         return true
                     }
                 }
-                if store.findVisible && code == 53 && !store.coucheVisible {
+                if store.findShown && code == 53 && !store.coucheVisible {
                     store.toggleFind()
                     return true
                 }
