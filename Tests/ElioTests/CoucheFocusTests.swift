@@ -48,8 +48,9 @@ struct CoucheFocusTests {
         page.onRefusedFocus = { refused += 1 }
         window.makeFirstResponder(page)
         #expect(!pageHolds(window, page))
+        // The page asks again through WebKit whenever it refocuses its input, so it can be refused more than once.
         for _ in 0..<50 where refused == 0 { try await Task.sleep(for: .milliseconds(20)) }
-        #expect(refused == 1)
+        #expect(refused >= 1)
         window.selectKeyView(following: field)
         try await Task.sleep(for: .milliseconds(300))
         #expect(!pageHolds(window, page))
