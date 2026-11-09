@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 import WebKit
@@ -99,5 +100,53 @@ struct MediaWatchTests {
         try await until { s.media.playing }
         s.setMuted(true)
         try await until { (try? await run("\(audio).muted", in: s)) as? Bool == true }
+    }
+
+    private static var silentVideo: String {
+        let url = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "Fixtures/silent-video.mp4")
+        return "data:video/mp4;base64," + ((try? Data(contentsOf: url))?.base64EncodedString() ?? "")
+    }
+
+    @Test func removedWhilePlaying() async throws {
+        let s = try await session()
+        _ = try await run("document.querySelector('audio').play(); 1", in: s)
+        try await until { s.media.playing }
+        _ = try await run("document.querySelector('audio').remove(); 1", in: s)
+        try await until { !s.media.playing }
+    }
+
+    @Test func frameRemovedWhilePlaying() async throws {
+        let s = try await session("<iframe srcdoc='<audio loop src=\"\(Self.silentWAV)\"></audio>'></iframe>")
+        let audio = "document.querySelector('iframe').contentDocument.querySelector('audio')"
+        try await until { (try? await run("!!\(audio)", in: s)) as? Bool == true }
+        _ = try await run("\(audio).play(); 1", in: s)
+        try await until { s.media.playing }
+        _ = try await run("document.querySelector('iframe').remove(); 1", in: s)
+        try await until { !s.media.playing }
+    }
+
+    @Test func frameNavigatedWhilePlaying() async throws {
+        let s = try await session("<iframe srcdoc='<audio loop src=\"\(Self.silentWAV)\"></audio>'></iframe>")
+        let audio = "document.querySelector('iframe').contentDocument.querySelector('audio')"
+        try await until { (try? await run("!!\(audio)", in: s)) as? Bool == true }
+        _ = try await run("\(audio).play(); 1", in: s)
+        try await until { s.media.playing }
+        _ = try await run("document.querySelector('iframe').srcdoc = '<p>next</p>'; 1", in: s)
+        try await until { !s.media.playing }
+    }
+
+    @Test func videoWithoutSoundTrackIsNotSound() async throws {
+        let s = try await session("<video loop preload=auto playsinline src=\"\(Self.silentVideo)\"></video>")
+        // Video loads only in a window: this one stays off screen and behind everything.
+        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 64, height: 64), styleMask: .borderless, backing: .buffered, defer: false)
+        window.contentView = s.webView
+        window.orderBack(nil)
+        defer { window.orderOut(nil) }
+        _ = try await run("document.querySelector('video').play(); 1", in: s)
+        try await until { (try? await run("!document.querySelector('video').paused && document.querySelector('video').readyState >= 2", in: s)) as? Bool == true }
+        let tracks = try await run("const v = document.querySelector('video'); [v.readyState, v.paused, v.audioTracks?.length, v.webkitAudioDecodedByteCount, v.currentTime, v.error?.code].join('/')", in: s)
+        print("[media] silent video audioTracks: \(tracks ?? "nil")")
+        try await Task.sleep(for: .milliseconds(600))
+        #expect(!s.media.playing)
     }
 }

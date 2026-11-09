@@ -111,21 +111,38 @@ final class MediaWatch: NSObject, WKScriptMessageHandler {
     (() => {
       const id = Math.random().toString(36).slice(2);
       const silenced = new WeakSet();
+      const seen = new Set();
+      const types = ['play', 'playing', 'pause', 'ended', 'volumechange', 'emptied', 'loadedmetadata', 'loadeddata'];
       let muted = false, last = false, timer = null;
-      const audible = m => !m.paused && !m.ended && m.volume > 0 && (!m.muted || silenced.has(m));
+      const media = () => {
+        for (const m of seen) if (!m.isConnected && (m.paused || m.ended)) seen.delete(m);
+        return new Set([...document.querySelectorAll('audio, video'), ...seen]);
+      };
+      // A video with no sound track (silent loops, muted ads) plays without sound.
+      const hasSound = m => m.readyState < 1 || !m.audioTracks || m.audioTracks.length > 0 || m.webkitAudioDecodedByteCount > 0;
+      const audible = m => !m.paused && !m.ended && m.volume > 0 && (!m.muted || silenced.has(m)) && hasSound(m);
       const send = playing => { last = playing; webkit.messageHandlers.elioMedia.postMessage({ id, playing }); };
       const report = () => {
         clearTimeout(timer);
-        const now = [...document.querySelectorAll('audio, video')].some(audible);
+        const now = [...media()].some(audible);
         if (now && !last) return send(true);
         timer = setTimeout(() => { if (now !== last) send(now); }, 300);
       };
       const silence = m => { if (muted && !m.muted) { silenced.add(m); m.muted = true; } };
-      for (const type of ['play', 'playing', 'pause', 'ended', 'volumechange', 'emptied'])
-        document.addEventListener(type, e => { if (e.target instanceof HTMLMediaElement) { silence(e.target); report(); } }, true);
+      // Events of an element taken out of the page no longer reach the document.
+      const detached = e => { if (!e.target.isConnected) { silence(e.target); report(); } };
+      const watch = m => {
+        if (seen.has(m)) return;
+        seen.add(m);
+        for (const type of types) m.addEventListener(type, detached);
+      };
+      for (const type of types)
+        document.addEventListener(type, e => {
+          if (e.target instanceof HTMLMediaElement) { watch(e.target); silence(e.target); report(); }
+        }, true);
       window.__elioMute = on => {
         muted = on;
-        for (const m of document.querySelectorAll('audio, video')) {
+        for (const m of media()) {
           if (on) silence(m);
           else if (silenced.has(m)) { silenced.delete(m); m.muted = false; }
         }
