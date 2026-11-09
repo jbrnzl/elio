@@ -184,6 +184,17 @@ final class EventMonitor {
             let digit = digitKeyCodes[code]
             let consumed = MainActor.assumeIsolated { () -> Bool in
                 guard let store, Self.handles(event.window, own: store.window) else { return false }
+                if store.switcher != nil {
+                    switch code {
+                    case 48 where flags.contains(.control): store.stepSwitcher(flags.contains(.shift) ? -1 : 1)
+                    case 123: store.stepSwitcher(-1)
+                    case 124: store.stepSwitcher(1)
+                    case 36, 76: store.endCycle()
+                    case 53: store.cancelCycle()
+                    default: return false
+                    }
+                    return true
+                }
                 if store.peek != nil && !store.coucheVisible {
                     if code == 53 || (flags == .command && key == "w") {
                         store.closePeek()

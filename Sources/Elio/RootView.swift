@@ -169,6 +169,13 @@ struct RootView: View {
                 .transition(.scale(scale: 0.96, anchor: .top).combined(with: .opacity))
             }
 
+            if let switcher = store.switcher, switcher.shown {
+                TabSwitcherView(switcher: switcher)
+                    .padding(.leading, pageInset)
+                    .transition(.scale(scale: 0.96).combined(with: .opacity))
+                    .zIndex(9)
+            }
+
             if let flash = store.spaceFlash {
                 SpaceFlashView(space: flash.space)
                     .id(flash.id)
@@ -215,6 +222,9 @@ struct RootView: View {
             store.window = window
             if let window { DispatchQueue.main.async { WindowCascade.place(window) } }
         })
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { note in
+            if note.object as? NSWindow === store.window { store.cancelCycle() }
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { note in
             if !store.isPrivate, let window = store.window, note.object as? NSWindow === window { store.extensions.windowFocused(store) }
         }

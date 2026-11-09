@@ -19,8 +19,7 @@ final class Store {
             stampActive(oldValue, activeID)
             movedTabs.forEach { $0() }
             movedTabs = []
-            if let cycle, cycle.order.indices.contains(cycle.index), cycle.order[cycle.index] == activeID { return }
-            cycle = nil
+            switcher = nil
             if let activeID { markRecent(activeID) }
         }
     }
@@ -119,8 +118,8 @@ final class Store {
         set { library.mutedFils = newValue }
     }
     @ObservationIgnored var recentFils: [UUID] = []
-    // While ⌃ is held, ⌃Tab walks a frozen order so each press goes one fil further back.
-    @ObservationIgnored private var cycle: (order: [UUID], index: Int)?
+    // While ⌃ is held, ⌃Tab walks a frozen order; releasing ⌃ goes to the highlighted fil.
+    var switcher: Switcher?
     // The fil under the pointer in the sidebar or the fils view, so a middle click closes it.
     @ObservationIgnored var hoveredFilID: UUID?
     // The sidebar row whose name is being edited in place.
@@ -591,25 +590,55 @@ final class Store {
         recent.filter(candidates.contains) + candidates.filter { !recent.contains($0) }
     }
 
-    func cycleFils(backwards: Bool) {
+    struct Switcher: Equatable {
+        var order: [UUID]
+        var index: Int
+        var shown = false
+        var highlighted: UUID { order[index] }
+    }
+
+    func cycleFils(backwards: Bool, holding: Bool = NSEvent.modifierFlags.contains(.control)) {
         guard !showFils, !showFrise else { return }
-        if cycle == nil {
+        if switcher == nil {
             let order = Self.cycleOrder(spaceItems.map(\.id).filter(awake.contains), recent: recentFils)
             guard order.contains(where: { $0 != activeID }) else { return }
-            cycle = (order, order.firstIndex { $0 == activeID } ?? -1)
+            switcher = Switcher(order: order, index: order.firstIndex { $0 == activeID } ?? -1)
+            if holding { revealSwitcherSoon() }
         }
-        guard var next = cycle else { return }
+        stepSwitcher(backwards ? -1 : 1)
+        if !holding { endCycle() }
+    }
+
+    func stepSwitcher(_ delta: Int) {
+        guard var next = switcher else { return }
         let count = next.order.count
-        next.index = backwards ? (next.index <= 0 ? count - 1 : next.index - 1) : (next.index + 1) % count
-        cycle = next
-        activate(next.order[next.index])
-        if !NSEvent.modifierFlags.contains(.control) { endCycle() }
+        next.index = ((next.index + delta) % count + count) % count
+        switcher = next
+    }
+
+    func highlight(_ id: UUID) {
+        guard let index = switcher?.order.firstIndex(of: id) else { return }
+        switcher?.index = index
+    }
+
+    // A quick ⌃Tab switches without the preview flashing up.
+    private func revealSwitcherSoon() {
+        Task {
+            try? await Task.sleep(for: .milliseconds(150))
+            guard switcher != nil, switcher?.shown == false else { return }
+            withAnimation(.snappy(duration: 0.18)) { switcher?.shown = true }
+            if let activeID { await snapshot(activeID) }
+        }
     }
 
     func endCycle() {
-        guard cycle != nil else { return }
-        cycle = nil
-        if let activeID { markRecent(activeID) }
+        guard let target = switcher?.highlighted else { return }
+        switcher = nil
+        if target != activeID { activate(target) }
+    }
+
+    func cancelCycle() {
+        switcher = nil
     }
 
     private func markRecent(_ id: UUID) {
