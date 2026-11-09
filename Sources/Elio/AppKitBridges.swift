@@ -250,8 +250,8 @@ final class EventMonitor {
                     case 126: store.moveSelection(-1)
                     case 125: store.moveSelection(1)
                     case 53: store.closeCouche()
-                    case 48 where store.coucheBang == nil && Bang.matching(store.coucheQuery) != nil:
-                        if let bang = Bang.matching(store.coucheQuery) { store.activateBang(bang) }
+                    case 48:
+                        if store.coucheBang == nil, let bang = Bang.matching(store.coucheQuery) { store.activateBang(bang) }
                     case 51 where store.coucheBang != nil && store.coucheQuery.isEmpty:
                         withAnimation(.snappy(duration: 0.2)) { store.coucheBang = nil }
                     default: return false

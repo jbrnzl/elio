@@ -25,6 +25,7 @@ final class Store {
         }
     }
     var coucheVisible = false
+    var coucheFocusRequests = 0
     var coucheMode = CoucheMode.normal
     var coucheQuery = ""
     var coucheBang: Bang?
@@ -406,6 +407,8 @@ final class Store {
         s.downloads = downloads
         s.media.muted = mutedFils.contains(id)
         s.onFinish = { [weak library] s in library?.frontWindow?.didFinish(s) }
+        (s.webView as? PageWebView)?.refusesFocus = { [weak self] in self?.owner(of: id)?.coucheVisible ?? false }
+        (s.webView as? PageWebView)?.onRefusedFocus = { [weak self] in self?.owner(of: id)?.coucheFocusRequests += 1 }
         s.onTitle = { [weak library] s in library?.frontWindow?.pageTitleChanged(s) }
         s.isOnline = { [weak library] in library?.isOnline ?? true }
         s.onOpenInNewFil = { [weak self] url in self?.owner(of: id)?.openInBackgroundFil(url) }
@@ -860,6 +863,13 @@ final class Store {
         guard coucheVisible else { return }
         withAnimation(.spring(duration: 0.28, bounce: 0.1)) { coucheVisible = false }
         onboard(.coucheClosed)
+        Task { returnKeyboardToPage() }
+    }
+
+    func returnKeyboardToPage() {
+        guard !coucheVisible, let webView = activeSession?.webView, let window = webView.window,
+              window.firstResponder === window || window.firstResponder is NSTextView else { return }
+        window.makeFirstResponder(webView)
     }
 
     func moveSelection(_ delta: Int) {

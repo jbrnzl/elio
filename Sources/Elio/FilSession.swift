@@ -274,6 +274,18 @@ final class PageWebView: WKWebView {
     static let newWindowItems: Set<String> = ["WKMenuItemIdentifierOpenLinkInNewWindow", "WKMenuItemIdentifierOpenImageInNewWindow",
                                               "WKMenuItemIdentifierOpenMediaInNewWindow", "WKMenuItemIdentifierOpenFrameInNewWindow"]
     private var menuNewFilUntil: Date?
+    // While the couche is open the page cannot take the keyboard back, even if it refocuses its own field.
+    var refusesFocus: () -> Bool = { false }
+    var onRefusedFocus: () -> Void = {}
+
+    override var acceptsFirstResponder: Bool { !refusesFocus() && super.acceptsFirstResponder }
+
+    override func becomeFirstResponder() -> Bool {
+        guard refusesFocus() else { return super.becomeFirstResponder() }
+        // AppKit has already taken the keyboard from the couche: hand it back.
+        DispatchQueue.main.async { [weak self] in self?.onRefusedFocus() }
+        return false
+    }
     // WebKit's own target reads the item's representedObject, so the original target and action are kept here instead.
     private var forwards: [ObjectIdentifier: (target: AnyObject?, action: Selector)] = [:]
 

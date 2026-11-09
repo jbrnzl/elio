@@ -89,19 +89,28 @@ struct CoucheView: View {
         .glassEffect(.regular, in: .rect(cornerRadius: 22))
         .onAppear { requestFocus() }
         .onChange(of: store.coucheMode) { requestFocus() }
+        .onChange(of: store.coucheFocusRequests) { requestFocus(keepingText: true) }
         .onChange(of: store.coucheQuery) { store.coucheSelection = 0 }
     }
 
     // The web view keeps first responder while the layer animates in, so a single request can be dropped.
-    private func requestFocus() {
+    private func requestFocus(keepingText: Bool = false) {
         Task {
+            if keepingText {
+                focused = false
+                try? await Task.sleep(for: .milliseconds(10))
+            }
             for _ in 0..<12 {
                 if let window = NSApp.keyWindow, !(window.firstResponder is NSTextView) {
                     window.makeFirstResponder(nil)
                 }
                 focused = true
                 try? await Task.sleep(for: .milliseconds(40))
-                if focused, NSApp.keyWindow?.firstResponder is NSTextView { return }
+                if focused, let editor = NSApp.keyWindow?.firstResponder as? NSTextView {
+                    // Focusing selects the whole field; the next key would erase what was typed.
+                    if keepingText { editor.moveToEndOfDocument(nil) }
+                    return
+                }
             }
         }
     }
