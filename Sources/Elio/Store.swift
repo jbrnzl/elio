@@ -373,6 +373,8 @@ final class Store {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = isPrivate ? .nonPersistent() : profile.map { WKWebsiteDataStore(forIdentifier: $0) } ?? .default()
         configuration.preferences.isElementFullscreenEnabled = true
+        // Live Text over a paused fullscreen video swallows every click, so the player can no longer leave fullscreen.
+        configuration.preferences.setFeature(WKPreferences.textRecognitionInVideos, enabled: false)
         // Without Safari's token, sites like Google take Elio for an unknown browser and serve their basic pages.
         configuration.applicationNameForUserAgent = "Version/\(ProcessInfo.processInfo.operatingSystemVersion.majorVersion).0 Safari/605.1.15"
         LoginAssistant.shared.install(in: configuration.userContentController, saving: !isPrivate)
