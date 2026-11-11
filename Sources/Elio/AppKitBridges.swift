@@ -112,6 +112,34 @@ struct WindowDragArea: NSViewRepresentable {
     func updateNSView(_ nsView: NSView, context: Context) {}
 }
 
+// The title bar's drag band covers the top of the page: what floats there must not move the window when dragged.
+struct StaysPut<Content: View>: NSViewRepresentable {
+    @ViewBuilder let content: Content
+
+    final class Host: NSHostingView<Content> {
+        override var mouseDownCanMoveWindow: Bool { false }
+    }
+
+    func makeNSView(context: Context) -> Host {
+        let host = Host(rootView: content)
+        host.sizingOptions = []
+        host.safeAreaRegions = []
+        return host
+    }
+
+    func updateNSView(_ nsView: Host, context: Context) {
+        nsView.rootView = content
+        context.coordinator.rootView = content
+    }
+
+    func makeCoordinator() -> NSHostingController<Content> { NSHostingController(rootView: content) }
+
+    // Exactly the content's size: the host takes every click inside its bounds.
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: Host, context: Context) -> CGSize? {
+        context.coordinator.sizeThatFits(in: proposal.replacingUnspecifiedDimensions(by: CGSize(width: 10_000, height: 10_000)))
+    }
+}
+
 // Reports the window a view lands in.
 struct WindowReader: NSViewRepresentable {
     let onWindow: (NSWindow?) -> Void

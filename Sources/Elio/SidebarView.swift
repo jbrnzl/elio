@@ -97,7 +97,11 @@ struct SidebarView: View {
         .environment(drag)
         .padding(.bottom, 8)
         .frame(width: store.sidebarWidth, alignment: .leading)
-        .overlay(alignment: .trailing) { SidebarResizeHandle() }
+        .overlay(alignment: .trailing) {
+            StaysPut { SidebarResizeHandle().environment(store) }
+                .offset(x: 4)
+                .ignoresSafeArea()
+        }
         .frame(maxHeight: .infinity)
         // Pinned, it sits on the window's own material; only the hover version floats over the page.
         .glassEffect(store.sidebarPinned ? .identity : .regular.tint(store.activeSpace?.color?.color.opacity(0.22)),
@@ -760,8 +764,6 @@ private struct SidebarResizeHandle: View {
                 withAnimation(.snappy(duration: 0.25)) { store.sidebarWidth = Store.defaultSidebarWidth }
             }
             .help("Glisse pour élargir la barre, double-clique pour revenir à la taille habituelle")
-            .offset(x: 4)
-            .ignoresSafeArea()
     }
 }
 

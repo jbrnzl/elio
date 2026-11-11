@@ -136,12 +136,14 @@ struct TopDock: View {
             let lane = Self.lane(pageWidth: proxy.size.width, split: store.splitPartner == nil ? nil : store.split,
                                  sideMargin: docked ? 12 : store.windowButtons.trailing + 12)
             ZStack(alignment: .top) {
-                Capsule()
-                    .fill(.secondary.opacity(0.35))
-                    .frame(width: 40, height: 5)
-                    .padding(.top, 6)
-                    .opacity(store.dockShown ? 0 : 1)
-                DockView()
+                StaysPut {
+                    Capsule()
+                        .fill(.secondary.opacity(0.35))
+                        .frame(width: 40, height: 5)
+                }
+                .padding(.top, 6)
+                .opacity(store.dockShown ? 0 : 1)
+                StaysPut { DockView().environment(store) }
                     .padding(.top, 8)
                     .offset(y: store.dockShown ? 0 : -60)
                     .opacity(store.dockShown ? 1 : 0)

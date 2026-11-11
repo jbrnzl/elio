@@ -107,7 +107,7 @@ struct RootView: View {
 
             let logins = LoginAssistant.shared
             if logins.offer != nil || logins.saveOffer != nil, !store.showFils, !store.showFrise, !store.coucheVisible {
-                LoginOfferPill(assistant: logins)
+                StaysPut { LoginOfferPill(assistant: logins).environment(store) }
                     .padding(.top, (docked ? 22 : 14) + (store.dockShown && !store.showFils ? 44 : 0))
                     .padding(.leading, pageInset)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

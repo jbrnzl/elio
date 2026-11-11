@@ -185,7 +185,7 @@ struct PageView: View {
             ReaderOverlay(session: session)
                 .clipShape(.rect(cornerRadius: cornerRadius))
             if focused && store.findVisible && !store.showFils && !store.showFrise {
-                FindBar()
+                StaysPut { FindBar().environment(store) }
                     .padding(.top, 14)
                     .padding(.trailing, 16)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
