@@ -1,36 +1,31 @@
 import Foundation
 import WebKit
 
-// Pages you are not looking at are released after a while: the snapshot stays, the page reloads when you come back.
+// A page you opened stays loaded. Only macOS running low on memory puts hidden pages to sleep, least recent first;
+// they come back with their history and scroll, behind their snapshot until they finish loading.
 extension Store {
-    static let sleepAfter: TimeInterval = ProcessInfo.processInfo.environment["ELIO_SLEEP_SECONDS"].flatMap(TimeInterval.init) ?? 15 * 60
-    static let maxAwake = 8
-
     func startSleepTimer() {
+        library.watchMemoryPressure()
         Task { [weak library] in
             while true {
-                try? await Task.sleep(for: .seconds(min(60, max(5, Self.sleepAfter))))
-                guard let window = library?.frontWindow else { continue }
-                await window.sleepInactivePages()
-                window.archiveExpired()
+                try? await Task.sleep(for: .seconds(60))
+                library?.frontWindow?.archiveExpired()
             }
         }
     }
 
-    func sleepInactivePages() async {
+    // A warning sleeps the older half of the hidden pages, a critical level all of them.
+    func relieveMemory(critical: Bool) async {
         let candidates = sessions.keys
             .filter { !onScreen.contains($0) }
-            .sorted { (lastUsed[$0] ?? .distantPast) > (lastUsed[$1] ?? .distantPast) }
-        for (rank, id) in candidates.enumerated() {
+            .sorted { (lastUsed[$0] ?? .distantPast) < (lastUsed[$1] ?? .distantPast) }
+        let count = critical ? candidates.count : (candidates.count + 1) / 2
+        for id in candidates.prefix(count) {
             guard let session = sessions[id], !session.isLoading, !session.hasOpenPopups, !session.media.isCapturing,
                   !PictureInPicture.shared.isActive(session.webView) else { continue }
-            func shouldSleep() -> Bool {
-                !onScreen.contains(id) && (Date.now.timeIntervalSince(lastUsed[id] ?? .distantPast) > Self.sleepAfter || rank >= Self.maxAwake)
-            }
-            guard shouldSleep() else { continue }
             if await session.webView.requestMediaPlaybackState() == .playing { continue }
             // The user may have switched to this page while we were waiting.
-            guard shouldSleep() else { continue }
+            guard !onScreen.contains(id) else { continue }
             sleep(id)
         }
     }
@@ -40,7 +35,60 @@ extension Store {
             fils[i].currentURL = url
         }
         wakeStates[id] = sessions[id]?.webView.interactionState
+        writeWakeState(id)
         sessions[id] = nil
         awake.remove(id)
+    }
+
+    // MARK: Wake states across relaunch
+
+    private struct SavedWakeState: Codable {
+        var url: URL
+        var state: Data
+    }
+
+    private func wakeStateURL(_ id: UUID) -> URL {
+        folder.appending(path: "wake/\(id.uuidString).plist")
+    }
+
+    func saveWakeStates() {
+        for id in Set(wakeStates.keys).union(sessions.keys) { writeWakeState(id) }
+    }
+
+    private func writeWakeState(_ id: UUID) {
+        guard !isPrivate, let url = sessions[id]?.webView.url ?? fils.first(where: { $0.id == id })?.currentURL,
+              let state = (sessions[id]?.webView.interactionState ?? wakeStates[id]) as? Data,
+              let data = try? PropertyListEncoder().encode(SavedWakeState(url: url, state: state)) else { return }
+        try? FileManager.default.createDirectory(at: folder.appending(path: "wake"), withIntermediateDirectories: true)
+        try? data.write(to: wakeStateURL(id), options: .atomic)
+    }
+
+    // Only a state taken at the page the fil last showed: after a crash it may be older than that.
+    func savedWakeState(_ id: UUID) -> Any? {
+        guard !isPrivate, let url = fils.first(where: { $0.id == id })?.currentURL,
+              let data = try? Data(contentsOf: wakeStateURL(id)),
+              let saved = try? PropertyListDecoder().decode(SavedWakeState.self, from: data), saved.url == url else { return nil }
+        return saved.state
+    }
+
+    func forgetWakeState(_ id: UUID) {
+        wakeStates[id] = nil
+        try? FileManager.default.removeItem(at: wakeStateURL(id))
+    }
+}
+
+extension Library {
+    func watchMemoryPressure() {
+        guard memoryPressure == nil else { return }
+        let source = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .main)
+        source.setEventHandler { [weak self, weak source] in
+            let critical = source?.data.contains(.critical) ?? false
+            MainActor.assumeIsolated {
+                guard let window = self?.frontWindow else { return }
+                Task { await window.relieveMemory(critical: critical) }
+            }
+        }
+        source.activate()
+        memoryPressure = source
     }
 }

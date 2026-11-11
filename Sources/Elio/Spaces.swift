@@ -512,7 +512,7 @@ extension Store {
         // Another profile keeps other cookies: the page reloads in it.
         if profile(of: id) != oldProfile {
             sleep(id)
-            wakeStates[id] = nil
+            forgetWakeState(id)
         }
         for window in library.windows(including: self) where window.activeID == id && window.activeSpaceID != space.id {
             if let next = window.fallback(excluding: window.onScreen) { window.activate(next) } else { window.activeID = nil }

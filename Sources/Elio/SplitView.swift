@@ -175,6 +175,15 @@ struct PageView: View {
     var body: some View {
         ZStack {
             WebContainer(webView: session.webView, cornerRadius: cornerRadius)
+            if session.waking, let image = store.snapshots[session.filID] {
+                Image(nsImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .clipShape(.rect(cornerRadius: cornerRadius))
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+            }
             if session.offlineURL != nil, !store.showFils, !store.showFrise {
                 OfflineView(session: session)
                     .transition(.opacity)
@@ -197,6 +206,7 @@ struct PageView: View {
                     .zIndex(2)
             }
         }
+        .animation(.easeOut(duration: 0.25), value: session.waking)
     }
 }
 

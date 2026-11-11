@@ -20,6 +20,7 @@ final class Library {
     @ObservationIgnored var crashedHosts: Set<String> = []
     @ObservationIgnored var lastUsed: [UUID: Date] = [:]
     @ObservationIgnored var wakeStates: [UUID: Any] = [:]
+    @ObservationIgnored var memoryPressure: DispatchSourceMemoryPressure?
     @ObservationIgnored var sessionCookies: [UUID?: SessionCookies] = [:]
     @ObservationIgnored var mutedFils: Set<UUID> = []
     @ObservationIgnored private weak var lastKey: NSWindow?

@@ -13,6 +13,16 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
     var canGoForward = false
     var offlineURL: URL?
     var loadError: LoadError?
+    // Woken from sleep: its snapshot covers the page until it has loaded.
+    var waking = false {
+        didSet {
+            guard waking, !oldValue else { return }
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(10))
+                self?.waking = false
+            }
+        }
+    }
     var reader: ReaderPage? { didSet { readerHit = nil } }
     var readerHit: Int?
     var media = MediaActivity()
@@ -96,6 +106,7 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        waking = false
         onCrash?(self)
     }
 
@@ -111,6 +122,7 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        waking = false
         sync()
         onFinish?(self)
     }
@@ -124,6 +136,7 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     private func handleFailure(_ error: any Error, provisional: Bool) {
+        waking = false
         let error = error as NSError
         guard let kind = LoadError.kind(for: error) else { return }
         let failingURL = (error.userInfo[NSURLErrorFailingURLErrorKey] as? URL) ?? webView.url

@@ -227,6 +227,7 @@ final class Store {
             MainActor.assumeIsolated {
                 guard let window = library?.frontWindow else { return }
                 window.closeSessionOnQuit()
+                window.saveWakeStates()
                 window.saveNow()
             }
         }
@@ -395,9 +396,10 @@ final class Store {
         s.pinHome = { [weak self] in self?.owner(of: id)?.pinHome(of: id) }
         s.onPeek = { [weak self] url in self?.owner(of: id)?.openPeek(url, from: id) }
         sessions[id] = s
-        let state = wakeStates.removeValue(forKey: id)
+        let state = wakeStates.removeValue(forKey: id) ?? savedWakeState(id)
         let cookies = sessionCookies[profile(of: id)]?.restored
         if let url = fils.first(where: { $0.id == id })?.currentURL {
+            s.waking = snapshots[id] != nil
             extensions.whenReady { ContentBlocker.shared.whenReady { Task {
                 await cookies?.value
                 if let state { s.webView.interactionState = state } else { s.load(url) }
@@ -525,13 +527,9 @@ final class Store {
     }
 
     // A page whose web process died: shown, it is reloaded and the crash offered for reporting once per site;
-    // hidden (often macOS reclaiming memory), it simply reloads the next time it is opened.
+    // hidden (often macOS reclaiming memory), it sleeps and comes back with its history the next time it is opened.
     func pageCrashed(_ session: FilSession) {
-        guard onScreen.contains(session.filID) else {
-            sessions[session.filID] = nil
-            awake.remove(session.filID)
-            return
-        }
+        guard onScreen.contains(session.filID) else { return sleep(session.filID) }
         session.webView.reload()
         let host = session.url?.host() ?? "?"
         guard crashedHosts.insert(host).inserted else { return }
@@ -669,7 +667,7 @@ final class Store {
 
     func delete(_ id: UUID) {
         fils.removeAll { $0.id == id }
-        wakeStates[id] = nil
+        forgetWakeState(id)
         for i in spaces.indices { spaces[i].layout.removeAll { $0 == id } }
         awake.remove(id)
         for entry in history where entry.filID == id { forgetHistoryImage(entry.id) }

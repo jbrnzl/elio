@@ -72,7 +72,7 @@ The app icon (« Orbite », a holographic planet and its ring) is drawn by `scri
 
 Data lives in `~/Library/Application Support/Elio` (threads, snapshots, and the text of visited pages). On first launch Elio copies the data left by Trame, its former name, if any.
 
-The local AI needs Apple Intelligence enabled. To try offline mode without cutting the network, launch with `open --env ELIO_FORCE_OFFLINE=1 "build/Elio Bêta.app"` and open an unreachable address such as `duckduckgo.invalid/?q=test`. `ELIO_SLEEP_SECONDS=5` shortens the page sleep delay for testing.
+The local AI needs Apple Intelligence enabled. To try offline mode without cutting the network, launch with `open --env ELIO_FORCE_OFFLINE=1 "build/Elio Bêta.app"` and open an unreachable address such as `duckduckgo.invalid/?q=test`.
 
 The first download asks macOS for access to your Downloads folder; Elio waits until you answer.
 
