@@ -300,7 +300,10 @@ extension Store {
         fils[i].isFavorite = false
         fils[i].folderID = nil
         fils[i].archived = false
-        if kind == .pin { fils[i].homeURL = fils[i].homeURL ?? sessions[id]?.webView.url ?? fils[i].currentURL }
+        if kind == .pin, fils[i].homeURL == nil {
+            fils[i].homeURL = sessions[id]?.webView.url ?? fils[i].currentURL
+            fils[i].homeTitle = fils[i].title
+        }
         change(&fils[i])
     }
 
@@ -337,7 +340,7 @@ extension Store {
         }
         if let i = fils.firstIndex(where: { $0.id == id }), fils[i].kind == .thread { fils[i].archived = true }
         recentlyClosed.append(id)
-        sleep(id)
+        rewindPin(id)
         save()
     }
 
@@ -359,7 +362,7 @@ extension Store {
         for i in fils.indices where ids.contains(fils[i].id) { fils[i].archived = true }
         spaces[s].layout.removeAll { id in folders.contains { $0.id == id } }
         spaces[s].lastActiveID = nil
-        ids.forEach(sleep)
+        ids.forEach(rewindPin)
         recentlyClosed += ids
         save()
         let name = spaces[s].name
@@ -432,6 +435,7 @@ extension Store {
         fils[i].kind = .pin
         fils[i].homeURL = sessions[id]?.webView.url ?? fils[i].currentURL
         if let title = sessions[id]?.webView.title, !title.isEmpty { fils[i].title = title }
+        fils[i].homeTitle = fils[i].title
         if let s = spaces.firstIndex(where: { $0.id == fils[i].spaceID }) { spaces[s].layout.append(id) }
         save()
         showToast("Épinglé : \(fils[i].title)")
@@ -454,7 +458,7 @@ extension Store {
         if fils[i].isFavorite {
             if fils[i].kind == .thread {
                 fils[i].kind = .pin
-                fils[i].homeURL = fils[i].homeURL ?? fils[i].currentURL
+                if fils[i].homeURL == nil { (fils[i].homeURL, fils[i].homeTitle) = (fils[i].currentURL, fils[i].title) }
             }
             for s in spaces.indices { spaces[s].layout.removeAll { $0 == id } }
             fils[i].folderID = nil
@@ -469,6 +473,37 @@ extension Store {
         guard let fil = fils.first(where: { $0.id == id }), let home = fil.homeURL else { return }
         activate(id)
         session(for: id).load(home)
+    }
+
+    func replacePinnedURL(_ id: UUID) {
+        guard let i = fils.firstIndex(where: { $0.id == id }), fils[i].kind == .pin,
+              let url = sessions[id]?.webView.url ?? fils[i].currentURL else { return }
+        fils[i].homeURL = url
+        fils[i].homeTitle = sessions[id]?.webView.title.flatMap { $0.isEmpty ? nil : $0 } ?? fils[i].title
+        save()
+        showToast("Adresse épinglée remplacée")
+    }
+
+    // Closed by the user, a pin goes back to the page it keeps, with no history to come back to.
+    func rewindPin(_ id: UUID) {
+        sleep(id)
+        guard let i = fils.firstIndex(where: { $0.id == id }), fils[i].kind == .pin, let home = fils[i].homeURL else { return }
+        forgetWakeState(id)
+        fils[i].currentURL = home
+        if !fils[i].renamed && fils[i].sourceKey == nil { fils[i].title = pinnedTitle(of: fils[i]) }
+        snapshots[id] = nil
+        try? FileManager.default.removeItem(at: snapshotURL(id))
+    }
+
+    // Pins saved before homeTitle existed: the title last seen on the pinned page, or its host.
+    func pinnedTitle(of fil: Fil) -> String {
+        if let title = fil.homeTitle, !title.isEmpty { return title }
+        guard let home = fil.homeURL else { return fil.title }
+        let key = homeKey(home)
+        if let visit = fil.visits.last(where: { homeKey($0.url) == key && !$0.title.isEmpty }) { return visit.title }
+        if let entry = history.last(where: { $0.filID == fil.id && homeKey($0.url) == key && !$0.title.isEmpty }) { return entry.title }
+        if fil.currentURL.map(homeKey) == key { return fil.title }
+        return home.host() ?? fil.title
     }
 
     func toggleFolder(_ id: UUID) {
@@ -495,7 +530,7 @@ extension Store {
         if fils[i].isFavorite {
             fils[i].isFavorite = false
             fils[i].kind = .pin
-            fils[i].homeURL = fils[i].homeURL ?? fils[i].currentURL
+            if fils[i].homeURL == nil { (fils[i].homeURL, fils[i].homeTitle) = (fils[i].currentURL, fils[i].title) }
         }
         if fils[i].kind == .pin, let s = spaces.firstIndex(where: { $0.id == spaceID }) {
             spaces[s].layout.append(id)
@@ -535,7 +570,7 @@ extension Store {
             showToast("Fil fermé. ⌘Z pour le rouvrir.")
         }
         recentlyClosed.append(id)
-        sleep(id)
+        rewindPin(id)
         if let previous {
             activate(previous)
         } else {

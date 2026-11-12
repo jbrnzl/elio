@@ -29,6 +29,8 @@ struct Fil: Codable, Hashable, Identifiable {
     var lastActiveAt: Date?
     // A pin a live folder keeps up to date (the pull request's address); nil for everything the user placed.
     var sourceKey: String?
+    // The title of the page the pin keeps, which it takes back when the user closes it.
+    var homeTitle: String?
 }
 
 extension Fil {
@@ -37,7 +39,7 @@ extension Fil {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, title, visits, currentURL, updatedAt, kind, spaceID, folderID, homeURL, isFavorite, archived, renamed, lastActiveAt, sourceKey
+        case id, title, visits, currentURL, updatedAt, kind, spaceID, folderID, homeURL, isFavorite, archived, renamed, lastActiveAt, sourceKey, homeTitle
     }
 
     init(from decoder: Decoder) throws {
@@ -56,6 +58,7 @@ extension Fil {
         renamed = try c.decodeIfPresent(Bool.self, forKey: .renamed) ?? false
         lastActiveAt = try c.decodeIfPresent(Date.self, forKey: .lastActiveAt)
         sourceKey = try c.decodeIfPresent(String.self, forKey: .sourceKey)
+        homeTitle = try c.decodeIfPresent(String.self, forKey: .homeTitle)
         if !renamed, sourceKey == nil, let page = visits.last(where: { $0.url == currentURL })?.title, !page.isEmpty { title = page }
     }
 }

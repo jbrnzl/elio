@@ -182,6 +182,7 @@ extension Store {
                 guard !known.contains(tab.url) else { return nil }
                 var pin = Fil(title: tab.title, currentURL: tab.url, kind: .pin, spaceID: spaceID, folderID: folder, homeURL: tab.url)
                 pin.renamed = tab.renamed
+                pin.homeTitle = tab.title
                 fils.append(pin)
                 addedPins += 1
                 return pin.id
@@ -206,6 +207,7 @@ extension Store {
         for tab in arc.favorites where !knownFavorites.contains(tab.url) {
             var favorite = Fil(title: tab.title, currentURL: tab.url, kind: .pin, homeURL: tab.url, isFavorite: true)
             favorite.renamed = tab.renamed
+            favorite.homeTitle = tab.title
             fils.append(favorite)
             addedPins += 1
         }

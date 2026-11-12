@@ -976,7 +976,7 @@ func isAwayFromHome(_ fil: Fil) -> Bool {
     return homeKey(home) != homeKey(current)
 }
 
-private func homeKey(_ url: URL) -> String {
+func homeKey(_ url: URL) -> String {
     let parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
     var host = (parts?.host ?? "").lowercased()
     if host.hasPrefix("www.") { host.removeFirst(4) }
@@ -998,6 +998,9 @@ private struct ItemMenu: View {
         if fil.kind == .pin {
             Button("Revenir à l’adresse épinglée") { store.resetPin(fil.id) }
                 .disabled(!isAwayFromHome(fil))
+            if isAwayFromHome(fil) {
+                Button("Remplacer l’adresse épinglée par la page actuelle") { store.replacePinnedURL(fil.id) }
+            }
             Button(fil.isFavorite ? "Retirer des favoris" : "Ajouter aux favoris") { store.toggleFavorite(fil.id) }
             Button("Ne plus épingler") { store.unpin(fil.id) }
         } else {
