@@ -139,14 +139,26 @@ struct CoucheView: View {
 }
 
 struct CoucheRowView: View {
+    @Environment(Store.self) private var store
     let row: CoucheRow
     let selected: Bool
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: row.icon)
-                .frame(width: 20)
-                .foregroundStyle(selected ? .primary : .secondary)
+            // Cached icons only; an unknown site is fetched once in the background and shows its symbol meanwhile.
+            Group {
+                if let image = Favicons.shared.image(for: row.site, fetch: !store.isPrivate) {
+                    Image(nsImage: image)
+                        .resizable()
+                        .interpolation(.high)
+                        .clipShape(.rect(cornerRadius: 3))
+                        .frame(width: 16, height: 16)
+                } else {
+                    Image(systemName: row.icon)
+                        .foregroundStyle(selected ? .primary : .secondary)
+                }
+            }
+            .frame(width: 20, height: 18)
             VStack(alignment: .leading, spacing: 1) {
                 Text(row.title)
                     .lineLimit(1)

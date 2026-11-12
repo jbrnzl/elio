@@ -175,4 +175,5 @@ struct CoucheRow: Identifiable {
     var detail: String?
     var badge: String?
     let action: CoucheAction
+    var site: URL? = nil
 }

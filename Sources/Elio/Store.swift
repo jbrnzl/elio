@@ -1056,7 +1056,7 @@ final class Store {
         let inNewFil = coucheMode == .newFil
         return rows(inNewFil: inNewFil).map { row in
             CoucheRow(id: row.id, icon: row.icon, title: row.title, detail: row.detail, badge: row.badge,
-                      action: Self.target(row.action, inNewFil: inNewFil))
+                      action: Self.target(row.action, inNewFil: inNewFil), site: row.site)
         }
     }
 
@@ -1138,7 +1138,7 @@ final class Store {
         rows += fils.filter { $0.id != activeID && !$0.archived && !suggested.contains($0.id) && matches($0.title) }.prefix(8).map(filRow)
         let siteRows = sites.map { site in
             CoucheRow(id: "site-\(site.site)", icon: "clock", title: site.title.isEmpty ? site.site : site.title,
-                      detail: site.site, badge: nil, action: .open(site.url.absoluteString))
+                      detail: site.site, badge: nil, action: .open(site.url.absoluteString), site: site.url)
         }
         rows.removeAll { row in
             guard case .visit(let visit, _) = row.action else { return false }
@@ -1208,7 +1208,7 @@ final class Store {
         let when = Self.relative.localizedString(for: visit.date, relativeTo: .now)
         let detail = fil.id == activeID ? "\(host) · \(when)" : "\(fil.title) · \(host)"
         return CoucheRow(id: "v-\(visit.id)", icon: "clock.arrow.circlepath", title: visit.title, detail: detail,
-                         badge: fil.id == activeID ? nil : "Autre fil", action: .visit(visit, fil.id))
+                         badge: fil.id == activeID ? nil : "Autre fil", action: .visit(visit, fil.id), site: visit.url)
     }
 
     private func filRow(_ fil: Fil) -> CoucheRow {
@@ -1217,11 +1217,11 @@ final class Store {
             return CoucheRow(id: "f-\(fil.id)", icon: "pin", title: fil.title,
                              detail: [fil.homeURL?.host(), fil.isFavorite ? "Favori" : space.map { "\($0.emoji ?? "") \($0.name)" }]
                                 .compactMap { $0 }.joined(separator: " · "),
-                             badge: "Épingle", action: .fil(fil.id))
+                             badge: "Épingle", action: .fil(fil.id), site: fil.homeURL ?? fil.currentURL)
         }
         return CoucheRow(id: "f-\(fil.id)", icon: "square.stack", title: fil.title,
                          detail: "\(Self.count(fil.visits.count, "page")) · \(Self.relative.localizedString(for: fil.updatedAt, relativeTo: .now))",
-                         badge: awake.contains(fil.id) ? "Ouvert" : "Fil", action: .fil(fil.id))
+                         badge: awake.contains(fil.id) ? "Ouvert" : "Fil", action: .fil(fil.id), site: fil.currentURL ?? fil.homeURL)
     }
 
     // Already open fils whose title or address matches, the loaded ones first, so typing switches instead of duplicating.
