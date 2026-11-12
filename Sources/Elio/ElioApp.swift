@@ -83,6 +83,8 @@ struct ElioApp: App {
         .defaultSize(width: 1280, height: 820)
         // Elio reopens its own windows, with their space and fil.
         .restorationBehavior(.disabled)
+        // Links reach the app delegate, which opens them in a window: otherwise SwiftUI also opens an empty one for each.
+        .handlesExternalEvents(matching: [])
         .commands { ElioCommands(library: library, delegate: delegate) }
 
         WindowGroup("Navigation privée", id: "private") {
@@ -91,6 +93,7 @@ struct ElioApp: App {
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1280, height: 820)
         .restorationBehavior(.disabled)
+        .handlesExternalEvents(matching: [])
 
         Settings {
             SettingsView()
