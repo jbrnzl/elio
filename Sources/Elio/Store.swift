@@ -96,6 +96,7 @@ final class Store {
     // Where macOS draws the close, minimize and zoom buttons: vertical center and right edge, in points.
     var windowButtons = (center: CGFloat(16), trailing: CGFloat(69))
     var sidebarHovered = false
+    var downloadsOpen = false
     var findVisible = false
     var findQuery = ""
     var findNoMatch = false
@@ -236,6 +237,7 @@ final class Store {
         startLiveFolders()
         loadLastSession()
         offerLastSession()
+        downloads.restore(from: folder.appending(path: "downloads.json"))
         downloads.onEvent = { [weak library] text, file in
             library?.frontWindow?.showToast(text, actionTitle: file == nil ? nil : "Afficher") {
                 if let file { NSWorkspace.shared.activateFileViewerSelecting([file]) }

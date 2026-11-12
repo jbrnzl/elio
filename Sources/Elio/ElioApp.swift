@@ -262,6 +262,9 @@ struct ElioCommands: Commands {
                     .disabled(store.split == nil)
                 Button("Échanger les côtés") { store.swapSplitSides() }
                     .disabled(store.split == nil)
+                Divider()
+                Button("Téléchargements") { store.toggleDownloads() }
+                    .keyboardShortcut("j", modifiers: [.command, .shift])
             }
         }
         CommandMenu("Navigation") {

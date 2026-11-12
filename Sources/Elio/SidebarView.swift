@@ -209,6 +209,9 @@ struct SidebarView: View {
                 .help("Nouvel espace")
             }
             Spacer(minLength: 0)
+            if !store.downloads.items.isEmpty || store.downloadsOpen {
+                DownloadsButton()
+            }
             Button { store.feedback = .bug } label: {
                 Image(systemName: "ladybug")
                     .font(.system(size: 13))

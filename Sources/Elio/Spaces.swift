@@ -46,7 +46,11 @@ extension Store {
         return items + threads
     }
 
-    var sidebarVisible: Bool { sidebarPinned || pointerAtLeftEdge || sidebarHovered }
+    var sidebarVisible: Bool { sidebarPinned || pointerAtLeftEdge || sidebarHovered || downloadsOpen }
+
+    func toggleDownloads() {
+        downloadsOpen.toggle()
+    }
 
     func ensureSpace() {
         if spaces.isEmpty {

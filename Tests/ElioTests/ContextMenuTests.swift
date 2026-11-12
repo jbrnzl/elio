@@ -126,8 +126,9 @@ struct ContextMenuTests {
         let landed = folder.appending(path: "chat qui danse.gif")
         #expect(FileManager.default.fileExists(atPath: landed.path), "events: \(events)")
         #expect((try? Data(contentsOf: landed)) == gif)
-        #expect(events.first == "Téléchargement de chat qui danse.gif…")
-        #expect(events.last == "Téléchargé : chat qui danse.gif")
+        #expect(events == ["Téléchargé : chat qui danse.gif"])
+        #expect(manager.items.map(\.name) == ["chat qui danse.gif"])
+        #expect(manager.items.first?.state == .done)
         #expect(session.responds(to: NSSelectorFromString("_webView:contextMenuDidCreateDownload:")))
         _ = server
     }
