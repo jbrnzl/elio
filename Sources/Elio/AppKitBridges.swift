@@ -6,13 +6,48 @@ struct WebContainer: NSViewRepresentable {
     let webView: WKWebView
     var cornerRadius: CGFloat = 0
 
-    func makeNSView(context: Context) -> WKWebView { webView }
+    func makeNSView(context: Context) -> PageHost { PageHost(webView) }
 
-    func updateNSView(_ nsView: WKWebView, context: Context) {
-        nsView.wantsLayer = true
-        nsView.layer?.cornerRadius = cornerRadius
-        nsView.layer?.cornerCurve = .continuous
-        nsView.layer?.masksToBounds = cornerRadius > 0
+    func updateNSView(_ host: PageHost, context: Context) {
+        let webView = host.webView
+        webView.wantsLayer = true
+        webView.layer?.cornerRadius = cornerRadius
+        webView.layer?.cornerCurve = .continuous
+        webView.layer?.masksToBounds = cornerRadius > 0
+        host.adopt()
+    }
+
+    static func dismantleNSView(_ host: PageHost, coordinator: ()) {
+        host.release()
+    }
+}
+
+// While WebKit holds the page in its fullscreen window, a host made meanwhile must not take it back: it waits for the exit.
+final class PageHost: NSView {
+    let webView: WKWebView
+    private var fullscreen: NSKeyValueObservation?
+
+    init(_ webView: WKWebView) {
+        self.webView = webView
+        super.init(frame: .zero)
+        fullscreen = webView.observe(\.fullscreenState) { [weak self] _, _ in
+            MainActor.assumeIsolated { self?.adopt() }
+        }
+        adopt()
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    func adopt() {
+        guard fullscreen != nil, webView.fullscreenState == .notInFullscreen, webView.superview !== self else { return }
+        webView.removeFromSuperview()
+        webView.frame = bounds
+        webView.autoresizingMask = [.width, .height]
+        addSubview(webView)
+    }
+
+    func release() {
+        fullscreen = nil
     }
 }
 
