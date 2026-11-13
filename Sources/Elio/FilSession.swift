@@ -293,6 +293,12 @@ final class PageWebView: WKWebView {
 
     override var acceptsFirstResponder: Bool { !refusesFocus() && super.acceptsFirstResponder }
 
+    // WebKit lays Live Text over a paused fullscreen video: it would take every click from the player's controls.
+    override func didAddSubview(_ subview: NSView) {
+        super.didAddSubview(subview)
+        if let overlay = NSClassFromString("VKCImageAnalysisOverlayView"), subview.isKind(of: overlay) { subview.isHidden = true }
+    }
+
     override func becomeFirstResponder() -> Bool {
         guard refusesFocus() else { return super.becomeFirstResponder() }
         // AppKit has already taken the keyboard from the couche: hand it back.
