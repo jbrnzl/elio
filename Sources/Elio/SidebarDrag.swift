@@ -6,7 +6,7 @@ import SwiftUI
 @Observable
 final class SidebarDrag {
     enum Item: Hashable { case fil(UUID), folder(UUID), pins, threads, threadsEnd, space(UUID) }
-    enum Spot: Equatable { case item(Item), top, end }
+    enum Spot: Equatable { case item(Item), top, end, stay }
     enum Side { case left, right }
 
     static let space = "sidebar"
@@ -113,8 +113,9 @@ final class SidebarDrag {
             return entry.key != item
         }
         let isPin = store.fils.first { $0.id == id }?.kind == .pin
-        switch Self.spot(at: location, rows: rows, list: listFrame) {
+        switch Self.spot(at: location, rows: rows, list: listFrame, carried: frames[item]) {
         case .item(let row): return row
+        case .stay: return nil
         // A pin stays a pin: it goes first among the pins.
         case .top:
             guard isPin else { return .threads }
@@ -136,8 +137,10 @@ final class SidebarDrag {
     }
 
     // The row under the point, else the nearest one across a gap; above the list is the top, below its last row the end.
-    static func spot(at point: CGPoint, rows: [Item: CGRect], list: CGRect) -> Spot {
+    // The carried row's own gap is where it already lands: aiming at a neighbour from there pushed it one row too far.
+    static func spot(at point: CGPoint, rows: [Item: CGRect], list: CGRect, carried: CGRect? = nil) -> Spot {
         if point.y < list.minY { return .top }
+        if carried?.contains(point) == true { return .stay }
         let visible = rows.filter { $0.value.intersects(list) }
         guard let last = visible.values.map(\.maxY).max(), point.y <= last else { return .end }
         if let hit = visible.first(where: { $0.value.contains(point) }) { return .item(hit.key) }
