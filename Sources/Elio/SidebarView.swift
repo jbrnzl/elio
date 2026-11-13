@@ -664,13 +664,22 @@ private struct FolderSection: View {
                 status?.failed == true ? "Dernière mise à jour impossible" : when].compactMap { $0 }.joined(separator: " · ")
     }
 
-    private func statusRow(_ text: String, icon: String, help: String, action: (() -> Void)?) -> some View {
+    private func statusRow(_ text: String, icon: String, help: String, actionTitle: String? = nil, action: (() -> Void)?) -> some View {
         Button { action?() } label: {
-            Label(text, systemImage: icon)
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 6) {
+                Label(text, systemImage: icon)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                if let actionTitle {
+                    Text(actionTitle)
+                        .foregroundStyle(.tint)
+                        .fixedSize()
+                        .padding(.trailing, rowInset)
+                }
+            }
+            .font(.system(size: 12))
+            .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.leading, rowInset + 24)
                 .frame(height: 28)
                 .contentShape(.rect)
@@ -745,7 +754,8 @@ private struct FolderSection: View {
                         _ = store.openFil(URL(string: "https://github.com/login")!, inBackground: false)
                     }
                 } else if status?.failed == true {
-                    statusRow("Impossible de charger les PR · Réessayer", icon: "exclamationmark.triangle", help: "GitHub n’a pas répondu comme prévu") {
+                    statusRow("Erreur GitHub", icon: "exclamationmark.triangle", help: "Impossible de charger les PR : GitHub n’a pas répondu comme prévu",
+                              actionTitle: "Réessayer") {
                         Task { await store.refreshLiveFolder(folder.id) }
                     }
                 } else if status?.lastSync != nil, !pins.contains(where: { $0.sourceKey != nil }) {
