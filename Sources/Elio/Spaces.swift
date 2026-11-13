@@ -159,18 +159,22 @@ extension Store {
     }
 
     func moveSpace(_ id: UUID, by offset: Int) {
-        guard let i = spaces.firstIndex(where: { $0.id == id }), spaces.indices.contains(i + offset) else { return }
-        withAnimation(.snappy(duration: 0.25)) { spaces.swapAt(i, i + offset) }
-        save()
+        recordSidebar("Déplacer l’espace") {
+            guard let i = spaces.firstIndex(where: { $0.id == id }), spaces.indices.contains(i + offset) else { return }
+            withAnimation(.snappy(duration: 0.25)) { spaces.swapAt(i, i + offset) }
+            save()
+        }
     }
 
     func moveSpace(_ id: UUID, to target: UUID) {
-        guard id != target, let from = spaces.firstIndex(where: { $0.id == id }),
-              let to = spaces.firstIndex(where: { $0.id == target }) else { return }
-        withAnimation(.snappy(duration: 0.25)) {
-            spaces.move(fromOffsets: [from], toOffset: to > from ? to + 1 : to)
+        recordSidebar("Déplacer l’espace") {
+            guard id != target, let from = spaces.firstIndex(where: { $0.id == id }),
+                  let to = spaces.firstIndex(where: { $0.id == target }) else { return }
+            withAnimation(.snappy(duration: 0.25)) {
+                spaces.move(fromOffsets: [from], toOffset: to > from ? to + 1 : to)
+            }
+            save()
         }
-        save()
     }
 
     // Pins and folders go with the space; its threads are archived into the neighbour, so the timeline keeps them.
@@ -196,100 +200,120 @@ extension Store {
             spaces.remove(at: index)
         }
         save()
+        let restore = { @MainActor (store: Store) in
+            withAnimation(.snappy(duration: 0.25)) {
+                store.spaces = before.spaces
+                store.folders = before.folders
+                store.fils = before.fils
+            }
+            if before.activeSpaceID == id { store.switchSpace(to: id) }
+            store.save()
+        }
+        let step = sidebarStepStart == nil ? registerSidebarStep("Supprimer l’espace", undo: restore, redo: { $0.deleteSpace(id) }) : nil
         showToast("Espace « \(space.name) » supprimé.", actionTitle: "Annuler", for: .seconds(8)) { [weak self] in
             guard let self else { return }
-            withAnimation(.snappy(duration: 0.25)) {
-                spaces = before.spaces
-                folders = before.folders
-                fils = before.fils
-            }
-            if before.activeSpaceID == id { switchSpace(to: id) }
-            save()
+            if let step { undoSidebarStep(step) { restore(self) } } else { restore(self) }
         }
     }
 
     func renameSpace(_ id: UUID, to name: String) {
-        guard let i = spaces.firstIndex(where: { $0.id == id }), !name.trimmingCharacters(in: .whitespaces).isEmpty else { return }
-        spaces[i].name = name
-        save()
+        recordSidebar("Renommer l’espace") {
+            guard let i = spaces.firstIndex(where: { $0.id == id }), !name.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+            spaces[i].name = name
+            save()
+        }
     }
 
     // MARK: Sidebar reordering
 
     // Next to a row, a fil takes that row's kind: favorite, pin, pin in a folder or thread.
     func moveFil(_ id: UUID, nextTo target: UUID, after: Bool) {
-        guard id != target, let t = fils.first(where: { $0.id == target }) else { return }
-        withAnimation(.snappy(duration: 0.22)) {
-            if t.isFavorite {
-                reshape(id) { $0.isFavorite = true }
-            } else if t.kind == .pin {
-                reshape(id) { $0.spaceID = t.spaceID; $0.folderID = t.folderID }
-                if t.folderID == nil, let s = spaces.firstIndex(where: { $0.id == t.spaceID }),
-                   let at = spaces[s].layout.firstIndex(of: target) {
-                    spaces[s].layout.insert(id, at: after ? at + 1 : at)
+        recordSidebar("Déplacer") {
+            guard id != target, let t = fils.first(where: { $0.id == target }) else { return }
+            withAnimation(.snappy(duration: 0.22)) {
+                if t.isFavorite {
+                    reshape(id) { $0.isFavorite = true }
+                } else if t.kind == .pin {
+                    reshape(id) { $0.spaceID = t.spaceID; $0.folderID = t.folderID }
+                    if t.folderID == nil, let s = spaces.firstIndex(where: { $0.id == t.spaceID }),
+                       let at = spaces[s].layout.firstIndex(of: target) {
+                        spaces[s].layout.insert(id, at: after ? at + 1 : at)
+                    }
+                } else {
+                    reshape(id, kind: .thread) { $0.spaceID = t.spaceID }
                 }
-            } else {
-                reshape(id, kind: .thread) { $0.spaceID = t.spaceID }
+                place(id, nextTo: target, after: after)
             }
-            place(id, nextTo: target, after: after)
+            save()
         }
-        save()
     }
 
     func moveFil(_ id: UUID, intoFolder folderID: UUID) {
-        guard let folder = folders.first(where: { $0.id == folderID }) else { return }
-        withAnimation(.snappy(duration: 0.22)) {
-            reshape(id) { $0.spaceID = folder.spaceID; $0.folderID = folderID }
-            if let i = folders.firstIndex(where: { $0.id == folderID }) { folders[i].isOpen = true }
-            place(id, nextTo: nil, after: true)
+        recordSidebar("Déplacer") {
+            guard let folder = folders.first(where: { $0.id == folderID }) else { return }
+            withAnimation(.snappy(duration: 0.22)) {
+                reshape(id) { $0.spaceID = folder.spaceID; $0.folderID = folderID }
+                if let i = folders.firstIndex(where: { $0.id == folderID }) { folders[i].isOpen = true }
+                place(id, nextTo: nil, after: true)
+            }
+            save()
         }
-        save()
     }
 
     func moveFil(_ id: UUID, outOfFolder folderID: UUID) {
-        guard let folder = folders.first(where: { $0.id == folderID }),
-              let s = spaces.firstIndex(where: { $0.id == folder.spaceID }) else { return }
-        withAnimation(.snappy(duration: 0.22)) {
-            reshape(id) { $0.spaceID = folder.spaceID }
-            spaces[s].layout.insert(id, at: spaces[s].layout.firstIndex(of: folderID) ?? spaces[s].layout.endIndex)
+        recordSidebar("Déplacer") {
+            guard let folder = folders.first(where: { $0.id == folderID }),
+                  let s = spaces.firstIndex(where: { $0.id == folder.spaceID }) else { return }
+            withAnimation(.snappy(duration: 0.22)) {
+                reshape(id) { $0.spaceID = folder.spaceID }
+                spaces[s].layout.insert(id, at: spaces[s].layout.firstIndex(of: folderID) ?? spaces[s].layout.endIndex)
+            }
+            save()
         }
-        save()
     }
 
     func moveFilToPins(_ id: UUID) {
-        guard let s = spaces.firstIndex(where: { $0.id == activeSpaceID }) else { return }
-        withAnimation(.snappy(duration: 0.22)) {
-            reshape(id) { $0.spaceID = self.activeSpaceID }
-            spaces[s].layout.append(id)
+        recordSidebar("Déplacer") {
+            guard let s = spaces.firstIndex(where: { $0.id == activeSpaceID }) else { return }
+            withAnimation(.snappy(duration: 0.22)) {
+                reshape(id) { $0.spaceID = self.activeSpaceID }
+                spaces[s].layout.append(id)
+            }
+            save()
         }
-        save()
     }
 
     func moveFilToThreads(_ id: UUID) {
-        withAnimation(.snappy(duration: 0.22)) {
-            reshape(id, kind: .thread) { $0.spaceID = self.activeSpaceID }
-            place(id, nextTo: threads.first { $0.id != id }?.id, after: false)
+        recordSidebar("Déplacer") {
+            withAnimation(.snappy(duration: 0.22)) {
+                reshape(id, kind: .thread) { $0.spaceID = self.activeSpaceID }
+                place(id, nextTo: threads.first { $0.id != id }?.id, after: false)
+            }
+            save()
         }
-        save()
     }
 
     func moveFilToThreadsEnd(_ id: UUID) {
-        withAnimation(.snappy(duration: 0.22)) {
-            reshape(id, kind: .thread) { $0.spaceID = self.activeSpaceID }
-            place(id, nextTo: threads.last { $0.id != id }?.id, after: true)
+        recordSidebar("Déplacer") {
+            withAnimation(.snappy(duration: 0.22)) {
+                reshape(id, kind: .thread) { $0.spaceID = self.activeSpaceID }
+                place(id, nextTo: threads.last { $0.id != id }?.id, after: true)
+            }
+            save()
         }
-        save()
     }
 
     func moveFolder(_ id: UUID, nextTo target: UUID, after: Bool) {
-        guard id != target, let s = spaces.firstIndex(where: { $0.id == activeSpaceID }),
-              spaces[s].layout.contains(target), let from = spaces[s].layout.firstIndex(of: id) else { return }
-        withAnimation(.snappy(duration: 0.22)) {
-            spaces[s].layout.remove(at: from)
-            let at = spaces[s].layout.firstIndex(of: target) ?? spaces[s].layout.endIndex
-            spaces[s].layout.insert(id, at: after ? at + 1 : at)
+        recordSidebar("Déplacer le dossier") {
+            guard id != target, let s = spaces.firstIndex(where: { $0.id == activeSpaceID }),
+                  spaces[s].layout.contains(target), let from = spaces[s].layout.firstIndex(of: id) else { return }
+            withAnimation(.snappy(duration: 0.22)) {
+                spaces[s].layout.remove(at: from)
+                let at = spaces[s].layout.firstIndex(of: target) ?? spaces[s].layout.endIndex
+                spaces[s].layout.insert(id, at: after ? at + 1 : at)
+            }
+            save()
         }
-        save()
     }
 
     // Takes a fil out of wherever it sits, then gives it its new kind and place.
@@ -338,10 +362,22 @@ extension Store {
             window.closeActive()
             return
         }
+        recordClose(id)
         if let i = fils.firstIndex(where: { $0.id == id }), fils[i].kind == .thread { fils[i].archived = true }
         recentlyClosed.append(id)
         rewindPin(id)
         save()
+    }
+
+    // Undone, a closed fil comes back where it was and opens, like the ⌘Z that reopened it before.
+    private func recordClose(_ id: UUID) {
+        guard sidebarStepStart == nil else { return }
+        let before = sidebarSnapshot
+        registerSidebarStep("Fermer le fil", undo: { store in
+            store.apply(before)
+            store.recentlyClosed.removeAll { $0 == id }
+            store.activate(id)
+        }, redo: { $0.archive(id) })
     }
 
     // MARK: Closing a whole space
@@ -365,9 +401,16 @@ extension Store {
         ids.forEach(rewindPin)
         recentlyClosed += ids
         save()
+        let step = sidebarStepStart == nil ? registerSidebarStep("Fermer l’espace", undo: { store in
+            store.reopenSpace(spaceID, ids: ids, layout: layout)
+            store.recentlyClosed.removeAll(where: ids.contains)
+        }, redo: { $0.closeSpace(spaceID) }) : nil
         let name = spaces[s].name
         showToast(ids.count == 1 ? "Le fil de \(name) est fermé." : "Les \(ids.count) fils de \(name) sont fermés.",
-                  actionTitle: "Rouvrir", for: .seconds(10)) { [weak self] in self?.reopenSpace(spaceID, ids: ids, layout: layout) }
+                  actionTitle: "Rouvrir", for: .seconds(10)) { [weak self] in
+            guard let self else { return }
+            if let step { undoSidebarStep(step) { reopenSpace(spaceID, ids: ids, layout: layout) } } else { reopenSpace(spaceID, ids: ids, layout: layout) }
+        }
     }
 
     func reopenSpace(_ spaceID: UUID, ids: [UUID], layout: [UUID]) {
@@ -398,25 +441,29 @@ extension Store {
         }
     }
 
-    // ⌘Z in a page form undoes the typing; anywhere else it brings back the last closed fil.
-    func reopenUnlessTyping(in webView: WKWebView) {
+    // ⌘Z in a page form undoes the typing; anywhere else it undoes the last sidebar action, or reopens the last closed fil.
+    func reopenUnlessTyping(in webView: WKWebView, redo: Bool = false) {
         let js = "(() => { const e = document.activeElement; return !!e && (e.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.tagName)); })()"
         webView.evaluateJavaScript(js, in: nil, in: .defaultClient) { [weak self] result in
             MainActor.assumeIsolated {
                 if (try? result.get()) as? Bool == true {
-                    NSApp.sendAction(Selector(("undo:")), to: nil, from: nil)
+                    NSApp.sendAction(Selector(redo ? "redo:" : "undo:"), to: nil, from: nil)
+                } else if redo {
+                    self?.redoSidebar()
                 } else {
-                    self?.reopenClosed()
+                    self?.undoSidebar()
                 }
             }
         }
     }
 
     func rename(_ id: UUID, to title: String) {
-        guard let i = fils.firstIndex(where: { $0.id == id }) else { return }
-        fils[i].title = title
-        fils[i].renamed = true
-        save()
+        recordSidebar("Renommer") {
+            guard let i = fils.firstIndex(where: { $0.id == id }) else { return }
+            fils[i].title = title
+            fils[i].renamed = true
+            save()
+        }
     }
 
     func selectItem(at index: Int) {
@@ -426,47 +473,53 @@ extension Store {
     }
 
     func togglePin(_ id: UUID? = nil) {
-        if refusedInPrivate() { return }
-        guard let id = id ?? activeID, let i = fils.firstIndex(where: { $0.id == id }) else { return }
-        if fils[i].kind == .pin {
-            unpin(id)
-            return
+        recordSidebar(fils.first { $0.id == (id ?? activeID) }?.kind == .pin ? "Désépingler" : "Épingler") {
+            if refusedInPrivate() { return }
+            guard let id = id ?? activeID, let i = fils.firstIndex(where: { $0.id == id }) else { return }
+            if fils[i].kind == .pin {
+                unpin(id)
+                return
+            }
+            fils[i].kind = .pin
+            fils[i].homeURL = sessions[id]?.webView.url ?? fils[i].currentURL
+            if let title = sessions[id]?.webView.title, !title.isEmpty { fils[i].title = title }
+            fils[i].homeTitle = fils[i].title
+            if let s = spaces.firstIndex(where: { $0.id == fils[i].spaceID }) { spaces[s].layout.append(id) }
+            save()
+            showToast("Épinglé : \(fils[i].title)")
         }
-        fils[i].kind = .pin
-        fils[i].homeURL = sessions[id]?.webView.url ?? fils[i].currentURL
-        if let title = sessions[id]?.webView.title, !title.isEmpty { fils[i].title = title }
-        fils[i].homeTitle = fils[i].title
-        if let s = spaces.firstIndex(where: { $0.id == fils[i].spaceID }) { spaces[s].layout.append(id) }
-        save()
-        showToast("Épinglé : \(fils[i].title)")
     }
 
     func unpin(_ id: UUID) {
-        guard let i = fils.firstIndex(where: { $0.id == id }) else { return }
-        fils[i].kind = .thread
-        fils[i].folderID = nil
-        fils[i].isFavorite = false
-        for s in spaces.indices { spaces[s].layout.removeAll { $0 == id } }
-        save()
-        showToast("« \(fils[i].title) » redevient un fil.")
+        recordSidebar("Désépingler") {
+            guard let i = fils.firstIndex(where: { $0.id == id }) else { return }
+            fils[i].kind = .thread
+            fils[i].folderID = nil
+            fils[i].isFavorite = false
+            for s in spaces.indices { spaces[s].layout.removeAll { $0 == id } }
+            save()
+            showToast("« \(fils[i].title) » redevient un fil.")
+        }
     }
 
     func toggleFavorite(_ id: UUID) {
-        if refusedInPrivate() { return }
-        guard let i = fils.firstIndex(where: { $0.id == id }) else { return }
-        fils[i].isFavorite.toggle()
-        if fils[i].isFavorite {
-            if fils[i].kind == .thread {
-                fils[i].kind = .pin
-                if fils[i].homeURL == nil { (fils[i].homeURL, fils[i].homeTitle) = (fils[i].currentURL, fils[i].title) }
+        recordSidebar("Favori") {
+            if refusedInPrivate() { return }
+            guard let i = fils.firstIndex(where: { $0.id == id }) else { return }
+            fils[i].isFavorite.toggle()
+            if fils[i].isFavorite {
+                if fils[i].kind == .thread {
+                    fils[i].kind = .pin
+                    if fils[i].homeURL == nil { (fils[i].homeURL, fils[i].homeTitle) = (fils[i].currentURL, fils[i].title) }
+                }
+                for s in spaces.indices { spaces[s].layout.removeAll { $0 == id } }
+                fils[i].folderID = nil
+            } else if let s = spaces.firstIndex(where: { $0.id == fils[i].spaceID ?? activeSpaceID }) {
+                fils[i].spaceID = spaces[s].id
+                spaces[s].layout.append(id)
             }
-            for s in spaces.indices { spaces[s].layout.removeAll { $0 == id } }
-            fils[i].folderID = nil
-        } else if let s = spaces.firstIndex(where: { $0.id == fils[i].spaceID ?? activeSpaceID }) {
-            fils[i].spaceID = spaces[s].id
-            spaces[s].layout.append(id)
+            save()
         }
-        save()
     }
 
     func resetPin(_ id: UUID) {
@@ -514,30 +567,34 @@ extension Store {
     }
 
     func renameFolder(_ id: UUID, to name: String) {
-        guard let i = folders.firstIndex(where: { $0.id == id }), !name.trimmingCharacters(in: .whitespaces).isEmpty else { return }
-        folders[i].name = name
-        save()
+        recordSidebar("Renommer le dossier") {
+            guard let i = folders.firstIndex(where: { $0.id == id }), !name.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+            folders[i].name = name
+            save()
+        }
     }
 
     // To another space: a pin goes to the end of its pins, a thread to the top of its fils, a favorite becomes a pin there.
     func move(_ id: UUID, toSpace spaceID: UUID) {
-        guard let i = fils.firstIndex(where: { $0.id == id }), spaces.contains(where: { $0.id == spaceID }),
-              fils[i].spaceID != spaceID || fils[i].isFavorite else { return }
-        let from = (space: fils[i].spaceID, profile: profile(of: id))
-        for s in spaces.indices { spaces[s].layout.removeAll { $0 == id } }
-        fils[i].spaceID = spaceID
-        fils[i].folderID = nil
-        if fils[i].isFavorite {
-            fils[i].isFavorite = false
-            fils[i].kind = .pin
-            if fils[i].homeURL == nil { (fils[i].homeURL, fils[i].homeTitle) = (fils[i].currentURL, fils[i].title) }
+        recordSidebar("Changer d’espace") {
+            guard let i = fils.firstIndex(where: { $0.id == id }), spaces.contains(where: { $0.id == spaceID }),
+                  fils[i].spaceID != spaceID || fils[i].isFavorite else { return }
+            let from = (space: fils[i].spaceID, profile: profile(of: id))
+            for s in spaces.indices { spaces[s].layout.removeAll { $0 == id } }
+            fils[i].spaceID = spaceID
+            fils[i].folderID = nil
+            if fils[i].isFavorite {
+                fils[i].isFavorite = false
+                fils[i].kind = .pin
+                if fils[i].homeURL == nil { (fils[i].homeURL, fils[i].homeTitle) = (fils[i].currentURL, fils[i].title) }
+            }
+            if fils[i].kind == .pin, let s = spaces.firstIndex(where: { $0.id == spaceID }) {
+                spaces[s].layout.append(id)
+            } else {
+                fils.insert(fils.remove(at: i), at: 0)
+            }
+            arrived(id, from: from.space, profile: from.profile)
         }
-        if fils[i].kind == .pin, let s = spaces.firstIndex(where: { $0.id == spaceID }) {
-            spaces[s].layout.append(id)
-        } else {
-            fils.insert(fils.remove(at: i), at: 0)
-        }
-        arrived(id, from: from.space, profile: from.profile)
     }
 
     // After a fil changed space, by the menu or by dropping it there: the windows that showed it and its page follow.
@@ -559,6 +616,7 @@ extension Store {
     // ⌘W: a thread is archived (still reachable from the timeline), a pin goes back to sleep.
     func closeActive() {
         guard let id = activeID, let i = fils.firstIndex(where: { $0.id == id }) else { return }
+        recordClose(id)
         let candidates = Set(spaceItems.map(\.id))
         let partner = splitPartner?.filID
         split = nil

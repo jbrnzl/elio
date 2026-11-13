@@ -26,6 +26,14 @@ final class Store {
     var coucheVisible = false
     var coucheFocusRequests = 0
     @ObservationIgnored var prefilledQuery: String?
+    @ObservationIgnored let sidebarUndo: UndoManager = {
+        let manager = UndoManager()
+        manager.levelsOfUndo = 50
+        manager.groupsByEvent = false
+        return manager
+    }()
+    @ObservationIgnored var sidebarStepStart: SidebarSnapshot?
+    @ObservationIgnored var topSidebarStep: UUID?
     var coucheMode = CoucheMode.normal
     var coucheQuery = ""
     var coucheBang: Bang?

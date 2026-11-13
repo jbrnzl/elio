@@ -272,14 +272,18 @@ final class EventMonitor {
                     if store.coucheVisible { store.closeCouche() } else if store.findShown { store.toggleFind() } else { store.closeActive() }
                     return true
                 }
-                if flags == .command && key == "z" && !store.coucheVisible && store.canReopen {
+                if key == "z" && (flags == .command || flags == [.command, .shift]) && !store.coucheVisible {
+                    let redo = flags.contains(.shift)
+                    guard redo ? store.sidebarUndo.canRedo : store.canUndoSidebar else { return false }
                     let responder = event.window?.firstResponder
                     if responder is NSTextView { return false }
                     if let webView = store.activeSession?.webView, let view = responder as? NSView,
                        view === webView || view.isDescendant(of: webView) {
-                        store.reopenUnlessTyping(in: webView)
+                        store.reopenUnlessTyping(in: webView, redo: redo)
+                    } else if redo {
+                        store.redoSidebar()
                     } else {
-                        store.reopenClosed()
+                        store.undoSidebar()
                     }
                     return true
                 }

@@ -71,6 +71,7 @@ final class SidebarDrag {
             }
             grab = CGSize(width: value.startLocation.x - picked.value.minX, height: value.startLocation.y - picked.value.minY)
             store.holdSaves = true
+            store.beginSidebarStep()
             pickedOrder = store.fils
             pickedSize = picked.value.size
             // A fil picked up near an edge must leave it before that edge counts.
@@ -209,6 +210,7 @@ final class SidebarDrag {
         }
         lastTarget = nil
         pickedOrder = []
+        store.endSidebarStep("Déplacer")
         store.holdSaves = false
         store.save()
     }
