@@ -16,7 +16,7 @@ struct HistorySuggestTests {
         store.activeID = fil.id
     }
 
-    private func visit(_ address: String, _ title: String, daysAgo: Double = 0, times: Int = 1, archived: Bool = false) {
+    private func visit(_ address: String, _ title: String, daysAgo: Double = 0, times: Int = 1, archived: Bool = true) {
         let url = URL(string: address)!
         let date = Date.now.addingTimeInterval(-daysAgo * 86_400)
         var fil = Fil(title: title, currentURL: url, spaceID: space.id)

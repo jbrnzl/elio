@@ -950,9 +950,20 @@ final class Store {
         let new = coucheQuery
         guard typing, coucheVisible, coucheBang == nil, new != prefilledQuery,
               old == prefilledQuery || !oldTyped.hasPrefix(new),
-              let suffix = SiteRanking(history: history, fils: fils).completion(for: new) else { return nil }
+              let suffix = completion(for: new) else { return nil }
         coucheCompletion = CoucheCompletion(typed: new, suffix: suffix)
         return suffix
+    }
+
+    // An open fil ranked first decides the completion, so the field never shows another site than Enter opens.
+    private func completion(for typed: String) -> String? {
+        guard let fil = Self.openFilsFirst(typed: typed, in: fils, except: activeID, awake: awake).first else {
+            return SiteRanking(history: history, fils: fils).completion(for: typed)
+        }
+        let text = typed.lowercased()
+        guard let host = (fil.currentURL ?? fil.homeURL).flatMap(SiteRanking.site),
+              host.hasPrefix(text), host.count > text.count else { return nil }
+        return String(host.dropFirst(text.count))
     }
 
     func acceptCompletion() {
@@ -1145,6 +1156,10 @@ final class Store {
             return sites.contains { SiteRanking.key($0.url) == SiteRanking.key(visit.url) }
         }
         rows.insert(contentsOf: siteRows, at: (rows.firstIndex { $0.id == bangHint?.id } ?? 0) + 1)
+        let first = Self.openFilsFirst(typed: typed, in: fils, except: activeID, awake: awake)
+        let firstRows = first.map { fil in rows.first { $0.id == "f-\(fil.id)" } ?? filRow(fil) }
+        rows.removeAll { row in firstRows.contains { $0.id == row.id } }
+        rows.insert(contentsOf: firstRows, at: 0)
         if words.contains("arc") || words.contains(where: { $0.count >= 4 && ("importer".hasPrefix($0) || $0.hasPrefix("import")) }) {
             rows.insert(CoucheRow(id: "import-arc", icon: "square.and.arrow.down", title: "Importer mes espaces et épingles depuis Arc",
                                   detail: "Ne modifie rien dans Arc", badge: "Import", action: .importArc), at: 0)
@@ -1222,6 +1237,16 @@ final class Store {
         return CoucheRow(id: "f-\(fil.id)", icon: "square.stack", title: fil.title,
                          detail: "\(Self.count(fil.visits.count, "page")) · \(Self.relative.localizedString(for: fil.updatedAt, relativeTo: .now))",
                          badge: awake.contains(fil.id) ? "Ouvert" : "Fil", action: .fil(fil.id), site: fil.currentURL ?? fil.homeURL)
+    }
+
+    // « À suggestion égale »: one word of 2 letters or more that starts the fil's title or its site; the fil then beats a new search.
+    static func openFilsFirst(typed: String, in fils: [Fil], except activeID: UUID?, awake: Set<UUID>) -> [Fil] {
+        var word = fold(typed.trimmingCharacters(in: .whitespaces)).lowercased()
+        if word.hasPrefix("www.") { word.removeFirst(4) }
+        guard word.count >= 2, !word.contains(" "), !word.contains("/") else { return [] }
+        return openFils(matching: [word], in: fils, except: activeID, awake: awake).filter { fil in
+            fold(fil.title).lowercased().hasPrefix(word) || (fil.currentURL ?? fil.homeURL).flatMap(SiteRanking.site)?.hasPrefix(word) == true
+        }
     }
 
     // Already open fils whose title or address matches, the loaded ones first, so typing switches instead of duplicating.
