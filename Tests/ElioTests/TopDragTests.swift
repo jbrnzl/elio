@@ -12,6 +12,8 @@ struct TopDragTests {
 
     init() async throws {
         store = Store(folder: FileManager.default.temporaryDirectory.appending(path: "ElioTests-missing-\(UUID().uuidString)"), live: false)
+        // Read from the test process's preferences otherwise, where only an earlier test may have set it.
+        store.sidebarPinned = true
         let space = Space(name: "Perso", emoji: "🪐")
         let fil = Fil(title: "Recherche", currentURL: nil, spaceID: space.id)
         store.spaces = [space]
