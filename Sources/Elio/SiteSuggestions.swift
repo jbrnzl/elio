@@ -39,7 +39,8 @@ struct SiteRanking {
                 add(visit.url, visit.title, visit.date, 10)
             }
         }
-        let ranked = pages.values.sorted { ($0.score, $0.date) > ($1.score, $1.date) }
+        // Ties break on the address: a dictionary's order changes from one keystroke to the next.
+        let ranked = pages.values.sorted { ($0.score, $0.date, $1.key) > ($1.score, $1.date, $0.key) }
         var sites: [String: SiteSuggestion] = [:]
         var order: [String] = []
         for page in ranked {
@@ -52,7 +53,7 @@ struct SiteRanking {
             }
         }
         self.pages = ranked
-        self.sites = order.compactMap { sites[$0] }.sorted { ($0.score, $0.date) > ($1.score, $1.date) }
+        self.sites = order.compactMap { sites[$0] }.sorted { ($0.score, $0.date, $1.site) > ($1.score, $1.date, $0.site) }
     }
 
     static func weight(age: TimeInterval) -> Int {
