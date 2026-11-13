@@ -45,6 +45,11 @@ struct FilTitleTests {
         #expect(unvisited.title == "Notion")
     }
 
+    // Polls instead of a fixed pause: a busy machine runs the page's timers late.
+    private func waitFor(_ condition: () -> Bool) async throws {
+        for _ in 0..<100 where !condition() { try await Task.sleep(for: .milliseconds(50)) }
+    }
+
     final class Waiter: NSObject, WKNavigationDelegate {
         var done: CheckedContinuation<String, Never>?
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { done?.resume(returning: webView.title ?? ""); done = nil }
@@ -73,11 +78,11 @@ struct FilTitleTests {
         }
         print("[title] at didFinish: \"\(atFinish)\"")
         #expect(atFinish != "Pull requests · linagora/twake-on-matrix")
-        try await Task.sleep(for: .milliseconds(700))
+        try await waitFor { reported.last == "Pull requests · linagora/twake-on-matrix" }
         #expect(reported == ["Pull requests · linagora/twake-on-matrix"])
 
         _ = try await session.webView.evaluateJavaScript("next(); 1")
-        try await Task.sleep(for: .milliseconds(500))
+        try await waitFor { reported.last == "chore(deps): Add livekit_client" }
         #expect(reported.last == "chore(deps): Add livekit_client")
         #expect(reported.count == 2)
     }
@@ -91,11 +96,13 @@ struct FilTitleTests {
         renamed.renamed = true
         let thread = Fil(title: "github.test", visits: [Visit(url: url, title: "github.test", date: .now)], currentURL: url)
         store.fils = [thread, renamed]
+        var reported = 0
         for fil in store.fils {
             let session = FilSession(filID: fil.id, configuration: WKWebViewConfiguration())
-            session.onTitle = { store.pageTitleChanged($0) }
+            session.onTitle = { store.pageTitleChanged($0); reported += 1 }
             session.webView.loadHTMLString("<title>chore(deps): Add livekit_client</title>", baseURL: url)
-            try await Task.sleep(for: .milliseconds(700))
+            let expected = reported + 1
+            try await waitFor { reported >= expected }
         }
         #expect(store.fils[0].title == "chore(deps): Add livekit_client")
         #expect(store.fils[0].visits.last?.title == "chore(deps): Add livekit_client")
