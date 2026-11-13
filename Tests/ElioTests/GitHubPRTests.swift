@@ -14,10 +14,42 @@ struct GitHubPRTests {
         #expect(GitHubPRs.qualifiers(scope: " acme/web, acme/api ") == "repo:acme/web repo:acme/api")
     }
 
-    @Test func mineAndToReviewWithoutDrafts() throws {
-        let queries = GitHubPRs.queries(scope: "acme").compactMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?.queryItems?.first?.value }
-        #expect(queries == ["is:open is:pr archived:false draft:false author:@me org:acme",
-                            "is:open is:pr archived:false draft:false review-requested:@me org:acme"])
+    @Test func mineAndToReviewWithoutDraftsFromSearch() throws {
+        let parts = GitHubPRs.queries(scope: "acme").compactMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) }
+        #expect(parts.allSatisfy { $0.host == "github.com" && $0.path == "/search" })
+        #expect(parts.map { $0.queryItems?.first { $0.name == "type" }?.value } == ["pullrequests", "pullrequests"])
+        #expect(parts.map { $0.queryItems?.first { $0.name == "q" }?.value } == [
+            "is:open is:pr archived:false draft:false author:@me org:acme",
+            "is:open is:pr archived:false draft:false review-requested:@me org:acme"])
+    }
+
+    @Test func aListDrawnAfterTheLoadIsWaitedFor() async {
+        let fetcher = GitHubPRFetcher()
+        fetcher.override = fixture("github-search-late.html")
+        let result = await fetcher.fetch(scope: "acme", dataStore: .nonPersistent())
+        #expect(result == .prs([
+            GitHubPR(key: "https://github.com/acme/web/pull/2517", url: URL(string: "https://github.com/acme/web/pull/2517")!, title: "Remove the stale config snapshot"),
+            GitHubPR(key: "https://github.com/acme/api/pull/578", url: URL(string: "https://github.com/acme/api/pull/578")!, title: "Loosen frame checks"),
+        ]))
+    }
+
+    @Test func aFailedRefreshIsShownOnTheFolder() async {
+        let store = Store(folder: FileManager.default.temporaryDirectory.appending(path: "ElioTests-missing-\(UUID().uuidString)"), live: false)
+        let space = Space(name: "Travail", emoji: "💼")
+        let folder = Folder(name: "Pull requests", spaceID: space.id, source: .githubPRs(scope: "acme"))
+        store.spaces = [space]
+        store.folders = [folder]
+        // A ready-made configuration, so nothing reaches the keychain the real one uses.
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        store.library.configurations[nil] = configuration
+        store.library.prFetcher.override = fixture("missing.html")
+        await store.refreshLiveFolder(folder.id)
+        #expect(store.library.liveFolders[folder.id]?.failed == true)
+        store.library.prFetcher.override = fixture("github-pulls.html")
+        await store.refreshLiveFolder(folder.id)
+        #expect(store.library.liveFolders[folder.id]?.failed == false)
+        #expect(store.fils.filter { $0.folderID == folder.id }.count == 2)
     }
 
     @Test func onlyPullRequestLinksCountWithTheirLongestTitle() {

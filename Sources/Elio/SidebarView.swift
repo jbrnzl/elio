@@ -664,6 +664,22 @@ private struct FolderSection: View {
                 status?.failed == true ? "Dernière mise à jour impossible" : when].compactMap { $0 }.joined(separator: " · ")
     }
 
+    private func statusRow(_ text: String, icon: String, help: String, action: (() -> Void)?) -> some View {
+        Button { action?() } label: {
+            Label(text, systemImage: icon)
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.leading, rowInset + 24)
+                .frame(height: 28)
+                .contentShape(.rect)
+        }
+        .buttonStyle(RowButtonStyle())
+        .disabled(action == nil)
+        .help(help)
+    }
+
     private func askScope(_ current: String) {
         if let scope = promptText("Dépôts ou organisation GitHub : « acme », ou « acme/web, acme/api ». Tes PR ouvertes et celles à relire, sans les brouillons.",
                                   value: current) {
@@ -723,19 +739,17 @@ private struct FolderSection: View {
             }
             .reorderable(.folder(folder.id), drag: drag)
             if folder.isOpen {
-                if store.library.liveFolders[folder.id]?.signedOut == true {
-                    Button { _ = store.openFil(URL(string: "https://github.com/login")!, inBackground: false) } label: {
-                        Label("Connecte-toi à GitHub", systemImage: "person.crop.circle.badge.questionmark")
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.leading, rowInset + 24)
-                            .frame(height: 28)
-                            .contentShape(.rect)
+                let status = store.library.liveFolders[folder.id]
+                if status?.signedOut == true {
+                    statusRow("Connecte-toi à GitHub", icon: "person.crop.circle.badge.questionmark", help: "Pour voir tes PR ouvertes et celles à relire") {
+                        _ = store.openFil(URL(string: "https://github.com/login")!, inBackground: false)
                     }
-                    .buttonStyle(RowButtonStyle())
-                    .help("Pour voir tes PR ouvertes et celles à relire")
+                } else if status?.failed == true {
+                    statusRow("Impossible de charger les PR · Réessayer", icon: "exclamationmark.triangle", help: "GitHub n’a pas répondu comme prévu") {
+                        Task { await store.refreshLiveFolder(folder.id) }
+                    }
+                } else if status?.lastSync != nil, !pins.contains(where: { $0.sourceKey != nil }) {
+                    statusRow("Aucune PR ouverte", icon: "checkmark.circle", help: liveHelp, action: nil)
                 }
                 ForEach(pins) { ItemRow(fil: $0, indent: 24).id($0.id) }
             }

@@ -23,11 +23,12 @@ enum GitHubPRs {
             .joined(separator: " ")
     }
 
-    // Drafts left out, as the user asked.
+    // Search, not /pulls: its results are in the page itself. Drafts left out, as the user asked.
     static func queries(scope: String) -> [URL] {
         ["author:@me", "review-requested:@me"].compactMap { who in
-            var parts = URLComponents(string: "https://github.com/pulls")!
-            parts.queryItems = [URLQueryItem(name: "q", value: "is:open is:pr archived:false draft:false \(who) \(qualifiers(scope: scope))")]
+            var parts = URLComponents(string: "https://github.com/search")!
+            parts.queryItems = [URLQueryItem(name: "q", value: "is:open is:pr archived:false draft:false \(who) \(qualifiers(scope: scope))"),
+                                URLQueryItem(name: "type", value: "pullrequests")]
             return parts.url
         }
     }
@@ -136,12 +137,25 @@ final class GitHubPRFetcher: NSObject, WKNavigationDelegate {
         var all: [GitHubPR] = []
         for url in override.map({ [$0] }) ?? GitHubPRs.queries(scope: scope) {
             guard await load(url, in: webView) else { return .failed }
-            guard let page = try? await webView.evaluateJavaScript(GitHubPRs.readPage) as? [String: Any],
-                  let links = page["links"] as? [[String]] else { return .failed }
-            if GitHubPRs.isSignedOut(finalURL: webView.url, login: page["login"] as? String ?? "") { return .signedOut }
-            all += GitHubPRs.prs(from: links).filter { pr in !all.contains { $0.key == pr.key } }
+            guard var page = await read(webView) else { return .failed }
+            if GitHubPRs.isSignedOut(finalURL: webView.url, login: page.login) { return .signedOut }
+            // The list may still be drawing when the load ends.
+            for _ in 0..<settleChecks where page.prs.isEmpty {
+                try? await Task.sleep(for: .milliseconds(500))
+                guard let again = await read(webView) else { return .failed }
+                page = again
+            }
+            all += page.prs.filter { pr in !all.contains { $0.key == pr.key } }
         }
         return .prs(all)
+    }
+
+    var settleChecks = 8
+
+    private func read(_ webView: WKWebView) async -> (login: String, prs: [GitHubPR])? {
+        guard let page = try? await webView.evaluateJavaScript(GitHubPRs.readPage) as? [String: Any],
+              let links = page["links"] as? [[String]] else { return nil }
+        return (page["login"] as? String ?? "", GitHubPRs.prs(from: links))
     }
 
     private func load(_ url: URL, in webView: WKWebView) async -> Bool {
