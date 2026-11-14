@@ -9,6 +9,10 @@ struct FilterConverterTests {
         }
     }
 
+    private func withoutPageSparing(_ all: [[String: Any]]) -> [[String: Any]] {
+        all.filter { trigger($0)["load-context"] as? [String] != ["top-frame"] }
+    }
+
     private func cosmeticLines(_ lines: String...) -> [String] {
         FilterConverter.convert([lines.joined(separator: "\n")]).cosmetic.split(separator: "\n").map(String.init)
     }
@@ -21,6 +25,22 @@ struct FilterConverterTests {
         #expect(trigger(rule)["url-filter"] as? String == "^[^:]+://+([^:/]+\\.)?ads\\.example\\.com[/:?=&]")
         #expect(trigger(rule)["resource-type"] == nil)
         #expect(action(rule)["type"] as? String == "block")
+    }
+
+    // Plain blocks, then the rule that spares top pages, then $document blocks, exceptions and $important last.
+    @Test func onlyDocumentRulesBlockTopPages() {
+        let all = rules("||imp.test^$important", "@@||ok.test^", "||page.test^$document", "||t.co^")
+        let summary = all.map { rule -> String in
+            let t = trigger(rule)
+            return "\(action(rule)["type"] as? String ?? "") \(t["url-filter"] as? String ?? "") \(t["resource-type"] as? [String] ?? []) \(t["load-context"] as? [String] ?? [])"
+        }
+        #expect(summary == [
+            "block ^[^:]+://+([^:/]+\\.)?t\\.co[/:?=&] [] []",
+            "ignore-previous-rules .* [\"document\"] [\"top-frame\"]",
+            "block ^[^:]+://+([^:/]+\\.)?page\\.test[/:?=&] [\"document\"] []",
+            "ignore-previous-rules ^[^:]+://+([^:/]+\\.)?ok\\.test[/:?=&] [] []",
+            "block ^[^:]+://+([^:/]+\\.)?imp\\.test[/:?=&] [] []",
+        ])
     }
 
     @Test func unanchoredPatternSparesTopDocuments() {
@@ -49,12 +69,12 @@ struct FilterConverterTests {
     }
 
     @Test func exceptionsComeAfterBlocks() {
-        let all = rules("@@||good.com^", "||good.com^")
+        let all = withoutPageSparing(rules("@@||good.com^", "||good.com^"))
         #expect(all.map { action($0)["type"] as? String } == ["block", "ignore-previous-rules"])
     }
 
     @Test func importantComesAfterExceptions() {
-        let all = rules("||a.com^$important", "@@||a.com^", "||b.com^")
+        let all = withoutPageSparing(rules("||a.com^$important", "@@||a.com^", "||b.com^"))
         #expect(all.map { action($0)["type"] as? String } == ["block", "ignore-previous-rules", "block"])
     }
 
@@ -86,13 +106,13 @@ struct FilterConverterTests {
     }
 
     @Test func cookieBannerRules() {
-        let all = rules(
+        let all = withoutPageSparing(rules(
             "||privacy-center.org^$third-party",
             "@@||sdk.privacy-center.org^$script,domain=leboncoin.fr",
             "###didomi-host",
             "hd.se###didomi-popup",
             "daily.dev#?#.bottom-0.fixed:has-text(This site uses cookies)"
-        )
+        ))
         let block = all.firstIndex { action($0)["type"] as? String == "block" }
         let allow = all.firstIndex { action($0)["type"] as? String == "ignore-previous-rules" }
         #expect(block != nil && allow != nil && block! < allow!)

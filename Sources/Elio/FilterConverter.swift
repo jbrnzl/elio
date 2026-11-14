@@ -28,7 +28,7 @@ struct FilterList: Identifiable, Sendable {
 
 // Turns Adblock Plus / uBlock filter lists into WebKit content rule lists, each small enough for one WKContentRuleList.
 enum FilterConverter {
-    static let version = 3
+    static let version = 4
     static let chunkSize = 50_000
 
     struct Chunk: Sendable {
@@ -52,7 +52,7 @@ enum FilterConverter {
         var filter = ".*"
         var caseSensitive = false
         var types: [String]?
-        var childFrameOnly = false
+        var loadContext: String?
         var loadType: String?
         var ifDomain: [String]?
         var unlessDomain: [String]?
@@ -63,7 +63,7 @@ enum FilterConverter {
             var trigger = ["\"url-filter\":\(quote(filter))"]
             if caseSensitive { trigger.append("\"url-filter-is-case-sensitive\":true") }
             if let types { trigger.append("\"resource-type\":\(array(types))") }
-            if childFrameOnly { trigger.append("\"load-context\":[\"child-frame\"]") }
+            if let loadContext { trigger.append("\"load-context\":[\(quote(loadContext))]") }
             if let loadType { trigger.append("\"load-type\":[\(quote(loadType))]") }
             if let ifDomain { trigger.append("\"if-domain\":\(array(ifDomain))") }
             if let unlessDomain { trigger.append("\"unless-domain\":\(array(unlessDomain))") }
@@ -223,7 +223,7 @@ enum FilterConverter {
             if subdocument == true && !document {
                 var frame = rule
                 frame.types = ["document"]
-                frame.childFrameOnly = true
+                frame.loadContext = "child-frame"
                 emitted.append(frame)
             }
             if exception {
@@ -239,15 +239,20 @@ enum FilterConverter {
             for line in networkLines where !badFilters.contains(line) { addNetwork(line) }
             var result: [Chunk] = []
             let tail = dedupe(exceptions + pageExceptions).map(\.encoded)
-            let blockLines = dedupe(blocks).map(\.encoded)
+            let isPageBlock = { (rule: Rule) in rule.types?.contains("document") == true && rule.loadContext == nil }
+            let blockLines = dedupe(blocks.filter { !isPageBlock($0) }).map(\.encoded)
+            let pageBlockLines = dedupe(blocks.filter(isPageBlock)).map(\.encoded)
             let importantLines = dedupe(important).map(\.encoded)
+            // Like Adblock Plus, a rule blocks a whole page only when it says $document: `||t.co^` must not break every X link.
+            let sparePages = Rule(types: ["document"], loadContext: "top-frame", action: "ignore-previous-rules").encoded
             let limit = FilterConverter.chunkSize
             var start = 0
             var index = 0
-            while start < max(blockLines.count, importantLines.count > 0 ? 1 : 0) {
+            while start < max(blockLines.count, importantLines.count + pageBlockLines.count > 0 ? 1 : 0) {
                 let slice = blockLines[start..<min(start + limit, blockLines.count)]
-                let extra = start == 0 ? importantLines : []
-                result.append(Chunk(id: "net-\(index)", json: "[" + (Array(slice) + tail + extra).joined(separator: ",") + "]"))
+                let first = start == 0
+                let lines = Array(slice) + [sparePages] + (first ? pageBlockLines : []) + tail + (first ? importantLines : [])
+                result.append(Chunk(id: "net-\(index)", json: "[" + lines.joined(separator: ",") + "]"))
                 start += limit
                 index += 1
             }
