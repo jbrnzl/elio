@@ -786,7 +786,11 @@ private struct SidebarResizeHandle: View {
                         let width = from + value.translation.width
                         store.sidebarWidth = min(max(width, Store.sidebarWidths.lowerBound), Store.sidebarWidths.upperBound)
                     }
-                    .onEnded { _ in start = nil }
+                    .onEnded { value in
+                        start = nil
+                        // Released past a width limit, the pointer has left the handle while pressed: no exit puts the arrow back.
+                        if abs(value.location.x - store.sidebarWidth) > 4 { NSCursor.arrow.set() }
+                    }
             )
             .onTapGesture(count: 2) {
                 withAnimation(.snappy(duration: 0.25)) { store.sidebarWidth = Store.defaultSidebarWidth }

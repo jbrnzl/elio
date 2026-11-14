@@ -245,8 +245,12 @@ struct SplitPages: View {
                             dragFraction = min(max(Double((value.location.x - Self.gap / 2) / available), Split.fractions.lowerBound),
                                                Split.fractions.upperBound)
                         }
-                        .onEnded { _ in
-                            if let dragFraction { store.split?.fraction = dragFraction }
+                        .onEnded { value in
+                            if let dragFraction {
+                                store.split?.fraction = dragFraction
+                                let divider = (available * dragFraction).rounded() + Self.gap / 2
+                                if abs(value.location.x - divider) > SplitDivider.width / 2 { NSCursor.arrow.set() }
+                            }
                             dragFraction = nil
                         })
                     .simultaneousGesture(TapGesture(count: 2).onEnded { store.split?.fraction = 0.5 })
@@ -330,10 +334,8 @@ private struct SplitDivider: View {
                     .frame(width: 4, height: 36)
             }
             .contentShape(.rect)
-            .onHover { inside in
-                hovered = inside
-                if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
-            }
+            .pointerStyle(.columnResize)
+            .onHover { hovered = $0 }
             .help("Glisse pour redimensionner, double-clic pour couper en deux")
     }
 }
