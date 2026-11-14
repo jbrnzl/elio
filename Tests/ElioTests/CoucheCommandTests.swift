@@ -15,7 +15,7 @@ struct CoucheCommandTests {
     }
 
     @Test(arguments: ["lubrification des vis trapézoidales", "idée cadeau noël", "fenêtre de toit velux", "lire un fichier csv python",
-                      "aide juridictionnelle", "bug bounty programme", "arc de triomphe", "retour vers le futur", "mode privé chrome extension"])
+                      "aide juridictionnelle", "bug bounty programme", "arc de triomphe", "retour vers le futur", "mode privé chrome extension", "vis"])
     func longQueriesSearchFirst(query: String) {
         #expect(first(query) == "direct")
     }
@@ -44,7 +44,9 @@ struct CoucheCommandTests {
     }
 
     @Test func aShortPrefixIsNotACommand() {
-        #expect(!Store.isCommand(words("vi"), ["visite"]))
-        #expect(!Store.isCommand(words("pri"), ["prive"], minPrefix: 4))
+        #expect(!Store.isCommand(words("vis"), ["visite"]))
+        #expect(!Store.isCommand(words("pri"), ["prive"]))
+        #expect(Store.isCommand(words("visi"), ["visite"]))
+        #expect(Store.isCommand(words("pub"), ["pub", "publicite"]))
     }
 }

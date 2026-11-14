@@ -1166,7 +1166,7 @@ final class Store {
         let firstRows = first.map { fil in rows.first { $0.id == "f-\(fil.id)" } ?? filRow(fil) }
         rows.removeAll { row in firstRows.contains { $0.id == row.id } }
         rows.insert(contentsOf: firstRows, at: 0)
-        if Self.isCommand(words, ["importer", "import", "arc", "espaces", "epingles"], minPrefix: 4) {
+        if Self.isCommand(words, ["importer", "import", "arc", "espaces", "epingles"]) {
             rows.insert(CoucheRow(id: "import-arc", icon: "square.and.arrow.down", title: "Importer mes espaces et épingles depuis Arc",
                                   detail: "Ne modifie rien dans Arc", badge: "Import", action: .importArc), at: 0)
         }
@@ -1185,11 +1185,11 @@ final class Store {
                           detail: "Envoyé directement à Johann", badge: "Retour", action: .feedback(kind))
             }, at: 0)
         }
-        if Self.isCommand(words, ["prive", "privee", "incognito", "private", "fenetre", "window"], minPrefix: 4) {
+        if Self.isCommand(words, ["prive", "privee", "incognito", "private", "fenetre", "window"]) {
             rows.insert(CoucheRow(id: "private-window", icon: "eyeglasses", title: "Nouvelle fenêtre privée",
                                   detail: "Rien n’est gardé quand tu la fermes", badge: "⇧⌘N", action: .privateWindow), at: 0)
         }
-        if Self.isCommand(words, ["moteur", "moteurs", "engine"], minPrefix: 4) {
+        if Self.isCommand(words, ["moteur", "moteurs", "engine"]) {
             let currentID = SearchEngine.current.id
             let engineRows = SearchEngine.all.map { engine in
                 CoucheRow(id: "engine-\(engine.id)", icon: "magnifyingglass.circle", title: "Chercher avec \(engine.name)",
@@ -1248,7 +1248,7 @@ final class Store {
                                               "bloquer", "debloquer"]
 
     // The whole query must be the command: known words or fillers, at least one known word; the last word may still be typed.
-    static func isCommand(_ words: [String], _ vocabulary: [String], minPrefix: Int = 3) -> Bool {
+    static func isCommand(_ words: [String], _ vocabulary: [String], minPrefix: Int = 4) -> Bool {
         guard let last = words.last else { return false }
         var known = false
         for word in words.dropLast() {
