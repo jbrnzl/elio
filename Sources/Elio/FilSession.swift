@@ -177,12 +177,15 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse) async -> WKNavigationResponsePolicy {
-        if !navigationResponse.canShowMIMEType { return .download }
-        if let http = navigationResponse.response as? HTTPURLResponse,
-           http.value(forHTTPHeaderField: "Content-Disposition")?.lowercased().hasPrefix("attachment") == true {
-            return .download
-        }
-        return .allow
+        Self.policy(for: navigationResponse.response, canShow: navigationResponse.canShowMIMEType)
+    }
+
+    // A PDF opens in the fil like in other browsers, even sent as an attachment; « Télécharger le fichier lié » still downloads it.
+    static func policy(for response: URLResponse, canShow: Bool) -> WKNavigationResponsePolicy {
+        guard canShow else { return .download }
+        if response.mimeType?.lowercased() == "application/pdf" { return .allow }
+        let disposition = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Disposition")
+        return disposition?.lowercased().hasPrefix("attachment") == true ? .download : .allow
     }
 
     func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
