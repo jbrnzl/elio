@@ -71,6 +71,7 @@ struct SidebarView: View {
                     withAnimation(.snappy(duration: 0.25)) { reveal(in: proxy, anchor: nil) }
                 }
             }
+            MediaBar()
             spacesBar
         }
         // Drawn over the whole sidebar, its point right above the space just clicked.

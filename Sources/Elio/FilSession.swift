@@ -25,7 +25,13 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
     var reader: ReaderPage? { didSet { readerHit = nil } }
     var readerHit: Int?
-    var media = MediaActivity()
+    var media = MediaActivity() {
+        didSet { if media.playing != oldValue.playing { mediaHeardAt = .now } }
+    }
+    var nowPlaying: NowPlaying?
+    @ObservationIgnored var mediaHeardAt: Date?
+    @ObservationIgnored var nowPlayingFrame: WKFrameInfo?
+    @ObservationIgnored var nowPlayingFrames: [String: (info: WKFrameInfo, state: NowPlaying, at: Date)] = [:]
     @ObservationIgnored var mediaFrames: [String: (info: WKFrameInfo, playing: Bool)] = [:]
     @ObservationIgnored var onFinish: ((FilSession) -> Void)?
     @ObservationIgnored var onTitle: ((FilSession) -> Void)?

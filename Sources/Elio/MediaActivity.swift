@@ -82,6 +82,34 @@ struct MediaIcon: View {
     }
 }
 
+// What the page says it plays, through navigator.mediaSession, and whether it was paused.
+struct NowPlaying: Equatable {
+    enum State: String { case none, paused, playing
+        var rank: Int { self == .playing ? 2 : self == .paused ? 1 : 0 }
+    }
+    enum Action: String { case play, pause, previoustrack, nexttrack }
+
+    var state = State.none
+    var title = ""
+    var artist = ""
+    var actions: Set<Action> = []
+
+    init(state: State = .none, title: String = "", artist: String = "", actions: Set<Action> = []) {
+        self.state = state
+        self.title = title
+        self.artist = artist
+        self.actions = actions
+    }
+
+    init?(_ body: [String: Any]) {
+        guard let state = (body["state"] as? String).flatMap(State.init), state != .none else { return nil }
+        self.state = state
+        title = (body["title"] as? String) ?? ""
+        artist = (body["artist"] as? String) ?? ""
+        actions = Set(((body["actions"] as? [String]) ?? []).compactMap(Action.init))
+    }
+}
+
 // Tells each fil when its page plays sound, and mutes it. Web Audio is not seen.
 @MainActor
 final class MediaWatch: NSObject, WKScriptMessageHandler {
@@ -92,6 +120,8 @@ final class MediaWatch: NSObject, WKScriptMessageHandler {
     func install(in controller: WKUserContentController) {
         controller.addUserScript(WKUserScript(source: Self.script, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: Self.world))
         controller.add(self, contentWorld: Self.world, name: "elioMedia")
+        controller.addUserScript(WKUserScript(source: Self.nowPlayingScript, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .page))
+        controller.add(self, contentWorld: .page, name: "elioNowPlaying")
     }
 
     func register(_ session: FilSession) {
@@ -100,12 +130,72 @@ final class MediaWatch: NSObject, WKScriptMessageHandler {
 
     nonisolated func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         MainActor.assumeIsolated {
+            if message.name == "elioNowPlaying" {
+                guard let webView = message.webView, let session = sessions.object(forKey: webView),
+                      let body = message.body as? [String: Any], let id = body["id"] as? String else { return }
+                session.nowPlayingReported(frame: id, info: message.frameInfo, NowPlaying(body))
+                return
+            }
             guard let webView = message.webView, let session = sessions.object(forKey: webView),
                   let body = message.body as? [String: Any], let id = body["id"] as? String,
                   let playing = body["playing"] as? Bool else { return }
             session.mediaReported(frame: id, info: message.frameInfo, playing: playing)
         }
     }
+
+    // In the page's own world, where the site's mediaSession handlers live; it leaves nothing the site can see but __elioMediaAction.
+    static let nowPlayingScript = #"""
+    (() => {
+      if (!window.MediaSession || !window.webkit?.messageHandlers?.elioNowPlaying) return;
+      const port = webkit.messageHandlers.elioNowPlaying;
+      const post = port.postMessage.bind(port);
+      const id = Math.random().toString(36).slice(2);
+      const handlers = new Map();
+      const played = new Set();
+      const actions = ['play', 'pause', 'previoustrack', 'nexttrack'];
+      const proto = MediaSession.prototype;
+      const set = proto.setActionHandler;
+      Object.defineProperty(proto, 'setActionHandler', { ...Object.getOwnPropertyDescriptor(proto, 'setActionHandler'), value: new Proxy(set, {
+        apply(target, self, args) {
+          const result = Reflect.apply(target, self, args);
+          if (actions.includes(args[0])) { if (typeof args[1] === 'function') handlers.set(args[0], args[1]); else handlers.delete(args[0]); report(); }
+          return result;
+        }
+      }) });
+      const meta = Object.getOwnPropertyDescriptor(proto, 'metadata');
+      if (meta?.set) Object.defineProperty(proto, 'metadata', { ...meta, set: new Proxy(meta.set, {
+        apply(target, self, args) { const result = Reflect.apply(target, self, args); report(); return result; }
+      }) });
+      const playing = m => !m.paused && !m.ended;
+      let last = '', timer = null;
+      const send = () => {
+        for (const m of played) if (!m.isConnected && !playing(m)) played.delete(m);
+        const media = [...played];
+        const state = media.some(playing) ? 'playing' : media.length ? 'paused' : 'none';
+        const m = navigator.mediaSession.metadata;
+        const body = { id, state, title: m?.title || '', artist: m?.artist || '', actions: [...handlers.keys()] };
+        const key = JSON.stringify(body);
+        if (key === last) return;
+        last = key;
+        post(body);
+      };
+      const report = () => { clearTimeout(timer); timer = setTimeout(send, 200); };
+      for (const type of ['play', 'playing', 'pause', 'ended', 'emptied', 'loadedmetadata'])
+        document.addEventListener(type, e => {
+          if (!(e.target instanceof HTMLMediaElement)) return;
+          if (type === 'play' || type === 'playing') played.add(e.target);
+          else if (type === 'emptied' && e.target.paused) played.delete(e.target);
+          report();
+        }, true);
+      Object.defineProperty(window, '__elioMediaAction', { value: action => {
+        const handler = handlers.get(action);
+        if (handler) return void handler({ action });
+        if (action === 'pause') for (const m of played) if (playing(m)) m.pause();
+        if (action === 'play') for (const m of played) if (m.isConnected && m.paused) m.play().catch(() => {});
+      }, enumerable: false, configurable: false, writable: false });
+      addEventListener('pagehide', () => { clearTimeout(timer); played.clear(); send(); });
+    })()
+    """#
 
     static let script = #"""
     (() => {
@@ -181,6 +271,23 @@ extension FilSession {
     func forgetMediaFrames() {
         mediaFrames = [:]
         media.playing = false
+        nowPlayingFrames = [:]
+        nowPlaying = nil
+    }
+
+    func nowPlayingReported(frame id: String, info: WKFrameInfo, _ state: NowPlaying?) {
+        nowPlayingFrames[id] = state.map { (info, $0, .now) }
+        // The frame that plays, else the one paused last.
+        let best = nowPlayingFrames.values.max { a, b in
+            (a.state.state.rank, a.at, a.info.isMainFrame ? 1 : 0) < (b.state.state.rank, b.at, b.info.isMainFrame ? 1 : 0)
+        }
+        nowPlaying = best?.state
+        nowPlayingFrame = best?.info
+    }
+
+    func mediaAction(_ action: NowPlaying.Action) {
+        guard let frame = nowPlayingFrame else { return }
+        webView.evaluateJavaScript("window.__elioMediaAction?.('\(action.rawValue)')", in: frame, in: .page, completionHandler: nil)
     }
 
     private func mute(_ frame: WKFrameInfo, _ on: Bool) {
