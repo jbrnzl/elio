@@ -85,11 +85,48 @@ struct FullscreenHostTests {
 
 @MainActor
 struct PageHostOwnerTests {
+    private func window() -> NSWindow {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        return window
+    }
+
     @Test func anOlderHostNeverTakesThePageFromANewerOne() {
         let webView = WKWebView()
         let old = PageHost(webView), new = PageHost(webView)
         #expect(webView.superview === new)
         old.adopt()
+        #expect(webView.superview === new)
+    }
+
+    @Test func theOlderHostTakesThePageBackWhenTheNewerOneLeavesTheWindow() {
+        let webView = WKWebView(), content = window().contentView!
+        let old = PageHost(webView)
+        content.addSubview(old)
+        let new = PageHost(webView)
+        content.addSubview(new)
+        #expect(webView.superview === new)
+        new.removeFromSuperview()
+        #expect(webView.superview === old)
+    }
+
+    @Test func theOlderHostTakesThePageBackWhenTheNewerOneIsDismantled() {
+        let webView = WKWebView(), content = window().contentView!
+        let old = PageHost(webView)
+        content.addSubview(old)
+        let new = PageHost(webView)
+        content.addSubview(new)
+        new.release()
+        #expect(webView.superview === old)
+    }
+
+    @Test func aNewHostOutsideAnyWindowWaitsUntilItIsShown() {
+        let webView = WKWebView(), content = window().contentView!
+        let old = PageHost(webView)
+        content.addSubview(old)
+        let new = PageHost(webView)
+        #expect(webView.superview === old)
+        content.addSubview(new)
         #expect(webView.superview === new)
     }
 }
