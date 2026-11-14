@@ -129,4 +129,14 @@ struct AutoArchiveTests {
         #expect(!s.fils[0].archived)
         #expect(s.lastSession == nil)
     }
+
+    @Test func launchToastsWaitForTheReopenOffer() async throws {
+        let s = store()
+        #expect(s.launchToastDelay == .seconds(3))
+        s.lastSession = Store.LastSession(ids: [UUID()], activeID: nil)
+        s.offerLastSession()
+        for _ in 0..<50 where s.toast == nil { try await Task.sleep(for: .milliseconds(100)) }
+        #expect(s.toast?.actionTitle == "Rouvrir")
+        #expect(s.launchToastDelay > Store.reopenOfferDelay + Store.reopenOfferDuration)
+    }
 }

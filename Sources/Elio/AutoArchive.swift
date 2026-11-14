@@ -94,13 +94,16 @@ extension Store {
         lastSession = LastSession(ids: ids, activeID: session.activeID)
     }
 
+    static let reopenOfferDelay: Duration = .seconds(2)
+    static let reopenOfferDuration: Duration = .seconds(10)
+
     func offerLastSession() {
         guard let count = lastSession?.ids.count else { return }
         Task {
-            try? await Task.sleep(for: .seconds(2))
+            try? await Task.sleep(for: Self.reopenOfferDelay)
             guard onboardingStep == nil, lastSession != nil else { return }
             showToast(count == 1 ? "Rouvrir le fil de ta dernière session ?" : "Rouvrir les \(count) fils de ta dernière session ?",
-                      actionTitle: "Rouvrir", for: .seconds(10)) { [weak self] in self?.reopenLastSession() }
+                      actionTitle: "Rouvrir", for: Self.reopenOfferDuration) { [weak self] in self?.reopenLastSession() }
         }
     }
 

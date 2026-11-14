@@ -521,7 +521,7 @@ final class Store {
         let announced = UserDefaults.standard.bool(forKey: "feedbackAnnounced")
         guard crash != nil || !announced else { return }
         Task {
-            try? await Task.sleep(for: .seconds(3))
+            try? await Task.sleep(for: launchToastDelay)
             guard onboardingStep == nil else { return }
             if let crash {
                 showToast("Elio s’est fermé tout seul la dernière fois. Tu me racontes ?", actionTitle: "Signaler", for: .seconds(12)) { [weak self] in
@@ -533,6 +533,11 @@ final class Store {
             showToast("Un bug, une idée ? Écris-moi depuis la coccinelle en bas de la barre latérale.", actionTitle: "Essayer",
                       for: .seconds(10)) { [weak self] in self?.feedback = .bug }
         }
+    }
+
+    // Waits for the offer to reopen the last session to go instead of covering it.
+    var launchToastDelay: Duration {
+        lastSession == nil ? .seconds(3) : Self.reopenOfferDelay + Self.reopenOfferDuration + .seconds(1)
     }
 
     // A page whose web process died: shown, it is reloaded and the crash offered for reporting once per site;
