@@ -53,7 +53,7 @@ private struct MediaBarCard: View {
         let now = session.nowPlaying
         let title = now?.title.isEmpty == false ? now!.title : session.webView.title.flatMap { $0.isEmpty ? nil : $0 } ?? fil?.title ?? ""
         let site = (session.url ?? fil?.currentURL)?.host(percentEncoded: false)?.replacing(/^www\./, with: "") ?? ""
-        let playing = session.media.playing
+        let playing = now.map { $0.state == .playing } ?? session.media.playing
         HStack(spacing: 2) {
             Button { store.activate(id) } label: {
                 HStack(spacing: 8) {

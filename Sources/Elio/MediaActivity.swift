@@ -188,10 +188,12 @@ final class MediaWatch: NSObject, WKScriptMessageHandler {
           report();
         }, true);
       Object.defineProperty(window, '__elioMediaAction', { value: action => {
+        last = '';
+        report();
         const handler = handlers.get(action);
         if (handler) return void handler({ action });
         if (action === 'pause') for (const m of played) if (playing(m)) m.pause();
-        if (action === 'play') for (const m of played) if (m.isConnected && m.paused) m.play().catch(() => {});
+        if (action === 'play') for (const m of played) if (m.isConnected && m.paused) m.play().catch(report);
       }, enumerable: false, configurable: false, writable: false });
       addEventListener('pagehide', () => { clearTimeout(timer); played.clear(); send(); });
     })()
@@ -287,6 +289,8 @@ extension FilSession {
 
     func mediaAction(_ action: NowPlaying.Action) {
         guard let frame = nowPlayingFrame else { return }
+        // The page reports back within a few hundred ms; until then the button shows what was asked.
+        if action == .play || action == .pause { nowPlaying?.state = action == .play ? .playing : .paused }
         webView.evaluateJavaScript("window.__elioMediaAction?.('\(action.rawValue)')", in: frame, in: .page, completionHandler: nil)
     }
 

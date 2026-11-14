@@ -107,6 +107,19 @@ struct NowPlayingTests {
         try await until { s.nowPlaying?.state == .playing }
     }
 
+    @Test func showsAPauseAtOnceAndAQuickResume() async throws {
+        let s = try await session()
+        _ = try await run("document.querySelector('audio').play(); 1", in: s)
+        try await until { s.nowPlaying?.state == .playing }
+        s.mediaAction(.pause)
+        #expect(s.nowPlaying?.state == .paused)
+        s.mediaAction(.play)
+        #expect(s.nowPlaying?.state == .playing)
+        try await Task.sleep(for: .milliseconds(600))
+        #expect(s.nowPlaying?.state == .playing)
+        #expect(try await run("document.querySelector('audio').paused", in: s) as? Bool == false)
+    }
+
     @Test func removingAHandlerHidesTheAction() async throws {
         let s = try await session(Self.site)
         _ = try await run("document.querySelector('audio').play(); 1", in: s)
