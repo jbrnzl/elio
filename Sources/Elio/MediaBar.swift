@@ -47,6 +47,7 @@ private struct MediaBarCard: View {
     @Environment(Store.self) private var store
     let id: UUID
     let session: FilSession
+    @State private var hover = false
 
     var body: some View {
         let fil = store.fils.first { $0.id == id }
@@ -76,18 +77,20 @@ private struct MediaBarCard: View {
             .buttonStyle(.plain)
             .help(now?.artist.isEmpty == false ? "\(title) — \(now!.artist)" : title)
             Group {
-                if now?.actions.contains(.previoustrack) == true {
+                if hover, now?.actions.contains(.previoustrack) == true {
                     Button { session.mediaAction(.previoustrack) } label: { Image(systemName: "backward.fill") }
                         .help("Piste précédente")
+                        .transition(.opacity.combined(with: .scale(scale: 0.6)))
                 }
                 Button { session.mediaAction(playing ? .pause : .play) } label: {
                     Image(systemName: playing ? "pause.fill" : "play.fill")
                         .contentTransition(.symbolEffect(.replace))
                 }
                 .help(playing ? "Pause" : "Lecture")
-                if now?.actions.contains(.nexttrack) == true {
+                if hover, now?.actions.contains(.nexttrack) == true {
                     Button { session.mediaAction(.nexttrack) } label: { Image(systemName: "forward.fill") }
                         .help("Piste suivante")
+                        .transition(.opacity.combined(with: .scale(scale: 0.6)))
                 }
                 Button { store.toggleSound(id) } label: {
                     Image(systemName: session.media.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
@@ -102,6 +105,8 @@ private struct MediaBarCard: View {
         .padding(.trailing, 4)
         .frame(height: 40)
         .background(.primary.opacity(0.045), in: .rect(cornerRadius: 9))
+        .onHover { hover = $0 }
+        .animation(.easeOut(duration: 0.18), value: hover)
         .padding(.horizontal, 6)
     }
 }
