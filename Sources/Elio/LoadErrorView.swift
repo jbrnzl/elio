@@ -3,16 +3,19 @@ import SwiftUI
 
 struct LoadError: Equatable {
     enum Kind: Equatable {
-        case unknownHost, cannotConnect, timedOut, offline, insecure, failed
+        case unknownHost, cannotConnect, timedOut, offline, insecure, failed, blocked
     }
 
     let kind: Kind
     let url: URL
 
+    static let blockedByContentBlocker = 104
+
     var host: String { url.host() ?? url.absoluteString }
 
     // Cancelled loads, policy interruptions (downloads, ⌘-clicks) and other domains are not failures the user should see.
     static func kind(for error: NSError) -> Kind? {
+        if error.domain == "WebKitErrorDomain", error.code == blockedByContentBlocker { return .blocked }
         guard error.domain == NSURLErrorDomain else { return nil }
         switch error.code {
         case NSURLErrorCannotFindHost, NSURLErrorDNSLookupFailed:
@@ -58,8 +61,15 @@ struct LoadErrorView: View {
                     .truncationMode(.middle)
                     .textSelection(.enabled)
                 HStack(spacing: 10) {
-                    Button("Réessayer") { session.load(error.url) }
+                    if error.kind == .blocked {
+                        Button("Autoriser ce site") {
+                            ContentBlocker.shared.toggle(error.url) { session.load(error.url) }
+                        }
                         .keyboardShortcut(.defaultAction)
+                    } else {
+                        Button("Réessayer") { session.load(error.url) }
+                            .keyboardShortcut(.defaultAction)
+                    }
                     if error.kind == .unknownHost, let search = SearchEngine.current.url(for: searchQuery) {
                         Button("Chercher « \(searchQuery) » sur \(SearchEngine.current.name)") { session.load(search) }
                     }
@@ -86,6 +96,7 @@ struct LoadErrorView: View {
         case .timedOut: "clock"
         case .offline: "wifi.slash"
         case .insecure: "lock.slash"
+        case .blocked: "hand.raised"
         }
     }
 
@@ -97,6 +108,7 @@ struct LoadErrorView: View {
         case .offline: "Pas de connexion internet"
         case .insecure: "Connexion non sécurisée"
         case .failed: "Ce site ne fonctionne pas"
+        case .blocked: "Bloquée par le bloqueur de contenu"
         }
     }
 
@@ -108,6 +120,7 @@ struct LoadErrorView: View {
         case .offline: "Vérifie ton Wi-Fi ou ton câble, puis réessaie."
         case .insecure: "Elio n’a pas pu vérifier l’identité de \(error.host). Pour te protéger, la page ne s’ouvre pas."
         case .failed: "\(error.host) a renvoyé une réponse qu’Elio ne sait pas afficher."
+        case .blocked: "Une liste de blocage classe \(error.host) parmi les sites de pub, de pistage ou malveillants."
         }
     }
 }

@@ -69,6 +69,9 @@ struct PeekView: View {
                 VStack(spacing: 0) {
                     PeekBar(session: peek.session)
                     WebContainer(webView: peek.session.webView, cornerRadius: 9)
+                        .overlay {
+                            if let error = peek.session.loadError { LoadErrorView(session: peek.session, error: error) }
+                        }
                         .padding([.horizontal, .bottom], 6)
                 }
                 .background(Color(nsColor: .windowBackgroundColor), in: .rect(cornerRadius: 14, style: .continuous))

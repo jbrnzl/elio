@@ -20,6 +20,11 @@ struct LoadErrorTests {
         #expect(kind(NSURLErrorDomain, NSURLErrorBadServerResponse) == .failed)
     }
 
+    @Test func contentBlockerShowsTheBlockedPage() {
+        #expect(kind("WebKitErrorDomain", 104) == .blocked)
+        #expect(kind("WebKitErrorDomain", 102) == nil)
+    }
+
     @Test func ignoresCancelledAndPolicyInterruptions() {
         #expect(kind(NSURLErrorDomain, NSURLErrorCancelled) == nil)
         #expect(kind(WKError.errorDomain, 102) == nil)
