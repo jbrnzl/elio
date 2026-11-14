@@ -18,6 +18,7 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
         let info: WKFrameInfo
         let score: Double
         let playing: Bool
+        let sound: Bool
         let inPiP: Bool
     }
 
@@ -99,6 +100,7 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
     func isActive(_ webView: WKWebView?) -> Bool { webView.map { active.contains(ObjectIdentifier($0)) } ?? false }
     func hasVideo(_ webView: WKWebView?) -> Bool { webView.map { !(frames[ObjectIdentifier($0)] ?? [:]).isEmpty } ?? false }
     func isPlaying(_ webView: WKWebView) -> Bool { frames[ObjectIdentifier(webView)]?.values.contains(where: \.playing) ?? false }
+    func playsSound(_ webView: WKWebView) -> Bool { frames[ObjectIdentifier(webView)]?.values.contains(where: \.sound) ?? false }
 
     func toggle(_ webView: WKWebView) {
         if isActive(webView) { exit(webView) } else { enter(webView, automatically: false) }
@@ -106,9 +108,11 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
 
     func enter(_ webView: WKWebView, automatically: Bool) {
         let id = ObjectIdentifier(webView)
-        guard let best = frames[id]?.values.max(by: { $0.score < $1.score }) else { return }
+        let all = Array((frames[id] ?? [:]).values)
+        let candidates = automatically && all.contains(where: \.sound) ? all.filter(\.sound) : all
+        guard let best = candidates.max(by: { $0.score < $1.score }) else { return }
         if automatically { automatic.insert(id) } else { automatic.remove(id) }
-        webView.evaluateJavaScript("elioPiP(true)", in: best.info, in: Self.world)
+        webView.evaluateJavaScript("elioPiP(true, \(automatically))", in: best.info, in: Self.world)
     }
 
     func exit(_ webView: WKWebView) {
@@ -126,21 +130,23 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
         restoring.remove(id)
     }
 
-    // A video playing in a fil you leave floats on; it comes back into the page when you return.
-    static func autoAction(enabled: Bool, playing: Bool, inPiP: Bool, automatic: Bool, shown: Bool) -> AutoAction {
+    // A video playing with sound in a fil you leave floats on; it comes back into the page when you return.
+    // A fil muted from Elio still counts: its page would play sound.
+    static func autoAction(enabled: Bool, sound: Bool, mutedFil: Bool, inPiP: Bool, automatic: Bool, shown: Bool) -> AutoAction {
         if shown { return inPiP && automatic ? .exit : .none }
-        return enabled && playing && !inPiP ? .enter : .none
+        return enabled && (sound || mutedFil) && !inPiP ? .enter : .none
     }
 
     func activeChanged(from previous: FilSession?, to current: FilSession?, partner: FilSession?) {
-        if let current, case .exit = Self.autoAction(enabled: Self.autoEnabled, playing: isPlaying(current.webView),
-                                                      inPiP: isActive(current.webView),
+        if let current, case .exit = Self.autoAction(enabled: Self.autoEnabled, sound: playsSound(current.webView),
+                                                      mutedFil: false, inPiP: isActive(current.webView),
                                                       automatic: automatic.contains(ObjectIdentifier(current.webView)), shown: true) {
             exit(current.webView)
         }
         guard let previous, previous !== current, previous !== partner else { return }
-        if Self.autoAction(enabled: Self.autoEnabled, playing: isPlaying(previous.webView), inPiP: isActive(previous.webView),
-                           automatic: false, shown: false) == .enter {
+        let mutedFil = previous.media.muted && previous.media.playing && isPlaying(previous.webView)
+        if Self.autoAction(enabled: Self.autoEnabled, sound: playsSound(previous.webView), mutedFil: mutedFil,
+                           inPiP: isActive(previous.webView), automatic: false, shown: false) == .enter {
             enter(previous.webView, automatically: true)
         }
     }
@@ -156,7 +162,8 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
             frames[id]?[token] = nil
         } else {
             frames[id, default: [:]][token] = Frame(info: message.frameInfo, score: body["score"] as? Double ?? 0,
-                                                     playing: body["playing"] as? Bool ?? false, inPiP: body["inPiP"] as? Bool ?? false)
+                                                     playing: body["playing"] as? Bool ?? false, sound: body["sound"] as? Bool ?? false,
+                                                     inPiP: body["inPiP"] as? Bool ?? false)
         }
         let nowActive = frames[id]?.values.contains(where: \.inPiP) ?? false
         guard nowActive != active.contains(id) else { return }
@@ -209,10 +216,11 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
       const post = (m) => { try { webkit.messageHandlers.elioPiP.postMessage(Object.assign({ token }, m)); } catch (e) {} };
       const videos = () => Array.from(document.querySelectorAll('video'));
       const current = () => document.pictureInPictureElement || videos().find(v => v.webkitPresentationMode === 'picture-in-picture');
-      const best = () => {
+      const audible = v => !v.paused && !v.ended && !v.muted && v.volume > 0;
+      const best = (sound) => {
         let pick = null, top = 0;
         for (const v of videos()) {
-          if (v.disablePictureInPicture || v.readyState === 0) continue;
+          if (v.disablePictureInPicture || v.readyState === 0 || sound && !audible(v)) continue;
           const r = v.getBoundingClientRect();
           const area = Math.max(0, r.width) * Math.max(0, r.height);
           if (area < 120 * 68) continue;
@@ -224,7 +232,7 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
       let last = '';
       const report = () => {
         const [v, score] = best();
-        const m = { type: 'state', score, playing: !!(v && !v.paused), inPiP: !!current() };
+        const m = { type: 'state', score, playing: !!(v && !v.paused), sound: !!best(true)[0], inPiP: !!current() };
         const key = JSON.stringify(m);
         if (key === last) return;
         last = key;
@@ -233,11 +241,11 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
       let pending = 0;
       const soon = () => { clearTimeout(pending); pending = setTimeout(report, 150); };
       for (const e of ['play', 'playing', 'pause', 'ended', 'emptied', 'loadedmetadata', 'resize',
-                       'enterpictureinpicture', 'leavepictureinpicture', 'webkitpresentationmodechanged'])
+                       'volumechange', 'enterpictureinpicture', 'leavepictureinpicture', 'webkitpresentationmodechanged'])
         document.addEventListener(e, soon, true);
       new MutationObserver(soon).observe(document.documentElement, { childList: true, subtree: true });
       window.addEventListener('pagehide', () => post({ type: 'gone' }));
-      window.elioPiP = (enter) => {
+      window.elioPiP = (enter, sound) => {
         const now = current();
         if (!enter) {
           if (document.pictureInPictureElement) document.exitPictureInPicture();
@@ -245,13 +253,13 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
           return 'exit';
         }
         if (now) return 'already';
-        const [v] = best();
+        const v = (sound && best(true)[0]) || best()[0];
         if (!v) return 'none';
         const legacy = () => v.webkitSetPresentationMode && v.webkitSetPresentationMode('picture-in-picture');
         if (v.requestPictureInPicture) v.requestPictureInPicture().catch(legacy); else legacy();
         return 'enter';
       };
-      window.elioPiPBest = () => { const [v] = best(); return v ? (v.id || 'video') : null; };
+      window.elioPiPBest = (sound) => { const [v] = best(sound); return v ? (v.id || 'video') : null; };
       window.elioPiPPlaying = () => { const v = current() || best()[0]; return !!(v && !v.paused); };
       report();
     })();

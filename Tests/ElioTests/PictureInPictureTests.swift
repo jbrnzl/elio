@@ -125,12 +125,33 @@ struct PictureInPictureTests {
 
     @Test func automaticPictureInPicture() {
         typealias P = PictureInPicture
-        #expect(P.autoAction(enabled: true, playing: true, inPiP: false, automatic: false, shown: false) == .enter)
-        #expect(P.autoAction(enabled: false, playing: true, inPiP: false, automatic: false, shown: false) == .none)
-        #expect(P.autoAction(enabled: true, playing: false, inPiP: false, automatic: false, shown: false) == .none)
-        #expect(P.autoAction(enabled: true, playing: true, inPiP: true, automatic: false, shown: false) == .none)
-        #expect(P.autoAction(enabled: true, playing: true, inPiP: true, automatic: true, shown: true) == .exit)
-        #expect(P.autoAction(enabled: true, playing: true, inPiP: true, automatic: false, shown: true) == .none)
+        #expect(P.autoAction(enabled: true, sound: true, mutedFil: false, inPiP: false, automatic: false, shown: false) == .enter)
+        #expect(P.autoAction(enabled: false, sound: true, mutedFil: false, inPiP: false, automatic: false, shown: false) == .none)
+        #expect(P.autoAction(enabled: true, sound: false, mutedFil: false, inPiP: false, automatic: false, shown: false) == .none)
+        #expect(P.autoAction(enabled: true, sound: false, mutedFil: true, inPiP: false, automatic: false, shown: false) == .enter)
+        #expect(P.autoAction(enabled: false, sound: false, mutedFil: true, inPiP: false, automatic: false, shown: false) == .none)
+        #expect(P.autoAction(enabled: true, sound: true, mutedFil: false, inPiP: true, automatic: false, shown: false) == .none)
+        #expect(P.autoAction(enabled: true, sound: true, mutedFil: false, inPiP: true, automatic: true, shown: true) == .exit)
+        #expect(P.autoAction(enabled: true, sound: false, mutedFil: false, inPiP: true, automatic: true, shown: true) == .exit)
+        #expect(P.autoAction(enabled: true, sound: true, mutedFil: false, inPiP: true, automatic: false, shown: true) == .none)
+    }
+
+    @Test func mutedVideosPlayWithoutSound() async throws {
+        let pip = PictureInPicture()
+        let (webView, window) = makeWebView(pip)
+        await load(webView)
+        await settle { pip.isPlaying(webView) }
+        #expect(pip.isPlaying(webView) && !pip.playsSound(webView))
+        _ = try await webView.evaluateJavaScript("const v = document.getElementById('small'); v.muted = false; v.volume = 0; 1")
+        try? await Task.sleep(for: .milliseconds(400))
+        #expect(!pip.playsSound(webView))
+        _ = try await webView.evaluateJavaScript("document.getElementById('small').volume = 1; 1")
+        await settle { pip.playsSound(webView) }
+        #expect(pip.playsSound(webView))
+        let sound = try await webView.evaluateJavaScript("elioPiPBest(true)", in: nil, contentWorld: PictureInPicture.world) as? String
+        let any = try await webView.evaluateJavaScript("elioPiPBest()", in: nil, contentWorld: PictureInPicture.world) as? String
+        #expect(sound == "small" && any == "large")
+        _ = window
     }
 
     private func storeWithFilInOtherSpace() -> (Store, Fil, Space) {
