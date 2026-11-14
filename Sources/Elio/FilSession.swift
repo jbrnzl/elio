@@ -308,6 +308,24 @@ final class PageWebView: WKWebView {
         DispatchQueue.main.async { [weak self] in self?.onRefusedFocus() }
         return false
     }
+    private let sentKeyDowns = NSHashTable<NSEvent>.weakObjects()
+
+    // WebKit sends a key the page left unhandled through the window again, where a scrolling key would end in a beep.
+    override func keyDown(with event: NSEvent) {
+        if sentKeyDowns.contains(event) {
+            sentKeyDowns.remove(event)
+            if Self.scrollsPage(event) { return }
+        } else {
+            sentKeyDowns.add(event)
+        }
+        super.keyDown(with: event)
+    }
+
+    static func scrollsPage(_ event: NSEvent) -> Bool {
+        let scrollKeys: Set<UInt16> = [123, 124, 125, 126, 116, 121, 115, 119, 49]
+        return scrollKeys.contains(event.keyCode) && event.modifierFlags.isDisjoint(with: [.command, .control])
+    }
+
     // WebKit's own target reads the item's representedObject, so the original target and action are kept here instead.
     private var forwards: [ObjectIdentifier: (target: AnyObject?, action: Selector)] = [:]
 
