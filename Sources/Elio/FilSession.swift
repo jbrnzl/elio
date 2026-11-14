@@ -89,8 +89,13 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
         if url.isFileURL {
             webView.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
         } else {
-            webView.load(URLRequest(url: url))
+            webView.load(Self.request(url))
         }
+    }
+
+    // WebKit replays a redirect cached by a page's fetch without the cookies: youtube.com asked for consent again.
+    static func request(_ url: URL) -> URLRequest {
+        URLRequest(url: url, cachePolicy: .reloadRevalidatingCacheData)
     }
 
     // Pages often set their title several times while loading: wait for it to settle so the sidebar does not flicker.
