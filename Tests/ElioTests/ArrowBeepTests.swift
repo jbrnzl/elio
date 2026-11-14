@@ -49,9 +49,17 @@ struct ArrowBeepTests {
         window.close()
     }
 
-    @Test func otherUnhandledKeysStillReachTheWindow() async throws {
+    @Test func lettersAPageIgnoresDoNotBeep() async throws {
         let (window, _) = try await page("<body style='overflow:hidden'></body>")
         try await press(0, Int(Character("a").asciiValue!), in: window)
+        try await press(0, Int(Character("A").asciiValue!), .shift, in: window)
+        #expect(window.beeps == 0)
+        window.close()
+    }
+
+    @Test func unknownShortcutsStillBeep() async throws {
+        let (window, _) = try await page("<body style='overflow:hidden'></body>")
+        try await press(38, Int(Character("j").asciiValue!), .command, in: window)
         #expect(window.beeps == 1)
         window.close()
     }

@@ -310,11 +310,12 @@ final class PageWebView: WKWebView {
     }
     private let sentKeyDowns = NSHashTable<NSEvent>.weakObjects()
 
-    // WebKit sends a key the page left unhandled through the window again, where a scrolling key would end in a beep.
+    // WebKit sends a key the page left unhandled through the window again, where it would end in a beep.
+    // Only unknown ⌘ and ⌃ shortcuts keep it.
     override func keyDown(with event: NSEvent) {
         if sentKeyDowns.contains(event) {
             sentKeyDowns.remove(event)
-            if Self.scrollKeys.contains(event.keyCode) { return }
+            if Self.scrollKeys.contains(event.keyCode) || event.modifierFlags.isDisjoint(with: [.command, .control]) { return }
         } else {
             sentKeyDowns.add(event)
         }
