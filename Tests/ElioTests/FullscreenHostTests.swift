@@ -82,3 +82,14 @@ struct FullscreenHostTests {
         #expect(webView.frame.size == CGSize(width: 800, height: 600))
     }
 }
+
+@MainActor
+struct PageHostOwnerTests {
+    @Test func anOlderHostNeverTakesThePageFromANewerOne() {
+        let webView = WKWebView()
+        let old = PageHost(webView), new = PageHost(webView)
+        #expect(webView.superview === new)
+        old.adopt()
+        #expect(webView.superview === new)
+    }
+}

@@ -9,6 +9,7 @@ struct WebContainer: NSViewRepresentable {
     func makeNSView(context: Context) -> PageHost { PageHost(webView) }
 
     func updateNSView(_ host: PageHost, context: Context) {
+        guard host.isNewest else { return }
         let webView = host.webView
         webView.wantsLayer = true
         webView.layer?.cornerRadius = cornerRadius
@@ -23,13 +24,18 @@ struct WebContainer: NSViewRepresentable {
 }
 
 // While WebKit holds the page in its fullscreen window, a host made meanwhile must not take it back: it waits for the exit.
+// SwiftUI may still update an older host on its way out, so only the newest host of a page may hold it.
 final class PageHost: NSView {
     let webView: WKWebView
     private var fullscreen: NSKeyValueObservation?
+    private static let newest = NSMapTable<WKWebView, PageHost>.weakToWeakObjects()
+
+    var isNewest: Bool { Self.newest.object(forKey: webView) === self }
 
     init(_ webView: WKWebView) {
         self.webView = webView
         super.init(frame: .zero)
+        Self.newest.setObject(self, forKey: webView)
         fullscreen = webView.observe(\.fullscreenState) { [weak self] _, _ in
             MainActor.assumeIsolated { self?.adopt() }
         }
@@ -39,7 +45,7 @@ final class PageHost: NSView {
     required init?(coder: NSCoder) { fatalError() }
 
     func adopt() {
-        guard fullscreen != nil, webView.fullscreenState == .notInFullscreen, webView.superview !== self else { return }
+        guard isNewest, fullscreen != nil, webView.fullscreenState == .notInFullscreen, webView.superview !== self else { return }
         webView.removeFromSuperview()
         webView.frame = bounds
         webView.autoresizingMask = [.width, .height]

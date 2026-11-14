@@ -123,3 +123,45 @@ struct PeekStoreTests {
         }
     }
 }
+
+// SwiftUI still updates the peek's host after the new fil's host took the page: the page must stay in the window.
+@MainActor
+struct PeekPromoteWindowTests {
+    @Test func thePromotedPageStaysInTheWindow() async throws {
+        let store = Store(folder: FileManager.default.temporaryDirectory.appending(path: "ElioTests-missing-\(UUID().uuidString)"), live: false)
+        let space = Space(name: "Perso")
+        var pin = Fil(title: "Mail", spaceID: space.id, homeURL: URL(string: "https://mail.example.com"))
+        pin.kind = .pin
+        store.spaces = [space]
+        store.fils = [pin]
+        store.activeSpaceID = space.id
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        store.sessions[pin.id] = FilSession(filID: pin.id, configuration: configuration)
+        store.awake.insert(pin.id)
+        store.library.register(store)
+        store.activeID = pin.id
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 700),
+                              styleMask: [.titled, .resizable, .fullSizeContentView], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: RootView().environment(store))
+        func settle() async throws {
+            for _ in 0..<4 {
+                window.contentView!.layoutSubtreeIfNeeded()
+                try await Task.sleep(for: .milliseconds(100))
+            }
+        }
+        try await settle()
+        let session = FilSession(filID: UUID(), configuration: configuration)
+        store.peek = Peek(session: session, sourceID: pin.id)
+        try await settle()
+        let web = session.webView
+        #expect(web.window === window)
+
+        store.promotePeek()
+        try await settle()
+        #expect(web.window === window)
+        #expect(web.frame == web.superview?.bounds)
+        #expect(web.layer?.cornerRadius != 9)
+    }
+}
