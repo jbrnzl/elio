@@ -29,21 +29,22 @@ struct ArrowBeepTests {
         return (window, page)
     }
 
-    private func press(_ code: UInt16, _ character: Int, in window: NSWindow) async throws {
+    private func press(_ code: UInt16, _ character: Int, _ flags: NSEvent.ModifierFlags = [], in window: NSWindow) async throws {
         let text = String(UnicodeScalar(UInt32(character))!)
         for type in [NSEvent.EventType.keyDown, .keyUp] {
-            window.sendEvent(NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            window.sendEvent(NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
                                               windowNumber: window.windowNumber, context: nil, characters: text,
                                               charactersIgnoringModifiers: text, isARepeat: false, keyCode: code)!)
         }
         try await Task.sleep(for: .milliseconds(400))
     }
 
-    @Test func arrowsAPageCannotScrollDoNotBeep() async throws {
+    @Test func arrowsAPageCannotUseDoNotBeep() async throws {
         let (window, page) = try await page("<body style='overflow:hidden'><script>let seen=0;addEventListener('keydown',()=>seen++)</script></body>")
         try await press(124, NSRightArrowFunctionKey, in: window)
         try await press(123, NSLeftArrowFunctionKey, in: window)
-        #expect(try await page.evaluateJavaScript("seen") as? Int == 2)
+        try await press(125, NSDownArrowFunctionKey, .command, in: window)
+        #expect(try await page.evaluateJavaScript("seen") as? Int == 3)
         #expect(window.beeps == 0)
         window.close()
     }

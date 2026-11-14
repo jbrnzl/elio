@@ -314,17 +314,15 @@ final class PageWebView: WKWebView {
     override func keyDown(with event: NSEvent) {
         if sentKeyDowns.contains(event) {
             sentKeyDowns.remove(event)
-            if Self.scrollsPage(event) { return }
+            if Self.scrollKeys.contains(event.keyCode) { return }
         } else {
             sentKeyDowns.add(event)
         }
         super.keyDown(with: event)
     }
 
-    static func scrollsPage(_ event: NSEvent) -> Bool {
-        let scrollKeys: Set<UInt16> = [123, 124, 125, 126, 116, 121, 115, 119, 49]
-        return scrollKeys.contains(event.keyCode) && event.modifierFlags.isDisjoint(with: [.command, .control])
-    }
+    // Arrows, page up and down, home, end and space.
+    static let scrollKeys: Set<UInt16> = [123, 124, 125, 126, 116, 121, 115, 119, 49]
 
     // WebKit's own target reads the item's representedObject, so the original target and action are kept here instead.
     private var forwards: [ObjectIdentifier: (target: AnyObject?, action: Selector)] = [:]
