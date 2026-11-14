@@ -216,7 +216,9 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
       const post = (m) => { try { webkit.messageHandlers.elioPiP.postMessage(Object.assign({ token }, m)); } catch (e) {} };
       const videos = () => Array.from(document.querySelectorAll('video'));
       const current = () => document.pictureInPictureElement || videos().find(v => v.webkitPresentationMode === 'picture-in-picture');
-      const audible = v => !v.paused && !v.ended && !v.muted && v.volume > 0;
+      // A video known to have no sound track is as silent as a muted one; unknown counts as sound.
+      const hasSound = v => v.readyState < 1 || !v.audioTracks || v.audioTracks.length > 0 || v.webkitAudioDecodedByteCount > 0;
+      const audible = v => !v.paused && !v.ended && !v.muted && v.volume > 0 && hasSound(v);
       const best = (sound) => {
         let pick = null, top = 0;
         for (const v of videos()) {

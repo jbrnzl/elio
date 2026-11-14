@@ -45,10 +45,10 @@ struct PictureInPictureTests {
         return (webView, window)
     }
 
-    private func load(_ webView: WKWebView) async {
+    private func load(_ webView: WKWebView, html: String = Self.page) async {
         let delegate = PageLoad()
         webView.navigationDelegate = delegate
-        webView.loadHTMLString(Self.page, baseURL: URL(string: "https://elio.test/"))
+        webView.loadHTMLString(html, baseURL: URL(string: "https://elio.test/"))
         await delegate.wait()
         _ = try? await webView.evaluateJavaScript("Promise.all([...document.querySelectorAll('video')].map(v => v.play())).then(() => 1)")
         try? await Task.sleep(for: .milliseconds(600))
@@ -142,15 +142,36 @@ struct PictureInPictureTests {
         await load(webView)
         await settle { pip.isPlaying(webView) }
         #expect(pip.isPlaying(webView) && !pip.playsSound(webView))
-        _ = try await webView.evaluateJavaScript("const v = document.getElementById('small'); v.muted = false; v.volume = 0; 1")
-        try? await Task.sleep(for: .milliseconds(400))
-        #expect(!pip.playsSound(webView))
-        _ = try await webView.evaluateJavaScript("document.getElementById('small').volume = 1; 1")
+        _ = window
+    }
+
+    private static func fixture(_ name: String) -> String {
+        let url = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "Fixtures/\(name)")
+        return "data:video/mp4;base64," + ((try? Data(contentsOf: url))?.base64EncodedString() ?? "")
+    }
+
+    // Both videos are unmuted and silent; only one has a sound track.
+    @Test func onlyAVideoWithASoundTrackPlaysWithSound() async throws {
+        let pip = PictureInPicture()
+        let (webView, window) = makeWebView(pip)
+        await load(webView, html: """
+        <!doctype html><body style="margin:0">
+        <video id="trackless" loop playsinline width="640" height="360" src="\(Self.fixture("silent-video.mp4"))"></video>
+        <video id="track" loop playsinline width="320" height="180" src="\(Self.fixture("silent-video-audio.mp4"))"></video>
+        """)
         await settle { pip.playsSound(webView) }
-        #expect(pip.playsSound(webView))
-        let sound = try await webView.evaluateJavaScript("elioPiPBest(true)", in: nil, contentWorld: PictureInPicture.world) as? String
-        let any = try await webView.evaluateJavaScript("elioPiPBest()", in: nil, contentWorld: PictureInPicture.world) as? String
-        #expect(sound == "small" && any == "large")
+        #expect(pip.isPlaying(webView) && pip.playsSound(webView))
+        let best = { (sound: Bool) in
+            try await webView.evaluateJavaScript("elioPiPBest(\(sound))", in: nil, contentWorld: PictureInPicture.world) as? String
+        }
+        #expect(try await best(true) == "track")
+        #expect(try await best(false) == "trackless")
+        _ = try await webView.evaluateJavaScript("document.getElementById('track').volume = 0; 1")
+        await settle { !pip.playsSound(webView) }
+        #expect(!pip.playsSound(webView))
+        _ = try await webView.evaluateJavaScript("const t = document.getElementById('track'); t.volume = 1; t.muted = true; 1")
+        try? await Task.sleep(for: .milliseconds(400))
+        #expect(!pip.playsSound(webView) && pip.isPlaying(webView))
         _ = window
     }
 
