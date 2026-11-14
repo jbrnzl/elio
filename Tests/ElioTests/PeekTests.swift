@@ -94,6 +94,24 @@ struct PeekStoreTests {
         #expect(store.fils[1].kind == .thread && store.fils[1].spaceID == pin.spaceID)
     }
 
+    @Test func aPromotedFilPinnedLaterKeepsItsLinksInPeeks() throws {
+        let (store, pin) = store()
+        store.library.configurations[nil] = {
+            let configuration = WKWebViewConfiguration()
+            configuration.websiteDataStore = .nonPersistent()
+            return configuration
+        }()
+        store.openPeek(URL(string: "about:blank")!, from: pin.id)
+        let session = try #require(store.peek?.session)
+        store.promotePeek()
+        let index = try #require(store.fils.firstIndex { $0.id == session.filID })
+        store.fils[index].kind = .pin
+        store.fils[index].homeURL = URL(string: "https://news.example.com")
+        #expect(session.pinHome() == URL(string: "https://news.example.com"))
+        session.onPeek?(URL(string: "https://other.example.org")!)
+        #expect(store.peek?.sourceID == session.filID)
+    }
+
     @Test func closingDropsThePeek() {
         let (store, pin) = store()
         openPeek(in: store, from: pin)

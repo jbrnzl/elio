@@ -401,8 +401,6 @@ final class Store {
         if let s = sessions[id] { return s }
         let s = makeSession(id, profile: profile(of: id))
         awake.insert(id)
-        s.pinHome = { [weak self] in self?.owner(of: id)?.pinHome(of: id) }
-        s.onPeek = { [weak self] url in self?.owner(of: id)?.openPeek(url, from: id) }
         sessions[id] = s
         let state = wakeStates.removeValue(forKey: id) ?? savedWakeState(id)
         let cookies = sessionCookies[profile(of: id)]?.restored
@@ -428,6 +426,8 @@ final class Store {
         s.onOpenInNewFil = { [weak self] url in self?.owner(of: id)?.openInBackgroundFil(url) }
         s.onCrash = { [weak self] s in self?.owner(of: id)?.pageCrashed(s) }
         s.onOpenBeside = { [weak self] url in self?.owner(of: id)?.openBeside(url) }
+        s.pinHome = { [weak self] in self?.owner(of: id)?.pinHome(of: id) }
+        s.onPeek = { [weak self] url in self?.owner(of: id)?.openPeek(url, from: id) }
         return s
     }
 
