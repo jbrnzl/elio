@@ -20,6 +20,7 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
         let playing: Bool
         let sound: Bool
         let inPiP: Bool
+        let entered: Double
     }
 
     enum AutoAction: Equatable { case enter, exit, none }
@@ -31,6 +32,7 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
     @ObservationIgnored private var automatic: Set<ObjectIdentifier> = []
     @ObservationIgnored private var doubleClicks: Any?
     @ObservationIgnored private var restoring: Set<ObjectIdentifier> = []
+    @ObservationIgnored private var latestEntry = 0.0
 
     static func enable(on preferences: WKPreferences) {
         guard preferences.responds(to: setter) else { return }
@@ -163,17 +165,27 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
         } else {
             frames[id, default: [:]][token] = Frame(info: message.frameInfo, score: body["score"] as? Double ?? 0,
                                                      playing: body["playing"] as? Bool ?? false, sound: body["sound"] as? Bool ?? false,
-                                                     inPiP: body["inPiP"] as? Bool ?? false)
+                                                     inPiP: body["inPiP"] as? Bool ?? false, entered: body["entered"] as? Double ?? 0)
         }
-        let nowActive = frames[id]?.values.contains(where: \.inPiP) ?? false
-        guard nowActive != active.contains(id) else { return }
-        if nowActive {
-            active.insert(id)
-            return
-        }
-        active.remove(id)
-        automatic.remove(id)
-        if restoring.remove(id) == nil, isPlaying(webView) { returnToPage(of: webView) }
+        let entries = frames.compactMapValues { $0.values.filter(\.inPiP).map(\.entered).max() }
+        let floating: ObjectIdentifier?
+        (floating, latestEntry) = Self.floating(entries, latest: latestEntry)
+        let now: Set<ObjectIdentifier> = floating.map { [$0] } ?? []
+        guard now != active else { return }
+        let left = active.subtracting(now)
+        active = now
+        automatic.subtract(left)
+        let wasRestoring = restoring.contains(id)
+        restoring.subtract(left)
+        guard left.contains(id), floating == nil, !wasRestoring, isPlaying(webView) else { return }
+        returnToPage(of: webView)
+    }
+
+    // One video floats at a time, and a hidden page may never hear that another one took its place,
+    // so only the latest entry counts; an older one still reporting PiP is stale.
+    nonisolated static func floating<ID>(_ entries: [ID: Double], latest: Double) -> (ID?, Double) {
+        guard let top = entries.max(by: { $0.value < $1.value }), top.value >= latest else { return (nil, latest) }
+        return (top.key, top.value)
     }
 
     // WebKit asks before the video flies back into a page that is not on screen.
@@ -231,10 +243,12 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
         }
         return [pick, top];
       };
-      let last = '';
+      let last = '', entered = 0;
       const report = () => {
         const [v, score] = best();
-        const m = { type: 'state', score, playing: !!(v && !v.paused), sound: !!best(true)[0], inPiP: !!current() };
+        const inPiP = !!current();
+        if (!inPiP) entered = 0; else if (!entered) entered = Date.now();
+        const m = { type: 'state', score, playing: !!(v && !v.paused), sound: !!best(true)[0], inPiP, entered };
         const key = JSON.stringify(m);
         if (key === last) return;
         last = key;

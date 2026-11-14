@@ -262,6 +262,44 @@ struct PictureInPictureTests {
             """, in: nil, contentWorld: PictureInPicture.world)
     }
 
+    @Test func onlyTheLatestEntryFloats() {
+        typealias P = PictureInPicture
+        #expect(P.floating(["a": 1, "b": 2], latest: 0) == ("b", 2))
+        #expect(P.floating(["a": 1], latest: 2) == (nil, 2))
+        #expect(P.floating([String: Double](), latest: 2) == (nil, 2))
+        #expect(P.floating(["a": 1, "c": 3], latest: 2) == ("c", 3))
+    }
+
+    // One video floats at a time, and WebKit may not tell a hidden page that another video took its place.
+    @Test func aVideoTakingPiPReleasesTheOneItReplaced() async throws {
+        let (store, video, _) = storeWithFilInOtherSpace()
+        let before = store.activeID
+        let (pip, first, window, forward) = pipFor(store, video)
+        let other = Fil(title: "Autre", spaceID: video.spaceID)
+        store.fils.append(other)
+        let session = FilSession(filID: other.id, configuration: first.configuration)
+        store.sessions[other.id] = session
+        let second = session.webView
+        await load(first)
+        await load(second)
+        await settle { pip.isPlaying(first) && pip.isPlaying(second) }
+        try await fakePiP(first, mode: "picture-in-picture")
+        await settle { pip.isActive(first) }
+        #expect(pip.isActive(first))
+        try await fakePiP(second, mode: "picture-in-picture")
+        await settle { pip.isActive(second) && !pip.isActive(first) }
+        #expect(pip.isActive(second) && !pip.isActive(first))
+        _ = try await first.evaluateJavaScript("document.getElementById('large').pause(); 1")
+        try? await Task.sleep(for: .milliseconds(400))
+        #expect(pip.isActive(second) && !pip.isActive(first))
+        _ = try await first.evaluateJavaScript("document.getElementById('large').play(); 1")
+        try await fakePiP(first, mode: "inline")
+        try? await Task.sleep(for: .milliseconds(400))
+        #expect(pip.isActive(second) && !pip.isActive(first))
+        #expect(store.activeID == before && forward() == 0)
+        _ = window
+    }
+
     private func pipPanel() throws -> NSPanel {
         _ = dlopen("/System/Library/PrivateFrameworks/PIP.framework/PIP", RTLD_NOW)
         let type = try #require(NSClassFromString("PIPPanel") as? NSPanel.Type)
