@@ -27,8 +27,8 @@ struct LoadErrorTests {
 
     @Test func ignoresCancelledAndPolicyInterruptions() {
         #expect(kind(NSURLErrorDomain, NSURLErrorCancelled) == nil)
-        #expect(kind(WKError.errorDomain, 102) == nil)
-        #expect(kind(WKError.errorDomain, 204) == nil)
+        #expect(kind("WebKitErrorDomain", 102) == nil)
+        #expect(kind("WebKitErrorDomain", 204) == nil)
     }
 
     // A port the system just handed out and nobody listens on; WebKit refuses well-known ports like 9 outright.
