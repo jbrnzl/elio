@@ -1166,33 +1166,30 @@ final class Store {
         let firstRows = first.map { fil in rows.first { $0.id == "f-\(fil.id)" } ?? filRow(fil) }
         rows.removeAll { row in firstRows.contains { $0.id == row.id } }
         rows.insert(contentsOf: firstRows, at: 0)
-        if words.contains("arc") || words.contains(where: { $0.count >= 4 && ("importer".hasPrefix($0) || $0.hasPrefix("import")) }) {
+        if Self.isCommand(words, ["importer", "import", "arc", "espaces", "epingles"], minPrefix: 4) {
             rows.insert(CoucheRow(id: "import-arc", icon: "square.and.arrow.down", title: "Importer mes espaces et épingles depuis Arc",
                                   detail: "Ne modifie rien dans Arc", badge: "Import", action: .importArc), at: 0)
         }
-        let readerWords = ["lecture", "lire", "lecteur", "reader"]
-        if let row = readerRow, words.contains(where: { word in word.count >= 3 && readerWords.contains { $0.hasPrefix(word) } }) {
+        if let row = readerRow, Self.isCommand(words, ["lecture", "lire", "lecteur", "reader", "view"]) {
             rows.insert(row, at: 0)
         }
-        let helpWords = ["aide", "visite", "tuto", "raccourci", "onboarding", "help", "guide"]
-        if words.contains(where: { word in word.count >= 3 && helpWords.contains { $0.hasPrefix(word) || word.hasPrefix($0) } }) {
+        let helpWords = ["aide", "visite", "guidee", "tuto", "tutoriel", "raccourci", "raccourcis", "onboarding", "help", "guide"]
+        if Self.isCommand(words, helpWords) {
             rows.insert(CoucheRow(id: "tour", icon: "graduationcap", title: "Revoir la visite guidée",
                                   detail: "Gestes et raccourcis, dont ⌃1…⌃9 pour les espaces", badge: "Aide", action: .tour), at: 0)
         }
-        let feedbackWords = ["bug", "probleme", "souci", "idee", "retour", "suggestion", "amelioration", "feedback", "signaler"]
-        if words.contains(where: { word in word.count >= 3 && feedbackWords.contains { $0.hasPrefix(word) || word.hasPrefix($0) } }) {
+        let feedbackWords = ["bug", "bugs", "probleme", "souci", "idee", "retour", "suggestion", "amelioration", "feedback", "signaler", "report"]
+        if Self.isCommand(words, feedbackWords) {
             rows.insert(contentsOf: FeedbackKind.allCases.map { kind in
                 CoucheRow(id: "feedback-\(kind.rawValue)", icon: kind == .bug ? "ladybug" : "lightbulb", title: kind.title,
                           detail: "Envoyé directement à Johann", badge: "Retour", action: .feedback(kind))
             }, at: 0)
         }
-        let privateWords = ["prive", "privee", "incognito", "private", "fenetre"]
-        if words.contains(where: { word in word.count >= 4 && privateWords.contains { $0.hasPrefix(word) } }) {
+        if Self.isCommand(words, ["prive", "privee", "incognito", "private", "fenetre", "window"], minPrefix: 4) {
             rows.insert(CoucheRow(id: "private-window", icon: "eyeglasses", title: "Nouvelle fenêtre privée",
                                   detail: "Rien n’est gardé quand tu la fermes", badge: "⇧⌘N", action: .privateWindow), at: 0)
         }
-        let engineWords = ["moteur", "engine"]
-        if words.contains(where: { word in word.count >= 4 && engineWords.contains { $0.hasPrefix(word) || word.hasPrefix($0) } }) {
+        if Self.isCommand(words, ["moteur", "moteurs", "engine"], minPrefix: 4) {
             let currentID = SearchEngine.current.id
             let engineRows = SearchEngine.all.map { engine in
                 CoucheRow(id: "engine-\(engine.id)", icon: "magnifyingglass.circle", title: "Chercher avec \(engine.name)",
@@ -1212,7 +1209,7 @@ final class Store {
         }
         let blockWords = ["pub", "publicite", "bloqueur", "blocage", "adblock", "traqueur", "tracker", "ublock"]
         if let site = ContentBlocker.site(of: activeSession?.url),
-           words.contains(where: { word in word.count >= 3 && blockWords.contains { $0.hasPrefix(word) || word.hasPrefix($0) } }) {
+           Self.isCommand(words, blockWords + ["pubs", "traqueurs", "trackers", "ads"]) {
             let allowed = ContentBlocker.shared.isAllowed(activeSession?.url)
             rows.insert(CoucheRow(id: "blocking", icon: allowed ? "shield" : "shield.slash",
                                   title: allowed ? "Bloquer les pubs sur \(site)" : "Ne plus bloquer les pubs sur \(site)",
@@ -1243,6 +1240,22 @@ final class Store {
         return CoucheRow(id: "f-\(fil.id)", icon: "square.stack", title: fil.title,
                          detail: "\(Self.count(fil.visits.count, "page")) · \(Self.relative.localizedString(for: fil.updatedAt, relativeTo: .now))",
                          badge: awake.contains(fil.id) ? "Ouvert" : "Fil", action: .fil(fil.id), site: fil.currentURL ?? fil.homeURL)
+    }
+
+    private static let commandFillers: Set = ["un", "une", "le", "la", "les", "l", "de", "des", "du", "d", "mon", "ma", "mes",
+                                              "en", "mode", "nouvelle", "nouveau", "depuis", "sur", "ce", "cette", "site", "a",
+                                              "revoir", "clavier", "envoyer", "proposer", "navigation", "changer", "recherche",
+                                              "bloquer", "debloquer"]
+
+    // The whole query must be the command: known words or fillers, at least one known word; the last word may still be typed.
+    static func isCommand(_ words: [String], _ vocabulary: [String], minPrefix: Int = 3) -> Bool {
+        guard let last = words.last else { return false }
+        var known = false
+        for word in words.dropLast() {
+            if vocabulary.contains(word) { known = true } else if !commandFillers.contains(word) { return false }
+        }
+        if vocabulary.contains(where: { $0 == last || (last.count >= minPrefix && $0.hasPrefix(last)) }) { return true }
+        return known && commandFillers.contains { $0.hasPrefix(last) }
     }
 
     // « À suggestion égale »: one word of 2 letters or more that starts the fil's title or its site; the fil then beats a new search.
