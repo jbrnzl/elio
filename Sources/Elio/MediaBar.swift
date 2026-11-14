@@ -32,14 +32,13 @@ struct MediaBar: View {
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
-            Group {
-                if let id = store.mediaBarFil(at: context.date), let session = store.sessions[id] {
-                    MediaBarCard(id: id, session: session)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
+            if let id = store.mediaBarFil(at: context.date), let session = store.sessions[id] {
+                MediaBarCard(id: id, session: session)
+                    .transition(.opacity)
             }
-            .animation(.spring(duration: 0.3, bounce: 0.15), value: store.mediaBarFil(at: context.date))
         }
+        .frame(maxWidth: .infinity)
+        .clipped()
     }
 }
 

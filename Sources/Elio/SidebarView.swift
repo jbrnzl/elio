@@ -74,6 +74,8 @@ struct SidebarView: View {
             MediaBar()
             spacesBar
         }
+        // The list makes room for the media bar at the bar's pace, rather than losing its bottom at once.
+        .animation(.smooth(duration: 0.3), value: store.mediaBarFil(at: .now))
         // Drawn over the whole sidebar, its point right above the space just clicked.
         .overlayPreferenceValue(SpaceButtonAnchors.self) { anchors in
             GeometryReader { proxy in
