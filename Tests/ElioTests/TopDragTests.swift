@@ -59,6 +59,79 @@ struct TopDragTests {
         return found
     }
 
+    // What AppKit tells the window server not to drag from, in the frame view's coordinates.
+    private func covered() -> [CGRect] {
+        typealias Region = @convention(c) (AnyObject, Selector, CGRect, Bool, Bool) -> OpaquePointer?
+        typealias Enumerator = @convention(c) (OpaquePointer) -> OpaquePointer?
+        typealias NextRect = @convention(c) (OpaquePointer) -> UnsafePointer<CGRect>?
+        let frame = window.contentView!.superview!
+        let selector = NSSelectorFromString("_regionForOpaqueDescendants:forMove:forUnderTitlebar:")
+        let region = unsafeBitCast(frame.method(for: selector), to: Region.self)
+        let library = dlopen(nil, RTLD_NOW)
+        let enumerate = unsafeBitCast(dlsym(library, "CGSRegionEnumerator"), to: Enumerator.self)
+        let next = unsafeBitCast(dlsym(library, "CGSNextRect"), to: NextRect.self)
+        var rects: [CGRect] = []
+        if let opaque = region(frame, selector, frame.bounds, true, true), let all = enumerate(opaque) {
+            while let rect = next(all) { rects.append(rect.pointee) }
+        }
+        return rects
+    }
+
+    // Every point over a page, inside the title bar's band, that the window server would drag the window from.
+    private func serverMovers() -> [CGPoint] {
+        let frame = window.contentView!.superview!
+        let covered = covered()
+        var found: [CGPoint] = []
+        for web in store.sessions.values.map(\.webView) where web.window === window {
+            let page = web.convert(web.bounds, to: frame).insetBy(dx: 2, dy: 2)
+            for y in stride(from: page.maxY, to: max(page.minY, frame.bounds.height - band), by: -4) {
+                for x in stride(from: page.minX, to: page.maxX, by: 8) where !covered.contains(where: { $0.contains(CGPoint(x: x, y: y)) }) {
+                    found.append(CGPoint(x: x, y: frame.bounds.height - y))
+                }
+            }
+        }
+        return found
+    }
+
+    @Test(arguments: [true, false])
+    func theWindowServerLeavesThePageAlone(pinned: Bool) async throws {
+        store.sidebarPinned = pinned
+        try await settle()
+        #expect(store.sidebarVisible == pinned)
+        #expect(serverMovers().isEmpty)
+    }
+
+    @Test func theSidebarTopBandStillMovesTheWindow() {
+        let frame = window.contentView!.superview!
+        let page = frame.convert(store.activeSession!.webView.bounds, from: store.activeSession!.webView)
+        let spot = CGPoint(x: 136, y: frame.bounds.height - 26)
+        #expect(page.minX > spot.x)
+        #expect(!covered().contains { $0.contains(spot) })
+    }
+
+    @Test(arguments: [true, false])
+    func aColoredSpaceLeavesThePageAlone(pinned: Bool) async throws {
+        store.spaces[0].theme = SpaceTheme(colors: [SpaceColor(red: 0.2, green: 0.4, blue: 0.9)], light: SpaceColor(red: 1, green: 1, blue: 1))
+        store.sidebarPinned = pinned
+        try await settle()
+        #expect(serverMovers().isEmpty)
+    }
+
+    @Test(arguments: [true, false])
+    func bothSidesOfASplitLeaveThePageAlone(pinned: Bool) async throws {
+        let other = Fil(title: "Autre", currentURL: nil, spaceID: store.spaces[0].id)
+        store.fils.append(other)
+        store.sessions[other.id] = FilSession(filID: other.id, configuration: WKWebViewConfiguration())
+        store.awake.insert(other.id)
+        store.sidebarPinned = pinned
+        store.split = Split(otherID: other.id)
+        defer { store.split = nil }
+        store.findVisible = true
+        try await settle()
+        #expect(store.splitPartner != nil)
+        #expect(serverMovers().isEmpty)
+    }
+
     @Test func theTitleBarBandCoversTheTopOfThePage() {
         #expect(band >= 28)
     }

@@ -11,6 +11,7 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
     var isLoading = false
     var canGoBack = false
     var canGoForward = false
+    var pageColor: NSColor = .windowBackgroundColor
     var offlineURL: URL?
     var loadError: LoadError?
     // Woken from sleep: its snapshot covers the page until it has loaded.
@@ -60,6 +61,9 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
             webView.observe(\.isLoading) { [weak self] _, _ in MainActor.assumeIsolated { self?.sync() } },
             webView.observe(\.canGoBack) { [weak self] _, _ in MainActor.assumeIsolated { self?.sync() } },
             webView.observe(\.canGoForward) { [weak self] _, _ in MainActor.assumeIsolated { self?.sync() } },
+            webView.observe(\.underPageBackgroundColor, options: .initial) { [weak self] webView, _ in
+                MainActor.assumeIsolated { self?.pageColor = webView.underPageBackgroundColor }
+            },
             webView.observe(\.title) { [weak self] _, _ in MainActor.assumeIsolated { self?.titleChanged() } },
             webView.observe(\.cameraCaptureState) { [weak self] _, _ in MainActor.assumeIsolated { self?.syncCapture() } },
             webView.observe(\.microphoneCaptureState) { [weak self] _, _ in MainActor.assumeIsolated { self?.syncCapture() } },

@@ -20,11 +20,15 @@ struct RootView: View {
     var body: some View {
         ZStack {
             SidebarMaterial()
-            // The active space's color tints the frame around the page, like Arc.
-            SpaceFill(space: store.activeSpace, opacity: 0.16, base: true)
-                .animation(.easeInOut(duration: 0.3), value: store.activeSpaceID)
-            Color(nsColor: .windowBackgroundColor)
-                .opacity(docked ? 0 : 1)
+            // Anything clickable that fills the window leaves the whole title bar band to window dragging, page included.
+            Group {
+                // The active space's color tints the frame around the page, like Arc.
+                SpaceFill(space: store.activeSpace, opacity: 0.16, base: true)
+                    .animation(.easeInOut(duration: 0.3), value: store.activeSpaceID)
+                Color(nsColor: .windowBackgroundColor)
+                    .opacity(docked ? 0 : 1)
+            }
+            .allowsHitTesting(false)
 
             Group {
                 if let session = store.activeSession {
@@ -49,7 +53,15 @@ struct RootView: View {
                     .shadow(color: .black.opacity(docked ? 0.16 : 0), radius: 5, y: 1)
                     .opacity(store.splitPartner == nil ? 1 : 0)
             }
-            .padding(docked ? EdgeInsets(top: 8, leading: store.sidebarWidth, bottom: 8, trailing: 8) : EdgeInsets())
+            // So would the page covering the whole window: it stops 1 pt short, over its own color.
+            .padding(docked ? EdgeInsets(top: 8, leading: store.sidebarWidth, bottom: 8, trailing: 8) : EdgeInsets(top: 0, leading: 0, bottom: 1, trailing: 0))
+            .background(alignment: .bottom) {
+                if !docked, let session = store.activeSession {
+                    Color(nsColor: session.pageColor)
+                        .frame(height: 1)
+                        .allowsHitTesting(false)
+                }
+            }
             .animation(.spring(duration: 0.3, bounce: 0.1), value: docked)
 
             if store.flipping, let id = store.activeID, let image = store.snapshots[id] {
