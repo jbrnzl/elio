@@ -42,6 +42,10 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
     @ObservationIgnored var onCrash: ((FilSession) -> Void)?
     @ObservationIgnored var onOpenBeside: ((URL) -> Void)?
     @ObservationIgnored var onPeek: ((URL) -> Void)?
+    @ObservationIgnored var onNoApp: (() -> Void)?
+    @ObservationIgnored var appFor: (URL) -> URL? = { NSWorkspace.shared.urlForApplication(toOpen: $0) }
+    @ObservationIgnored var openExternal: (URL) -> Void = { NSWorkspace.shared.open($0) }
+    @ObservationIgnored var askingExternal = false
     @ObservationIgnored var pinHome: () -> URL? = { nil }
     @ObservationIgnored weak var downloads: DownloadManager?
     @ObservationIgnored private var popups: [NSWindow] = []
@@ -170,6 +174,7 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
         for navigationAction: WKNavigationAction,
         windowFeatures: WKWindowFeatures
     ) -> WKWebView? {
+        if handOffIfExternal(navigationAction.request.url, from: webView) { return nil }
         if navigationAction.modifierFlags.isSuperset(of: [.command, .option]), let url = navigationAction.request.url {
             onOpenBeside?(url)
             return nil
@@ -251,6 +256,7 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
+        if handOffIfExternal(navigationAction.request.url, from: webView) { return .cancel }
         if navigationAction.navigationType == .linkActivated,
            navigationAction.modifierFlags.isSuperset(of: [.command, .option]),
            let url = navigationAction.request.url {

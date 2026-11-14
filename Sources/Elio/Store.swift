@@ -428,6 +428,7 @@ final class Store {
         s.onOpenBeside = { [weak self] url in self?.owner(of: id)?.openBeside(url) }
         s.pinHome = { [weak self] in self?.owner(of: id)?.pinHome(of: id) }
         s.onPeek = { [weak self] url in self?.owner(of: id)?.openPeek(url, from: id) }
+        s.onNoApp = { [weak self] in self?.owner(of: id)?.showToast("Aucune app ne peut ouvrir ce lien") }
         return s
     }
 
