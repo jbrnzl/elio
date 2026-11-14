@@ -6,18 +6,32 @@ enum Diagnostics {
         let defaults = UserDefaults.standard
         let last = defaults.object(forKey: "lastLaunch") as? Date
         defaults.set(Date.now, forKey: "lastLaunch")
-        guard let last else { return nil }
+        guard let last, let bundleID = Bundle.main.bundleIdentifier else { return nil }
         let folder = URL.libraryDirectory.appending(path: "Logs/DiagnosticReports")
+        let latest = latestReport(in: folder, since: last, bundleID: bundleID)
+        guard let latest, let text = try? String(contentsOf: latest, encoding: .utf8) else { return nil }
+        return summary(of: text)
+    }
+
+    // Elio Bêta and test copies write Elio-*.ips too: only this bundle's own reports count.
+    static func latestReport(in folder: URL, since last: Date, bundleID: String) -> URL? {
         let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
-        let latest = files
+        return files
             .filter { $0.lastPathComponent.hasPrefix("Elio-") && $0.pathExtension == "ips" }
             .compactMap { url in
                 (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate).map { (url, $0) }
             }
-            .filter { $0.1 > last }
+            .filter { $0.1 > last && Self.bundleID(of: $0.0) == bundleID }
             .max { $0.1 < $1.1 }?.0
-        guard let latest, let text = try? String(contentsOf: latest, encoding: .utf8) else { return nil }
-        return summary(of: text)
+    }
+
+    private static func bundleID(of report: URL) -> String? {
+        guard let handle = try? FileHandle(forReadingFrom: report) else { return nil }
+        defer { try? handle.close() }
+        guard let data = try? handle.read(upToCount: 4096),
+              let line = data.split(separator: UInt8(ascii: "\n"), maxSplits: 1).first,
+              let header = try? JSONSerialization.jsonObject(with: line) as? [String: Any] else { return nil }
+        return header["bundleID"] as? String
     }
 
     // Keeps the exception, the stop message and the crashed thread's frames; leaves out paths and machine details.
