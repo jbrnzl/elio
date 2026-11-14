@@ -337,14 +337,47 @@ final class PageWebView: WKWebView {
     override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
         super.willOpenMenu(menu, with: event)
         adapt(menu)
+        defer { order(menu) }
         guard let url, url.scheme?.hasPrefix("http") == true, url.host()?.hasSuffix("translate.goog") == false else { return }
         let language = Locale.current.language.languageCode?.identifier ?? "fr"
         let name = Locale.current.localizedString(forLanguageCode: language) ?? language
         let item = NSMenuItem(title: "Traduire la page en \(name)", action: #selector(translatePage(_:)), keyEquivalent: "")
+        item.identifier = NSUserInterfaceItemIdentifier(Self.translatePageItem)
         item.target = self
         item.representedObject = language
-        menu.insertItem(.separator(), at: 0)
-        menu.insertItem(item, at: 0)
+        menu.addItem(item)
+    }
+
+    static let translatePageItem = "ElioTranslatePage"
+    static let tail = [translatePageItem, "Translate", "LookUp", "RevealImage", "SearchWeb", "ShareMenu"]
+
+    // Safari's order: open the link first, then download and copy, then the rest, with translate, search and share last.
+    static func section(of name: String) -> Int {
+        switch name {
+        case "OpenLink", "OpenLinkInNewWindow", "OpenImageInNewWindow", "OpenMediaInNewWindow", "OpenFrameInNewWindow": return 0
+        case _ where name.hasPrefix("Download") || name.hasPrefix("Copy"): return 1
+        case _ where tail.contains(name): return 3
+        case "InspectElement": return 4
+        default: return 2
+        }
+    }
+
+    // Item indices in their new order, nil for a separator between sections; WebKit's own separators are dropped.
+    static func order(_ identifiers: [String?]) -> [Int?] {
+        let names = identifiers.map { $0?.replacingOccurrences(of: "WKMenuItemIdentifier", with: "") }
+        let sections = Dictionary(grouping: names.indices.filter { names[$0] != nil }) { section(of: names[$0] ?? "") }
+        let rank = { (index: Int) in tail.firstIndex(of: names[index] ?? "") ?? 0 }
+        return sections.keys.sorted().map { sections[$0, default: []].sorted { rank($0) < rank($1) } }.reduce(into: []) { result, indices in
+            if !result.isEmpty { result.append(nil) }
+            result += indices.map(Optional.some)
+        }
+    }
+
+    func order(_ menu: NSMenu) {
+        let items = menu.items
+        let ids = items.map { $0.isSeparatorItem ? nil : ($0.identifier?.rawValue ?? "") }
+        menu.removeAllItems()
+        Self.order(ids).forEach { menu.addItem($0.map { items[$0] } ?? .separator()) }
     }
 
     @objc private func translatePage(_ sender: NSMenuItem) {

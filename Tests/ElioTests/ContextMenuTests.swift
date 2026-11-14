@@ -134,3 +134,30 @@ struct ContextMenuTests {
     }
 
 }
+
+@MainActor
+struct ContextMenuOrderTests {
+    private func ordered(_ ids: [String?]) -> [String] {
+        PageWebView.order(ids).map { $0.flatMap { ids[$0] }?.replacingOccurrences(of: "WKMenuItemIdentifier", with: "") ?? "---" }
+    }
+
+    @Test func linkMenuFollowsSafarisOrder() {
+        let webKit: [String?] = ["WKMenuItemIdentifierOpenLink", "WKMenuItemIdentifierOpenLinkInNewWindow", "WKMenuItemIdentifierDownloadLinkedFile",
+                                 "WKMenuItemIdentifierCopyLink", nil, "WKMenuItemIdentifierShareMenu", PageWebView.translatePageItem]
+        #expect(ordered(webKit) == ["OpenLink", "OpenLinkInNewWindow", "---", "DownloadLinkedFile", "CopyLink", "---",
+                                    PageWebView.translatePageItem, "ShareMenu"])
+    }
+
+    @Test func translateSearchAndShareGoLastAndInspectAfterThem() {
+        let ids: [String?] = ["WKMenuItemIdentifierLookUp", "WKMenuItemIdentifierTranslate", nil, "WKMenuItemIdentifierSearchWeb",
+                              "WKMenuItemIdentifierCopy", nil, "WKMenuItemIdentifierSpeechMenu", "WKMenuItemIdentifierInspectElement",
+                              "WKMenuItemIdentifierShareMenu", PageWebView.translatePageItem]
+        #expect(ordered(ids) == ["Copy", "---", "SpeechMenu", "---", PageWebView.translatePageItem, "Translate", "LookUp",
+                                 "SearchWeb", "ShareMenu", "---", "InspectElement"])
+    }
+
+    @Test func pageMenuKeepsTranslateUnderReloadAndAnUnknownItemStaysInTheMiddle() {
+        let ids: [String?] = ["WKMenuItemIdentifierReload", nil, "", PageWebView.translatePageItem]
+        #expect(ordered(ids) == ["Reload", "", "---", PageWebView.translatePageItem])
+    }
+}

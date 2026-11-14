@@ -20,6 +20,7 @@ enum MenuSpy {
 }
 
 @MainActor
+@Suite(.serialized)
 struct LinkMenuTests {
     static let page = """
     <html><body style="margin:0">
@@ -81,5 +82,19 @@ struct LinkMenuTests {
         #expect(store.fils.count == before + 1)
         #expect(store.fils.contains { $0.currentURL?.absoluteString == "https://elio.test/linked" })
         #expect(web.url?.absoluteString == "https://elio.test/")
+    }
+
+    @Test func theRealLinkMenuOpensFirstAndTranslatesLast() async throws {
+        MenuSpy.install()
+        let (_, _, web, window) = try await pageInStore()
+        MenuSpy.menus = []
+        let event = try mouse(.rightMouseDown, [], in: window)
+        web.rightMouseDown(with: event)
+        for _ in 0..<50 where MenuSpy.menus.isEmpty { try? await Task.sleep(for: .milliseconds(100)) }
+        let menu = try #require(MenuSpy.menus.last)
+        web.willOpenMenu(menu, with: event)
+        let ids = menu.items.map { $0.isSeparatorItem ? "---" : $0.identifier?.rawValue.replacingOccurrences(of: "WKMenuItemIdentifier", with: "") ?? "" }
+        #expect(ids == ["OpenLink", "OpenLinkInNewWindow", "---", "DownloadLinkedFile", "CopyLink", "---", PageWebView.translatePageItem, "ShareMenu"])
+        #expect(menu.items[1].title == "Ouvrir le lien dans un nouveau fil")
     }
 }
