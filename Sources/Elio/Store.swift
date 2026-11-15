@@ -449,6 +449,7 @@ final class Store {
         (s.webView as? PageWebView)?.refusesFocus = { [weak self] in self?.owner(of: id)?.coucheVisible ?? false }
         (s.webView as? PageWebView)?.onRefusedFocus = { [weak self] in self?.owner(of: id)?.coucheFocusRequests += 1 }
         s.onTitle = { [weak library] s in library?.frontWindow?.pageTitleChanged(s) }
+        s.onSettledURL = { [weak library] s in library?.frontWindow?.followURL(s) }
         s.isOnline = { [weak library] in library?.isOnline ?? true }
         s.onOpenInNewFil = { [weak self] url in self?.owner(of: id)?.openInBackgroundFil(url) }
         s.onCrash = { [weak self] s in self?.owner(of: id)?.pageCrashed(s) }
@@ -762,6 +763,13 @@ final class Store {
             guard let text = await pageText(of: s), !text.isEmpty, s.webView.url == url else { return }
             pages.record(HistoryEntry(id: entryID, filID: s.filID, url: url, title: title, date: .now), text: text)
         }
+    }
+
+    func followURL(_ s: FilSession) {
+        guard let url = s.webView.url, let i = fils.firstIndex(where: { $0.id == s.filID }),
+              fils[i].currentURL != url else { return }
+        fils[i].currentURL = url
+        save()
     }
 
     // Single-page sites like GitHub change document.title without a new navigation.

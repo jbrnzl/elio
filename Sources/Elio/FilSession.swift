@@ -36,6 +36,8 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
     @ObservationIgnored var mediaFrames: [String: (info: WKFrameInfo, playing: Bool)] = [:]
     @ObservationIgnored var onFinish: ((FilSession) -> Void)?
     @ObservationIgnored var onTitle: ((FilSession) -> Void)?
+    @ObservationIgnored var onSettledURL: ((FilSession) -> Void)?
+    @ObservationIgnored private var settledURL: URL?
     @ObservationIgnored private var pendingTitle: Task<Void, Never>?
     @ObservationIgnored var isOnline: () -> Bool = { true }
     @ObservationIgnored var onOpenInNewFil: ((URL) -> Void)?
@@ -118,6 +120,11 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
         isLoading = webView.isLoading
         canGoBack = webView.canGoBack
         canGoForward = webView.canGoForward
+        // pushState, hash changes and going back between them move the URL with no navigation to finish.
+        if !webView.isLoading, let url, url != settledURL {
+            settledURL = url
+            onSettledURL?(self)
+        }
     }
 
     func retryOffline() {
