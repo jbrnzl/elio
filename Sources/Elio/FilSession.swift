@@ -343,6 +343,13 @@ final class PageWebView: WKWebView {
         super.keyDown(with: event)
     }
 
+    // In the key window AppKit first offers the key as a key equivalent, and WebKit sends it to the page from there.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let taken = super.performKeyEquivalent(with: event)
+        if taken, event.type == .keyDown { sentKeyDowns.add(event) }
+        return taken
+    }
+
     // Arrows, page up and down, home, end and space.
     static let scrollKeys: Set<UInt16> = [123, 124, 125, 126, 116, 121, 115, 119, 49]
 

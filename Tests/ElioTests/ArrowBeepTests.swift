@@ -29,12 +29,15 @@ struct ArrowBeepTests {
         return (window, page)
     }
 
-    private func press(_ code: UInt16, _ character: Int, _ flags: NSEvent.ModifierFlags = [], in window: NSWindow) async throws {
+    private func press(_ code: UInt16, _ character: Int, _ flags: NSEvent.ModifierFlags = [], asKeyEquivalent: Bool = false, in window: NSWindow) async throws {
         let text = String(UnicodeScalar(UInt32(character))!)
         for type in [NSEvent.EventType.keyDown, .keyUp] {
-            window.sendEvent(NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
-                                              windowNumber: window.windowNumber, context: nil, characters: text,
-                                              charactersIgnoringModifiers: text, isARepeat: false, keyCode: code)!)
+            let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
+                                         windowNumber: window.windowNumber, context: nil, characters: text,
+                                         charactersIgnoringModifiers: text, isARepeat: false, keyCode: code)!
+            // In an active app AppKit offers a key to the key window as a key equivalent first, and WebKit takes it there.
+            if type == .keyDown, asKeyEquivalent, window.performKeyEquivalent(with: event) { continue }
+            window.sendEvent(event)
         }
         try await Task.sleep(for: .milliseconds(400))
     }
@@ -44,6 +47,16 @@ struct ArrowBeepTests {
         try await press(124, NSRightArrowFunctionKey, in: window)
         try await press(123, NSLeftArrowFunctionKey, in: window)
         try await press(125, NSDownArrowFunctionKey, .command, in: window)
+        #expect(try await page.evaluateJavaScript("seen") as? Int == 3)
+        #expect(window.beeps == 0)
+        window.close()
+    }
+
+    @Test func arrowsTakenAsKeyEquivalentsDoNotBeep() async throws {
+        let (window, page) = try await page("<body style='overflow:hidden'><script>let seen=0;addEventListener('keydown',()=>seen++)</script></body>")
+        try await press(124, NSRightArrowFunctionKey, [.function, .numericPad], asKeyEquivalent: true, in: window)
+        try await press(123, NSLeftArrowFunctionKey, [.function, .numericPad], asKeyEquivalent: true, in: window)
+        try await press(53, 0x1B, asKeyEquivalent: true, in: window)
         #expect(try await page.evaluateJavaScript("seen") as? Int == 3)
         #expect(window.beeps == 0)
         window.close()
@@ -60,7 +73,8 @@ struct ArrowBeepTests {
     @Test func unknownShortcutsStillBeep() async throws {
         let (window, _) = try await page("<body style='overflow:hidden'></body>")
         try await press(38, Int(Character("j").asciiValue!), .command, in: window)
-        #expect(window.beeps == 1)
+        try await press(38, Int(Character("j").asciiValue!), .command, asKeyEquivalent: true, in: window)
+        #expect(window.beeps == 2)
         window.close()
     }
 }
