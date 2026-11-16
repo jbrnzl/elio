@@ -3,6 +3,15 @@ import Testing
 import WebKit
 @testable import Elio
 
+// Kept in memory: a named suite leaves an empty file in ~/Library/Preferences at every run.
+private final class MemoryDefaults: UserDefaults {
+    nonisolated(unsafe) private var values: [String: Any] = [:]
+
+    override func object(forKey defaultName: String) -> Any? { values[defaultName] }
+    override func stringArray(forKey defaultName: String) -> [String]? { values[defaultName] as? [String] }
+    override func set(_ value: Any?, forKey defaultName: String) { values[defaultName] = value }
+}
+
 @MainActor
 @Suite(.serialized)
 struct ExternalAppsTests {
@@ -10,13 +19,9 @@ struct ExternalAppsTests {
     private let app = URL(fileURLWithPath: "/Applications/zoom.us.app")
 
     private func withDefaults<T>(_ body: () async throws -> T) async rethrows -> T {
-        let name = "ElioTests-external-\(UUID().uuidString)"
         let saved = ExternalApps.defaults
-        ExternalApps.defaults = UserDefaults(suiteName: name)!
-        defer {
-            ExternalApps.defaults.removePersistentDomain(forName: name)
-            ExternalApps.defaults = saved
-        }
+        ExternalApps.defaults = MemoryDefaults()
+        defer { ExternalApps.defaults = saved }
         return try await body()
     }
 
