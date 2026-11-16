@@ -46,7 +46,10 @@ extension Store {
         return items + threads
     }
 
-    var sidebarVisible: Bool { sidebarPinned || pointerAtLeftEdge || sidebarHovered || downloadsOpen }
+    // Pinned, the sidebar holds the downloads; otherwise the bar over the page does, when it is there.
+    var downloadsInBar: Bool { !sidebarPinned && !barInSidebar && !showFils && peek == nil }
+
+    var sidebarVisible: Bool { sidebarPinned || pointerAtLeftEdge || sidebarHovered || (downloadsOpen && !downloadsInBar) }
 
     func toggleDownloads() {
         downloadsOpen.toggle()

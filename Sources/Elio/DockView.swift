@@ -140,6 +140,7 @@ private struct BarLeading: View {
 
 private struct AddressPill: View {
     @Environment(Store.self) private var store
+    @State private var hover = false
 
     var body: some View {
         let session = store.activeSession
@@ -162,6 +163,9 @@ private struct AddressPill: View {
             }
             .buttonStyle(.plain)
             .help(store.activeFil?.title ?? "")
+            .overlay(alignment: .trailing) {
+                if hover, session?.url != nil { CopyLinkButton().transition(.opacity) }
+            }
             Button {
                 if session?.isLoading == true { session?.webView.stopLoading() } else { session?.webView.reload() }
             } label: {
@@ -176,6 +180,21 @@ private struct AddressPill: View {
         .frame(height: 36)
         .overlay(alignment: .bottom) { LoadingLine(session: session).padding(.horizontal, 16) }
         .glassEffect(.regular.interactive(), in: .capsule)
+        .onHover { hover = $0 }
+        .animation(.easeOut(duration: 0.15), value: hover)
+    }
+}
+
+// Comes up on the address while the pointer is over it.
+struct CopyLinkButton: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        Button { store.copyURL() } label: {
+            Image(systemName: "link").font(.system(size: 12, weight: .medium))
+        }
+        .buttonStyle(IconButtonStyle(width: 30, height: 28))
+        .help("Copier le lien (⇧⌘C)")
     }
 }
 
@@ -184,7 +203,7 @@ private struct BarTrailing: View {
 
     var body: some View {
         HStack(spacing: 2) {
-            DownloadsButton()
+            if store.downloadsInBar { DownloadsButton() }
             if store.extensions.enabled.isEmpty {
                 Button { store.extensions.showManager() } label: {
                     GlyphIcon(glyph: .puzzle)

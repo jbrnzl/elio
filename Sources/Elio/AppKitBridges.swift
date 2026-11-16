@@ -302,6 +302,10 @@ final class EventMonitor {
                     }
                     return true
                 }
+                if store.sidebarMenuOpen && code == 53 {
+                    store.sidebarMenuOpen = false
+                    return true
+                }
                 if store.peek != nil && !store.coucheVisible {
                     if code == 53 || (flags == .command && key == "w") {
                         store.closePeek()

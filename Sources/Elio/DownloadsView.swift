@@ -4,11 +4,12 @@ import UniformTypeIdentifiers
 
 struct DownloadsButton: View {
     @Environment(Store.self) private var store
+    var inSidebar = false
 
     var body: some View {
         @Bindable var store = store
         let downloads = store.downloads
-        Button { store.toggleDownloads() } label: {
+        let button = Button { store.toggleDownloads() } label: {
             ZStack {
                 if let progress = downloads.overallProgress {
                     Circle()
@@ -27,10 +28,19 @@ struct DownloadsButton: View {
                 }
             }
             .frame(width: 18, height: 18)
+            .frame(width: inSidebar ? 36 : nil, height: inSidebar ? 36 : nil)
+            .background { if inSidebar { SidebarGlass(shape: .circle) } }
+            .contentShape(.rect)
         }
-        .buttonStyle(IconButtonStyle(width: 30, height: 28))
+        Group {
+            if inSidebar {
+                button.buttonStyle(.plain)
+            } else {
+                button.buttonStyle(IconButtonStyle(width: 30, height: 28))
+            }
+        }
         .help("Téléchargements (⇧⌘J)")
-        .popover(isPresented: $store.downloadsOpen, arrowEdge: .top) {
+        .popover(isPresented: $store.downloadsOpen, arrowEdge: inSidebar ? .bottom : .top) {
             DownloadsList(downloads: downloads)
         }
     }

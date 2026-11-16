@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-private let sidebarEdge: CGFloat = 8
+let sidebarEdge: CGFloat = 8
 private let rowInset: CGFloat = 10
 private let rowSpacing: CGFloat = 13
 private let rowHeight: CGFloat = 36
@@ -20,79 +20,84 @@ struct SidebarView: View {
                 favoritesGrid
             }
             ZStack(alignment: .bottom) {
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 4) {
-                            ForEach(store.sidebarEntries) { entry in
-                                switch entry {
-                                case .pin(let fil):
-                                    ItemRow(fil: fil).id(fil.id)
-                                case .folder(let folder, let pins):
-                                    FolderSection(folder: folder, pins: pins).id(folder.id)
-                                }
-                            }
-                            if store.sidebarEntries.isEmpty && !store.isPrivate && drag.dragged != nil {
-                                Text("Glisse un onglet ici pour l’épingler")
-                                    .font(.system(size: 12))
-                                    .foregroundStyle(.tertiary)
-                                    .lineLimit(1)
-                                    .padding(.horizontal, rowInset)
-                                    .frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
-                                    .background(.primary.opacity(drag.hovered == .pins ? 0.07 : 0), in: .rect(cornerRadius: 7))
-                                    .dropZone(.pins, drag: drag)
-                            }
-                            // The line under the pins runs from edge to edge; a space without pins starts at « Nouveau fil ».
-                            Divider()
-                                .padding(.horizontal, -sidebarEdge)
-                                .opacity(store.sidebarEntries.isEmpty ? 0 : 1)
-                                .frame(height: store.sidebarEntries.isEmpty ? 0 : 13)
-                                .frame(maxWidth: .infinity)
-                                .background(.primary.opacity(drag.dragged != nil && drag.hovered == .threads ? 0.07 : 0), in: .rect(cornerRadius: 7))
-                                .dropZone(.threads, drag: drag)
-                            Button { store.toggleCouche(.newFil) } label: {
-                                HStack(spacing: rowSpacing) {
-                                    Image(systemName: "plus")
-                                        .font(.system(size: 16, weight: .light))
-                                        .frame(width: 16)
-                                    Text("Nouveau fil")
-                                }
-                                .font(rowFont)
-                                .foregroundStyle(.primary.opacity(0.78))
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.horizontal, rowInset)
-                                .frame(height: rowHeight)
-                                .contentShape(.rect)
-                            }
-                            .buttonStyle(RowButtonStyle())
-                            ForEach(store.threads) {
-                                ItemRow(fil: $0).id($0.id)
-                                    // A new fil slides out from under the row above it, as the glass does.
-                                    .transition(.asymmetric(insertion: .offset(y: -(rowHeight + 4)), removal: .opacity))
-                            }
-                        }
-                        .backgroundPreferenceValue(ActiveRowBounds.self) { rows in
-                            GeometryReader { proxy in
-                                if let id = store.activeID, let anchor = rows[id] {
-                                    let row = proxy[anchor]
-                                    GlassPane(radius: rowRadius, tint: store.activeSpace?.tint)
-                                        .frame(width: row.width, height: row.height)
-                                        .offset(x: row.minX, y: row.minY)
-                                        .animation(rowGlide, value: id)
-                                }
-                            }
-                        }
-                        .animation(rowGlide, value: store.activeID)
-                        .padding(.horizontal, sidebarEdge)
-                        .padding(.bottom, footRoom)
+                VStack(alignment: .leading, spacing: 4) {
+                    if !store.isPrivate, store.spaces.count > 1, let space = store.activeSpace {
+                        SpaceTitle(space: space)
                     }
-                    .scrollIndicators(.never)
-                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(SidebarDrag.space)) } action: { drag.listFrame = $0 }
-                    // Opening the sidebar lands on the current tab, and it stays in view as tabs change.
-                    .onAppear { reveal(in: proxy, anchor: .center) }
-                    .onChange(of: store.activeID) { old, _ in
-                        // Closing the current tab hands over to another one: the list keeps its place.
-                        if let old, !store.awake.contains(old) { return }
-                        withAnimation(.snappy(duration: 0.25)) { reveal(in: proxy, anchor: nil) }
+                    ScrollViewReader { proxy in
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 4) {
+                                ForEach(store.sidebarEntries) { entry in
+                                    switch entry {
+                                    case .pin(let fil):
+                                        ItemRow(fil: fil).id(fil.id)
+                                    case .folder(let folder, let pins):
+                                        FolderSection(folder: folder, pins: pins).id(folder.id)
+                                    }
+                                }
+                                if store.sidebarEntries.isEmpty && !store.isPrivate && drag.dragged != nil {
+                                    Text("Glisse un onglet ici pour l’épingler")
+                                        .font(.system(size: 12))
+                                        .foregroundStyle(.tertiary)
+                                        .lineLimit(1)
+                                        .padding(.horizontal, rowInset)
+                                        .frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
+                                        .background(.primary.opacity(drag.hovered == .pins ? 0.07 : 0), in: .rect(cornerRadius: 7))
+                                        .dropZone(.pins, drag: drag)
+                                }
+                                // The line under the pins runs from edge to edge; a space without pins starts at « Nouveau fil ».
+                                Divider()
+                                    .padding(.horizontal, -sidebarEdge)
+                                    .opacity(store.sidebarEntries.isEmpty ? 0 : 1)
+                                    .frame(height: store.sidebarEntries.isEmpty ? 0 : 13)
+                                    .frame(maxWidth: .infinity)
+                                    .background(.primary.opacity(drag.dragged != nil && drag.hovered == .threads ? 0.07 : 0), in: .rect(cornerRadius: 7))
+                                    .dropZone(.threads, drag: drag)
+                                Button { store.toggleCouche(.newFil) } label: {
+                                    HStack(spacing: rowSpacing) {
+                                        Image(systemName: "plus")
+                                            .font(.system(size: 16, weight: .light))
+                                            .frame(width: 16)
+                                        Text("Nouveau fil")
+                                    }
+                                    .font(rowFont)
+                                    .foregroundStyle(.primary.opacity(0.78))
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.horizontal, rowInset)
+                                    .frame(height: rowHeight)
+                                    .contentShape(.rect)
+                                }
+                                .buttonStyle(RowButtonStyle())
+                                ForEach(store.threads) {
+                                    ItemRow(fil: $0).id($0.id)
+                                        // A new fil slides out from under the row above it, as the glass does.
+                                        .transition(.asymmetric(insertion: .offset(y: -(rowHeight + 4)), removal: .opacity))
+                                }
+                            }
+                            .backgroundPreferenceValue(ActiveRowBounds.self) { rows in
+                                GeometryReader { proxy in
+                                    if let id = store.activeID, let anchor = rows[id] {
+                                        let row = proxy[anchor]
+                                        GlassPane(radius: rowRadius, tint: store.activeSpace?.tint)
+                                            .frame(width: row.width, height: row.height)
+                                            .offset(x: row.minX, y: row.minY)
+                                            .animation(rowGlide, value: id)
+                                    }
+                                }
+                            }
+                            .animation(rowGlide, value: store.activeID)
+                            .padding(.horizontal, sidebarEdge)
+                            .padding(.bottom, footRoom)
+                        }
+                        .scrollIndicators(.never)
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(SidebarDrag.space)) } action: { drag.listFrame = $0 }
+                        // Opening the sidebar lands on the current tab, and it stays in view as tabs change.
+                        .onAppear { reveal(in: proxy, anchor: .center) }
+                        .onChange(of: store.activeID) { old, _ in
+                            // Closing the current tab hands over to another one: the list keeps its place.
+                            if let old, !store.awake.contains(old) { return }
+                            withAnimation(.snappy(duration: 0.25)) { reveal(in: proxy, anchor: nil) }
+                        }
                     }
                 }
                 // Each space is a page: the one you leave slides out as the next one slides in.
@@ -116,6 +121,16 @@ struct SidebarView: View {
         }
         // The list makes room for the media bar at the bar's pace, rather than losing its bottom at once.
         .animation(.smooth(duration: 0.3), value: store.mediaBarFil(at: .now))
+        .overlay(alignment: .bottomLeading) {
+            if store.sidebarMenuOpen {
+                SidebarMenu()
+                    .padding(.leading, sidebarEdge)
+                    .padding(.bottom, 44)
+                    .transition(.scale(scale: 0.86, anchor: .bottomLeading).combined(with: .opacity))
+            }
+        }
+        .animation(.spring(duration: 0.28, bounce: 0.18), value: store.sidebarMenuOpen)
+        .onDisappear { store.sidebarMenuOpen = false }
         // Drawn over the whole sidebar, its point right above the space just clicked.
         .overlayPreferenceValue(SpaceButtonAnchors.self) { anchors in
             GeometryReader { proxy in
@@ -250,7 +265,7 @@ struct SidebarView: View {
         .padding(.horizontal, sidebarEdge)
     }
 
-    // The space you are in on the left, one dot per space in the middle, what you closed on the right.
+    // The space you are in on the left, one dot per space in the middle, the downloads on the right.
     private var bottomBar: some View {
         ZStack {
             if !store.isPrivate, store.spaces.count > 1 {
@@ -270,11 +285,7 @@ struct SidebarView: View {
             }
             HStack(spacing: 6) {
                 if !store.isPrivate, let space = store.activeSpace {
-                    Menu {
-                        SpaceMenu(space: space)
-                        Divider()
-                        Button("Un bug, une idée ? Écris-moi") { store.feedback = .bug }
-                    } label: {
+                    Button { store.sidebarMenuOpen.toggle() } label: {
                         Text(space.emoji ?? String(space.name.prefix(1)))
                             .font(.system(size: 17, weight: .semibold))
                             .frame(width: 36, height: 36)
@@ -282,40 +293,12 @@ struct SidebarView: View {
                             .id(space.id)
                             .transition(.blurReplace)
                     }
-                    .menuStyle(.button)
-                    .menuIndicator(.hidden)
                     .buttonStyle(.plain)
-                    .fixedSize()
+                    .contextMenu { SpaceMenu(space: space) }
                     .help(space.name)
                 }
                 Spacer(minLength: 0)
-                // The bar over the page holds the downloads; without it they come here.
-                if store.barInSidebar || store.showFils || store.peek != nil, !store.downloads.items.isEmpty || store.downloadsOpen {
-                    DownloadsButton()
-                }
-                if !store.isPrivate {
-                    Menu {
-                        let closed = store.fils.filter { $0.archived && $0.spaceID == store.activeSpaceID }.suffix(12).reversed()
-                        if closed.isEmpty {
-                            Text("Aucun fil fermé dans cet espace")
-                        }
-                        ForEach(Array(closed)) { fil in
-                            Button(fil.title) { store.select(fil.id) }
-                        }
-                        Divider()
-                        Button("Frise du temps") { store.openFrise() }
-                    } label: {
-                        Image(systemName: "archivebox")
-                            .font(.system(size: 16))
-                            .frame(width: 36, height: 36)
-                            .background(SidebarGlass(shape: .circle))
-                    }
-                    .menuStyle(.button)
-                    .menuIndicator(.hidden)
-                    .buttonStyle(.plain)
-                    .fixedSize()
-                    .help("Fils fermés")
-                }
+                if !store.downloadsInBar { DownloadsButton(inSidebar: true) }
             }
         }
         .padding(.horizontal, sidebarEdge)
@@ -361,6 +344,7 @@ private struct GlassButton: View {
 // The address, the extensions and the page's actions, when the bar lives in the sidebar.
 private struct SidebarAddress: View {
     @Environment(Store.self) private var store
+    @State private var hover = false
 
     var body: some View {
         let session = store.activeSession
@@ -374,6 +358,9 @@ private struct SidebarAddress: View {
             }
             .buttonStyle(.plain)
             .help(store.activeFil?.title ?? "")
+            .overlay(alignment: .trailing) {
+                if hover, session?.url != nil { CopyLinkButton().transition(.opacity) }
+            }
             ForEach(store.extensions.enabled, id: \.uniqueIdentifier) { context in
                 ExtensionButton(extensions: store.extensions, context: context)
                     .buttonStyle(IconButtonStyle(width: 30, height: 28))
@@ -393,6 +380,40 @@ private struct SidebarAddress: View {
         .frame(height: rowHeight)
         .background(.white.opacity(0.055), in: .rect(cornerRadius: 14, style: .continuous))
         .overlay(alignment: .bottom) { LoadingLine(session: session).padding(.horizontal, 14) }
+        .onHover { hover = $0 }
+        .animation(.easeOut(duration: 0.15), value: hover)
+    }
+}
+
+// Says which space the list below belongs to, and slides with it.
+private struct SpaceTitle: View {
+    let space: Space
+    @State private var hover = false
+
+    var body: some View {
+        HStack(spacing: 7) {
+            if let emoji = space.emoji { Text(emoji) }
+            Text(space.name).lineLimit(1)
+            Spacer(minLength: 4)
+            Menu { SpaceMenu(space: space, showsGeneral: false) } label: {
+                Image(systemName: "ellipsis")
+            }
+            .menuStyle(.button)
+            .menuIndicator(.hidden)
+            .buttonStyle(IconButtonStyle(width: 24, height: 22))
+            .fixedSize()
+            .opacity(hover ? 1 : 0)
+            .help("Configurer l’espace")
+        }
+        .font(.system(size: 12, weight: .semibold))
+        .foregroundStyle(.primary.opacity(0.6))
+        .padding(.leading, sidebarEdge + rowInset)
+        .padding(.trailing, sidebarEdge + 4)
+        .frame(height: 24)
+        .contentShape(.rect)
+        .onHover { hover = $0 }
+        .animation(.easeOut(duration: 0.15), value: hover)
+        .contextMenu { SpaceMenu(space: space, showsGeneral: false) }
     }
 }
 

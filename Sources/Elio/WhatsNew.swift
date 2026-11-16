@@ -1,0 +1,93 @@
+import SwiftUI
+
+struct ReleaseNotes: Identifiable {
+    let version: String
+    let items: [String]
+
+    var id: String { version }
+}
+
+// What changed, newest first. Add the next version's entry before running release.sh.
+enum WhatsNew {
+    static let releases = [
+        ReleaseNotes(version: "0.26", items: [
+            "Nouvelle fenêtre : la page est une carte à côté d’une barre latérale en verre sombre.",
+            "La barre d’adresse se place toute seule : dans la barre latérale quand elle est accrochée, au-dessus de la page sinon.",
+            "Un menu en bas à gauche pour les fenêtres, les espaces, la frise du temps et les réglages.",
+            "Les téléchargements sont en bas à droite de la barre latérale.",
+            "Un fil rouvert retombe sur son adresse exacte, même sur les sites qui changent de page sans recharger.",
+            "Plus de bip quand une page n’utilise pas les flèches du clavier.",
+        ]),
+        ReleaseNotes(version: "0.25", items: [
+            "Les liens faits pour une app du Mac (Zoom, Spotify…) lui sont passés, après t’avoir demandé.",
+            "Une page t’explique quand le bloqueur de contenu arrête un chargement.",
+            "La couche ne met une action en premier que si tu tapes sa commande.",
+            "La liste de la barre latérale fait de la place à la barre média sans sauter.",
+        ]),
+        ReleaseNotes(version: "0.24", items: [
+            "Une barre média en bas de la barre latérale : pause, piste précédente et suivante.",
+            "L’image dans l’image démarre toute seule pour une vidéo qui joue avec du son.",
+            "Les PDF s’ouvrent dans le fil au lieu d’être téléchargés.",
+            "⌘Z et ⇧⌘Z annulent et rétablissent les actions de la barre latérale.",
+        ]),
+        ReleaseNotes(version: "0.23", items: [
+            "Les fils ouverts restent chargés et reviennent avec leur historique.",
+            "Une épingle fermée revient à sa page et à son titre.",
+            "Un lien venu d’une autre app n’ouvre plus de fenêtre vide.",
+        ]),
+    ]
+
+    static var current: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "" }
+
+    // Notes written ahead of a release that this copy does not run yet.
+    static func isUpcoming(_ version: String, current: String) -> Bool {
+        !current.isEmpty && version.compare(current, options: .numeric) == .orderedDescending
+    }
+}
+
+struct WhatsNewView: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Nouveautés")
+                .font(.system(size: 17, weight: .semibold))
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    ForEach(WhatsNew.releases) { release in
+                        VStack(alignment: .leading, spacing: 7) {
+                            HStack(spacing: 8) {
+                                Text("Elio \(release.version)")
+                                    .font(.system(size: 13, weight: .semibold))
+                                if WhatsNew.isUpcoming(release.version, current: WhatsNew.current) {
+                                    Text("Bientôt")
+                                        .font(.system(size: 11, weight: .medium))
+                                        .foregroundStyle(.secondary)
+                                        .padding(.horizontal, 7)
+                                        .padding(.vertical, 2)
+                                        .background(.primary.opacity(0.07), in: .capsule)
+                                }
+                            }
+                            ForEach(release.items, id: \.self) { item in
+                                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                    Text("•").foregroundStyle(.tertiary)
+                                    Text(item).fixedSize(horizontal: false, vertical: true)
+                                }
+                                .font(.system(size: 13))
+                            }
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .scrollIndicators(.never)
+            HStack {
+                Spacer()
+                Button("OK") { dismiss() }
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20)
+        .frame(width: 440, height: 460)
+    }
+}

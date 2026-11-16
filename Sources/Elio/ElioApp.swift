@@ -299,6 +299,7 @@ struct ElioCommands: Commands {
         CommandGroup(replacing: .help) {
             if let store {
                 Button("Visite guidée") { store.startOnboarding() }
+                Button("Nouveautés") { store.whatsNewShown = true }
                 Divider()
                 Button("Signaler un bug…") { store.feedback = .bug }
                 Button("Proposer une idée…") { store.feedback = .idea }

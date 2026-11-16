@@ -58,6 +58,7 @@ final class Store {
     var answer: AnswerModel?
     var toast: Toast?
     var feedback: FeedbackKind?
+    var whatsNewShown = false
     @ObservationIgnored var feedbackContext: FeedbackContext?
     var extensions: WebExtensions { library.extensions }
     private var crashedHosts: Set<String> {
@@ -132,6 +133,7 @@ final class Store {
     var windowButtons = (center: CGFloat(16), trailing: CGFloat(69))
     var sidebarHovered = false
     var downloadsOpen = false
+    var sidebarMenuOpen = false
     var findVisible = false
     var findQuery = ""
     var findNoMatch = false
@@ -558,7 +560,7 @@ final class Store {
                 return
             }
             UserDefaults.standard.set(true, forKey: "feedbackAnnounced")
-            showToast("Un bug, une idée ? Écris-moi depuis la coccinelle en bas de la barre latérale.", actionTitle: "Essayer",
+            showToast("Un bug, une idée ? Écris-moi depuis le menu en bas de la barre latérale.", actionTitle: "Essayer",
                       for: .seconds(10)) { [weak self] in self?.feedback = .bug }
         }
     }

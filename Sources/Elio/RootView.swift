@@ -250,6 +250,7 @@ struct RootView: View {
         .sheet(item: Bindable(store).feedback, onDismiss: { store.feedbackContext = nil }) {
             FeedbackView(kind: $0, context: store.feedbackContext).environment(store)
         }
+        .sheet(isPresented: Bindable(store).whatsNewShown) { WhatsNewView() }
         .onChange(of: store.activeID) { previous, _ in
             store.scrolledAway = false
             if let peek = store.peek, peek.sourceID != store.activeID, peek.sourceID != store.split?.otherID { store.closePeek() }
