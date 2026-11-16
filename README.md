@@ -4,7 +4,7 @@ A frameless macOS web browser. No tabs, no address bar: the page fills the windo
 
 ## v0.1
 
-- **Frameless page**: the web view fills the window; a small glass bar at the top shows the current thread and hides while you read (move the pointer to the top of the page to bring it back). Drag the window from its top-left corner.
+- **Page and bar**: the page is a card beside a dark glass sidebar. A bar across its top holds the sidebar button, back, the address (click it to edit), reload, downloads, extensions and the space. It folds into a thin strip with the site's name when you scroll down, and comes back when you scroll up or move the pointer to the top. Drag the window from the bar's empty space or the top of the sidebar. While the sidebar stays open the bar lives in it instead: its buttons sit beside the window's, the address and extensions in a field under them, and nothing covers the page. Espaces › Barre d’adresse keeps it in one place (over the page, or in the sidebar) or leaves it automatic; `⇧⌘B` flips it.
 - **Intent layer** (`⌘K` / `⌘L`): one field to open an address, search, find a page you already visited in any thread, or start a new thread. It never opens empty: without typing, it suggests pages from the current thread.
 - **Threads** (`fils`) replace tabs. Each thread keeps its own web view and history, and is saved between launches.
 - **Threads view** (`⇧⌘F`, or pinch on the trackpad): the page shrinks into its card among your other threads.
@@ -23,7 +23,8 @@ A frameless macOS web browser. No tabs, no address bar: the page fills the windo
 - **Arc import** (File › Importer depuis Arc, or type « arc » in the intent layer): copies spaces, pinned tabs, folders, favorites and Arc's per-space profiles. Arc is never modified; running it again only adds what is missing.
 - **Split view** (`⌥⌘N`): two threads side by side, each a live page, with a draggable divider (double-click it to go back to half and half). Start it from Présentation › Vue partagée, by dragging a fil from the sidebar onto the left or right half of the page, with `⌥⌘`-click on a link, « Ouvrir en vue partagée » in a sidebar row's menu, or `⌥↩` on a row of the intent layer. Click a page to focus it: the dock, find in page, zoom and shortcuts follow the focused side. The bar sits over the focused side and has a button to swap the sides; each page has a small close button in its top corner. The split comes back after a relaunch.
 - **Picture in picture** (`⌥⌘P`, Page › « Image dans l’image », or the intent layer): the page's main video floats above your windows. A video playing in a fil you leave goes into picture in picture by itself and comes back into the page when you return (Settings › Général to turn it off). The sites' own picture-in-picture buttons work too.
-- **Sidebar**: shows up when the pointer touches the left edge, or stays open with `⌘S`.
+- **Sidebar**: shows up when the pointer touches the left edge, or stays open with `⌘S`. Favorites are tiles across its top, then pins, then threads. At the bottom: the space you are in (its menu renames it, changes its icon or color), one dot per space, and the threads closed in this space. Switching space slides its rows out and the next space's in.
+- **Link preview**: a link opened as a preview shows in a card over the dimmed page, with its site's name on top; the buttons beside it close it (also Escape, a click outside or a pinch) or open it in a new thread.
 - **Browser basics**: file uploads, downloads to `~/Downloads`, page dialogs (alert, confirm, prompt), camera and microphone (asked per site), find in page, zoom, full-screen video, sign-in popups.
 - **Media indicators**: a fil's row shows when its page plays sound, or uses the camera (green) or microphone (orange); a closed folder shows it too. On hover, the icon mutes the sound or pauses the camera or microphone. A fil using the camera or microphone never goes to sleep. Sound made with Web Audio is not detected or muted.
 - **Closing unused fils**: a thread you have not looked at for 12 hours closes by itself (Settings › Général: 12 h, 24 h, 7 days, 30 days or never). Pins, favorites, the fils on screen or in split view, and fils playing sound, using the camera or microphone, or in picture in picture stay open. A toast offers to reopen them.
@@ -38,6 +39,7 @@ A frameless macOS web browser. No tabs, no address bar: the page fills the windo
 | `⌘K` / `⌘L` | Intent layer |
 | `⌘T` | Intent layer, with the same rows as `⌘L`; what opens a page opens it in a new thread |
 | `⌘S` | Keep the sidebar open |
+| `⇧⌘B` | Address bar over the page or in the sidebar |
 | `⌘D` | Pin or unpin the page |
 | `⌘W` | Close the thread (pins go to sleep); in split view, the other side fills the window |
 | `⌘1`…`⌘9` | Open favorite or pin 1 to 9 |

@@ -17,6 +17,17 @@ struct RootView: View {
     // Floating panels center on the page, not on the window, while the sidebar is pinned beside it.
     private var pageInset: CGFloat { store.sidebarPinned && store.sidebarVisible && !store.showFrise ? store.sidebarWidth : 0 }
 
+    private var split: Bool { store.splitPartner != nil }
+
+    // Alone, the page runs to the window's edges with the bar over it; in split view the bar sits above the two pages.
+    private var pageInsets: EdgeInsets {
+        let top = !split ? 0 : store.barInSidebar ? (docked ? 8 : 0) : TopDock.height
+        guard docked else { return EdgeInsets(top: top, leading: 0, bottom: 1, trailing: 0) }
+        return EdgeInsets(top: top, leading: store.sidebarWidth, bottom: split ? 8 : 0, trailing: split ? 8 : 0)
+    }
+
+    private var pageRadius: CGFloat { docked ? (split ? 10 : TopDock.pageRadius) : 0 }
+
     var body: some View {
         ZStack {
             SidebarMaterial()
@@ -24,6 +35,7 @@ struct RootView: View {
             Group {
                 // The active space's color tints the frame around the page, like Arc.
                 SpaceFill(space: store.activeSpace, opacity: 0.16, base: true)
+                    .environment(\.colorScheme, .dark)
                     .animation(.easeInOut(duration: 0.3), value: store.activeSpaceID)
                 Color(nsColor: .windowBackgroundColor)
                     .opacity(docked ? 0 : 1)
@@ -36,7 +48,7 @@ struct RootView: View {
                         if let partner = store.splitPartner, let split = store.split {
                             SplitPages(focused: session, partner: partner, split: split, docked: docked)
                         } else {
-                            PageView(session: session, cornerRadius: docked ? 10 : 0)
+                            PageView(session: session, cornerRadius: pageRadius, underBar: true)
                                 .id(session.filID)
                         }
                     }
@@ -46,15 +58,16 @@ struct RootView: View {
                     EmptyStart()
                 }
             }
+            .transaction { if $0.promotingPeek { $0.animation = nil } }
             // The web view rounds its own layer: a SwiftUI clip mask keeps its old size when the page grows back.
             .background {
-                RoundedRectangle(cornerRadius: docked ? 10 : 0, style: .continuous)
+                TopDock.pageShape(radius: pageRadius, leadingOnly: true)
                     .fill(Color(nsColor: .windowBackgroundColor))
                     .shadow(color: .black.opacity(docked ? 0.16 : 0), radius: 5, y: 1)
                     .opacity(store.splitPartner == nil ? 1 : 0)
             }
             // So would the page covering the whole window: it stops 1 pt short, over its own color.
-            .padding(docked ? EdgeInsets(top: 8, leading: store.sidebarWidth, bottom: 8, trailing: 8) : EdgeInsets(top: 0, leading: 0, bottom: 1, trailing: 0))
+            .padding(pageInsets)
             .background(alignment: .bottom) {
                 if !docked, let session = store.activeSession {
                     Color(nsColor: session.pageColor)
@@ -112,15 +125,16 @@ struct RootView: View {
                 .padding(.horizontal, 12)
                 .padding(.bottom, 14)
 
-                if !store.showFils {
-                    TopDock(docked: docked)
+                if !store.showFils && store.peek == nil && !store.barInSidebar {
+                    TopDock(docked: docked, insets: EdgeInsets(top: 0, leading: pageInsets.leading, bottom: 0, trailing: pageInsets.trailing))
+                        .transition(.opacity.combined(with: .offset(y: -TopDock.height)))
                 }
             }
 
             let logins = LoginAssistant.shared
             if logins.offer != nil || logins.saveOffer != nil, !store.showFils, !store.showFrise, !store.coucheVisible {
                 StaysPut { LoginOfferPill(assistant: logins).environment(store) }
-                    .padding(.top, (docked ? 22 : 14) + (store.dockShown && !store.showFils ? 44 : 0))
+                    .padding(.top, 10 + (store.showFils ? 0 : split && !store.barInSidebar ? TopDock.height : store.barHeight))
                     .padding(.leading, pageInset)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                     .transition(.move(edge: .top).combined(with: .opacity))
@@ -221,14 +235,6 @@ struct RootView: View {
         .background(WindowButtonsFrame { center, trailing in
             if store.windowButtons != (center, trailing) { store.windowButtons = (center, trailing) }
         })
-        .overlay(alignment: .top) {
-            if docked {
-                WindowDragArea()
-                    .frame(height: 8)
-                    .padding(.leading, store.sidebarWidth)
-                    .ignoresSafeArea()
-            }
-        }
         .background(OpeningTrigger(store: store))
         .background(WindowReader { window in
             store.window = window
@@ -245,6 +251,7 @@ struct RootView: View {
             FeedbackView(kind: $0, context: store.feedbackContext).environment(store)
         }
         .onChange(of: store.activeID) { previous, _ in
+            store.scrolledAway = false
             if let peek = store.peek, peek.sourceID != store.activeID, peek.sourceID != store.split?.otherID { store.closePeek() }
             LoginAssistant.shared.dismiss()
             if !store.isPrivate { store.extensions.activeChanged(in: store, from: previous) }

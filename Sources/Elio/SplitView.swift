@@ -171,16 +171,21 @@ struct PageView: View {
     let session: FilSession
     var cornerRadius: CGFloat = 0
     var focused = true
+    // Alone on screen, the page runs under the bar and to the window's edges.
+    var underBar = false
+
+    private var shape: UnevenRoundedRectangle { TopDock.pageShape(radius: cornerRadius, leadingOnly: underBar) }
+    private var barHeight: CGFloat { underBar ? store.barHeight : 0 }
 
     var body: some View {
         ZStack {
-            WebContainer(webView: session.webView, cornerRadius: cornerRadius)
+            WebContainer(webView: session.webView, cornerRadius: cornerRadius, leadingCornersOnly: underBar, topInset: barHeight)
             if session.waking, let image = store.snapshots[session.filID] {
                 Image(nsImage: image)
                     .resizable()
                     .aspectRatio(contentMode: .fill)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                    .clipShape(.rect(cornerRadius: cornerRadius))
+                    .clipShape(shape)
                     .allowsHitTesting(false)
                     .transition(.opacity)
             }
@@ -192,10 +197,10 @@ struct PageView: View {
                 LoadErrorView(session: session, error: error).transition(.opacity)
             }
             ReaderOverlay(session: session)
-                .clipShape(.rect(cornerRadius: cornerRadius))
+                .clipShape(shape)
             if focused && store.findVisible && !store.showFils && !store.showFrise {
                 StaysPut { FindBar().environment(store) }
-                    .padding(.top, 14)
+                    .padding(.top, barHeight + 14)
                     .padding(.trailing, 16)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                     .transition(.move(edge: .top).combined(with: .opacity))
@@ -221,7 +226,7 @@ struct SplitPages: View {
     @State private var monitors: [Any] = []
 
     private static let gap = Split.gap
-    private var radius: CGFloat { docked ? 10 : 0 }
+    private var radius: CGFloat { 10 }
 
     var body: some View {
         GeometryReader { proxy in

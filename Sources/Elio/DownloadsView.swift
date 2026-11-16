@@ -19,9 +19,12 @@ struct DownloadsButton: View {
                         .rotationEffect(.degrees(-90))
                         .animation(.easeOut(duration: 0.3), value: progress)
                 }
-                Image(systemName: downloads.isRunning ? "arrow.down" : "arrow.down.circle")
-                    .font(.system(size: downloads.isRunning ? 10 : 14, weight: downloads.isRunning ? .semibold : .regular))
-                    .foregroundStyle(downloads.isRunning ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+                if downloads.isRunning {
+                    Image(systemName: "arrow.down")
+                        .font(.system(size: 10, weight: .semibold))
+                } else {
+                    GlyphIcon(glyph: .download)
+                }
             }
             .frame(width: 18, height: 18)
         }

@@ -24,105 +24,42 @@ struct ToastView: View {
     }
 }
 
+// The threads view keeps its own small bar at the bottom.
 struct DockView: View {
     @Environment(Store.self) private var store
 
     var body: some View {
         HStack(spacing: 6) {
-            if store.showFils {
-                Button { store.toggleCouche(.newFil) } label: {
-                    Label("Nouveau fil", systemImage: "plus")
-                }
-                Text("\(Store.count(store.threads.count, "fil")) · pince ou échap pour revenir")
-                    .foregroundStyle(.secondary)
-            } else if let session = store.activeSession {
-                Button { session.webView.goBack() } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 15))
-                }
-                .disabled(!session.canGoBack)
-                .help("Page précédente")
-                .buttonStyle(IconButtonStyle(width: 30, height: 26))
-                Button { session.webView.goForward() } label: {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 15))
-                }
-                .disabled(!session.canGoForward)
-                .help("Page suivante")
-                .buttonStyle(IconButtonStyle(width: 30, height: 26))
-                Button { store.editURL() } label: {
-                    HStack(spacing: 8) {
-                        Text(store.activeFil?.title ?? "")
-                            .fontWeight(.semibold)
-                        if let host = session.url?.host() {
-                            Text(host)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .lineLimit(1)
-                    .padding(.horizontal, 4)
-                    .frame(maxWidth: 380)
-                }
-                Button { store.copyURL() } label: {
-                    Image(systemName: "link")
-                        .font(.system(size: 15))
-                }
-                .help("Copier le lien de la page (⇧⌘C)")
-                .buttonStyle(IconButtonStyle(width: 30, height: 26))
-                Button { store.openFils() } label: {
-                    Image(systemName: "square.grid.2x2")
-                        .font(.system(size: 15))
-                }
-                .help("Vue des fils")
-                .buttonStyle(IconButtonStyle(width: 30, height: 26))
-                Button { store.openFrise() } label: {
-                    Image(systemName: "clock")
-                        .font(.system(size: 15))
-                }
-                .help("Frise du temps")
-                .buttonStyle(IconButtonStyle(width: 30, height: 26))
-                if store.splitPartner != nil {
-                    Button { store.swapSplitSides() } label: {
-                        Image(systemName: "arrow.left.arrow.right")
-                            .font(.system(size: 14))
-                    }
-                    .help("Échanger les côtés")
-                    .buttonStyle(IconButtonStyle(width: 30, height: 26))
-                }
-                ForEach(store.extensions.enabled, id: \.uniqueIdentifier) { context in
-                    ExtensionButton(extensions: store.extensions, context: context)
-                }
-            } else {
-                Button { store.toggleCouche(.newFil) } label: {
-                    Label("Nouveau fil", systemImage: "plus")
-                }
+            Button { store.toggleCouche(.newFil) } label: {
+                Label("Nouveau fil", systemImage: "plus")
             }
+            Text("\(Store.count(store.threads.count, "fil")) · pince ou échap pour revenir")
+                .foregroundStyle(.secondary)
         }
         .font(.system(size: 13))
         .buttonStyle(.plain)
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
-        .overlay(alignment: .bottomLeading) {
-            if let session = store.activeSession, session.isLoading, !store.showFils {
-                GeometryReader { geo in
-                    Capsule()
-                        .fill(.primary.opacity(0.45))
-                        .frame(width: max(12, geo.size.width * session.progress), height: 2)
-                        .animation(.easeOut(duration: 0.2), value: session.progress)
-                }
-                .frame(height: 2)
-                .padding(.horizontal, 14)
-                .padding(.bottom, 2)
-            }
-        }
         .glassEffect(.regular.interactive(), in: .capsule)
     }
 }
 
-// The bar sits at the top of the page, or of the focused side in split view, clear of the window buttons and the close buttons.
+// The bar runs across the top of the page, or sits above the focused side in split view.
 struct TopDock: View {
     @Environment(Store.self) private var store
+    @Environment(\.colorScheme) private var systemScheme
     let docked: Bool
+    let insets: EdgeInsets
+
+    static let height: CGFloat = 52
+    static let compactHeight: CGFloat = 24
+    // The window's own corner radius: the page's corners are the same curve.
+    static let pageRadius: CGFloat = 26
+
+    static func pageShape(radius: CGFloat, leadingOnly: Bool) -> UnevenRoundedRectangle {
+        UnevenRoundedRectangle(topLeadingRadius: radius, bottomLeadingRadius: radius, bottomTrailingRadius: leadingOnly ? 0 : radius,
+                               topTrailingRadius: leadingOnly ? 0 : radius, style: .continuous)
+    }
 
     static func lane(pageWidth: CGFloat, split: Split?, sideMargin: CGFloat) -> (midX: CGFloat, maxWidth: CGFloat) {
         guard let split else { return (pageWidth / 2, max(pageWidth - 2 * sideMargin, 0)) }
@@ -132,27 +69,245 @@ struct TopDock: View {
     }
 
     var body: some View {
+        let split = store.splitPartner == nil ? nil : store.split
+        let expanded = store.dockShown || split != nil
+        let session = store.activeSession
+        let scheme: ColorScheme = split == nil ? ((session?.pageColor ?? .windowBackgroundColor).isDark ? .dark : .light) : docked ? .dark : systemScheme
         GeometryReader { proxy in
-            let lane = Self.lane(pageWidth: proxy.size.width, split: store.splitPartner == nil ? nil : store.split,
-                                 sideMargin: docked ? 12 : store.windowButtons.trailing + 12)
-            ZStack(alignment: .top) {
-                StaysPut {
-                    Capsule()
-                        .fill(.secondary.opacity(0.35))
-                        .frame(width: 40, height: 5)
+            let pane = split?.focusedPane(in: proxy.size.width) ?? (minX: 0, width: proxy.size.width)
+            let lane = Self.lane(pageWidth: proxy.size.width, split: split, sideMargin: docked ? 0 : store.windowButtons.trailing + 4)
+            let laneInset = lane.midX - lane.maxWidth / 2 - pane.minX
+            ZStack {
+                if split == nil {
+                    ZStack {
+                        Rectangle().fill(.ultraThinMaterial)
+                        Color(nsColor: session?.pageColor ?? .windowBackgroundColor).opacity(expanded ? 0.82 : 0.55)
+                    }
+                    .overlay(alignment: .bottom) {
+                        Rectangle().fill(.primary.opacity(expanded ? 0.08 : 0)).frame(height: 0.5)
+                    }
+                    .clipShape(UnevenRoundedRectangle(topLeadingRadius: docked ? Self.pageRadius : 0, style: .continuous))
+                    .environment(\.colorScheme, scheme)
+                    .allowsHitTesting(false)
                 }
-                .padding(.top, 6)
-                .opacity(store.dockShown ? 0 : 1)
-                StaysPut { DockView().environment(store) }
-                    .padding(.top, 8)
-                    .offset(y: store.dockShown ? 0 : -60)
-                    .opacity(store.dockShown ? 1 : 0)
+                // The bar's empty space moves the window; its controls do not.
+                WindowDragArea()
+                if expanded {
+                    HStack(spacing: 8) {
+                        StaysPut { BarLeading().environment(store).environment(\.colorScheme, scheme) }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        StaysPut { AddressPill().environment(store).environment(\.colorScheme, scheme) }
+                            .frame(maxWidth: min(max(lane.maxWidth * 0.46, 200), 560))
+                            .layoutPriority(1)
+                        StaysPut { BarTrailing().environment(store).environment(\.colorScheme, scheme) }
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                    }
+                    .padding(.horizontal, laneInset + 8)
+                    .transition(.opacity)
+                } else {
+                    StaysPut { CompactBar().environment(store).environment(\.colorScheme, scheme) }
+                        .transition(.opacity)
+                }
             }
-            .frame(width: lane.maxWidth)
-            .offset(x: lane.midX - lane.maxWidth / 2)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .frame(width: pane.width, height: expanded ? Self.height : Self.compactHeight)
+            .offset(x: pane.minX)
         }
-        .padding(docked ? EdgeInsets(top: 8, leading: store.sidebarWidth, bottom: 8, trailing: 8) : EdgeInsets())
-        .animation(.spring(duration: 0.4, bounce: 0.2), value: store.dockShown)
+        .padding(insets)
+        .animation(.spring(duration: 0.35, bounce: 0.1), value: expanded)
+        .onChange(of: store.activeSession?.url) { store.scrolledAway = false }
+    }
+}
+
+private struct BarLeading: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        let session = store.activeSession
+        HStack(spacing: 8) {
+            BarButton(icon: "sidebar.left", help: store.sidebarPinned ? "Laisser la barre latérale se cacher (⌘S)" : "Garder la barre latérale ouverte (⌘S)") {
+                store.sidebarPinned.toggle()
+            }
+            HStack(spacing: 0) {
+                BarButton(icon: "chevron.left", help: "Page précédente (⌘[)", bare: true) { session?.webView.goBack() }
+                    .disabled(session?.canGoBack != true)
+                BarButton(icon: "chevron.right", help: "Page suivante (⌘])", bare: true) { session?.webView.goForward() }
+                    .disabled(session?.canGoForward != true)
+            }
+            .glassEffect(.regular.interactive(), in: .capsule)
+        }
+    }
+}
+
+private struct AddressPill: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        let session = store.activeSession
+        HStack(spacing: 0) {
+            Menu { PageActions() } label: {
+                GlyphIcon(glyph: .sliders)
+            }
+            .menuStyle(.button)
+            .menuIndicator(.hidden)
+            .buttonStyle(IconButtonStyle(width: 34, height: 28))
+            .fixedSize()
+            .help("Actions de la page")
+            Button { session == nil ? store.toggleCouche(.newFil) : store.editURL() } label: {
+                Text(session?.url?.shortHost ?? "Rechercher ou saisir une adresse")
+                    .fontWeight(.medium)
+                    .foregroundStyle(session?.url == nil ? .secondary : .primary)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .help(store.activeFil?.title ?? "")
+            Button {
+                if session?.isLoading == true { session?.webView.stopLoading() } else { session?.webView.reload() }
+            } label: {
+                Image(systemName: session?.isLoading == true ? "xmark" : "arrow.clockwise").font(.system(size: 13, weight: .medium))
+            }
+            .buttonStyle(IconButtonStyle(width: 34, height: 28))
+            .disabled(session == nil)
+            .help(session?.isLoading == true ? "Arrêter" : "Recharger (⌘R)")
+        }
+        .font(.system(size: 13))
+        .padding(.horizontal, 4)
+        .frame(height: 36)
+        .overlay(alignment: .bottom) { LoadingLine(session: session).padding(.horizontal, 16) }
+        .glassEffect(.regular.interactive(), in: .capsule)
+    }
+}
+
+private struct BarTrailing: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        HStack(spacing: 2) {
+            DownloadsButton()
+            if store.extensions.enabled.isEmpty {
+                Button { store.extensions.showManager() } label: {
+                    GlyphIcon(glyph: .puzzle)
+                }
+                .buttonStyle(IconButtonStyle(width: 30, height: 28))
+                .help("Gérer les extensions")
+            }
+            ForEach(store.extensions.enabled, id: \.uniqueIdentifier) { context in
+                ExtensionButton(extensions: store.extensions, context: context)
+            }
+        }
+        .font(.system(size: 13))
+        .buttonStyle(.plain)
+        .padding(.horizontal, 5)
+        .frame(height: 36)
+        .glassEffect(.regular.interactive(), in: .capsule)
+    }
+}
+
+private struct CompactBar: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        let session = store.activeSession
+        Button { store.scrolledAway = false } label: {
+            Text(session?.url?.shortHost ?? "")
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .padding(.horizontal, 12)
+                .frame(minWidth: 120)
+                .frame(height: TopDock.compactHeight)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .help("Afficher la barre")
+        .overlay(alignment: .bottom) { LoadingLine(session: session) }
+    }
+}
+
+struct PageActions: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        let none = store.activeSession == nil
+        Button("Copier le lien de la page") { store.copyURL() }.disabled(none)
+        Button("Mode lecture") { store.toggleReader() }.disabled(none)
+        Divider()
+        Button("Vue des fils") { store.openFils() }
+        Button("Frise du temps") { store.openFrise() }
+        if store.splitPartner != nil {
+            Divider()
+            Button("Échanger les côtés") { store.swapSplitSides() }
+        }
+        Divider()
+        BarPlaceMenu()
+    }
+}
+
+struct BarPlaceMenu: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        Menu("Barre d’adresse") {
+            ForEach(Store.BarPlace.allCases, id: \.self) { place in
+                Toggle(place.title, isOn: Binding(get: { store.barPlace == place }, set: { if $0 { store.setBarPlace(place) } }))
+            }
+        }
+    }
+}
+
+struct LoadingLine: View {
+    let session: FilSession?
+
+    var body: some View {
+        if let session, session.isLoading {
+            GeometryReader { geo in
+                Capsule()
+                    .fill(.primary.opacity(0.45))
+                    .frame(width: max(12, geo.size.width * session.progress), height: 2)
+                    .animation(.easeOut(duration: 0.2), value: session.progress)
+            }
+            .frame(height: 2)
+            .padding(.bottom, 1)
+        }
+    }
+}
+
+private struct BarButton: View {
+    let icon: String
+    let help: String
+    var bare = false
+    let action: () -> Void
+    @Environment(\.isEnabled) private var enabled
+
+    var body: some View {
+        let button = Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: icon.hasPrefix("chevron") ? 18 : 16))
+                .foregroundStyle(enabled ? .primary : .tertiary)
+                .frame(width: 36, height: 36)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .help(help)
+        if bare {
+            button
+        } else {
+            button.glassEffect(.regular.interactive(), in: .circle)
+        }
+    }
+}
+
+extension URL {
+    // The site's name as shown in the bar: without the « www. » that says nothing.
+    var shortHost: String? {
+        host().map { $0.hasPrefix("www.") ? String($0.dropFirst(4)) : $0 }
+    }
+}
+
+extension NSColor {
+    var isDark: Bool {
+        guard let color = usingColorSpace(.sRGB) else { return false }
+        return 0.2126 * color.redComponent + 0.7152 * color.greenComponent + 0.0722 * color.blueComponent < 0.5
     }
 }

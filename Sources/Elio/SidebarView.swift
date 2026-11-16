@@ -1,78 +1,118 @@
 import AppKit
 import SwiftUI
 
-private let sidebarEdge: CGFloat = 6
-private let rowInset: CGFloat = 8
+private let sidebarEdge: CGFloat = 8
+private let rowInset: CGFloat = 10
+private let rowSpacing: CGFloat = 13
+private let rowHeight: CGFloat = 36
+private let rowRadius: CGFloat = 12
+private let rowFont = Font.system(size: 13)
 
 struct SidebarView: View {
     @Environment(Store.self) private var store
-    @Namespace private var spacesNS
     @State private var drag = SidebarDrag()
     @State private var hint: SpaceHint?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             header
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 6) {
-                        if !store.favorites.isEmpty {
-                            favoritesGrid
-                                .padding(.bottom, 2)
-                        }
-                        ForEach(store.sidebarEntries) { entry in
-                            switch entry {
-                            case .pin(let fil):
-                                ItemRow(fil: fil).id(fil.id)
-                            case .folder(let folder, let pins):
-                                FolderSection(folder: folder, pins: pins).id(folder.id)
+            if !store.favorites.isEmpty {
+                favoritesGrid
+            }
+            ZStack(alignment: .bottom) {
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 4) {
+                            ForEach(store.sidebarEntries) { entry in
+                                switch entry {
+                                case .pin(let fil):
+                                    ItemRow(fil: fil).id(fil.id)
+                                case .folder(let folder, let pins):
+                                    FolderSection(folder: folder, pins: pins).id(folder.id)
+                                }
                             }
-                        }
-                        if store.sidebarEntries.isEmpty && !store.isPrivate {
-                            Text("Glisse un onglet ici pour l’épingler")
-                                .font(.system(size: 12))
-                                .foregroundStyle(.tertiary)
-                                .lineLimit(1)
-                                .padding(.horizontal, rowInset)
-                                .frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
-                                .help("⌘D épingle la page affichée")
-                                .background(.primary.opacity(drag.dragged != nil && drag.hovered == .pins ? 0.07 : 0), in: .rect(cornerRadius: 7))
-                                .dropZone(.pins, drag: drag)
-                        }
-                        Text("Fils")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, rowInset)
-                            .padding(.top, 8)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(.primary.opacity(drag.dragged != nil && drag.hovered == .threads ? 0.07 : 0), in: .rect(cornerRadius: 7))
-                            .dropZone(.threads, drag: drag)
-                        ForEach(store.threads) { ItemRow(fil: $0).id($0.id) }
-                        Button { store.toggleCouche(.newFil) } label: {
-                            Label("Nouveau fil", systemImage: "plus")
-                                .font(.system(size: 13))
-                                .foregroundStyle(.secondary)
+                            if store.sidebarEntries.isEmpty && !store.isPrivate && drag.dragged != nil {
+                                Text("Glisse un onglet ici pour l’épingler")
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(.tertiary)
+                                    .lineLimit(1)
+                                    .padding(.horizontal, rowInset)
+                                    .frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
+                                    .background(.primary.opacity(drag.hovered == .pins ? 0.07 : 0), in: .rect(cornerRadius: 7))
+                                    .dropZone(.pins, drag: drag)
+                            }
+                            // The line under the pins runs from edge to edge; a space without pins starts at « Nouveau fil ».
+                            Divider()
+                                .padding(.horizontal, -sidebarEdge)
+                                .opacity(store.sidebarEntries.isEmpty ? 0 : 1)
+                                .frame(height: store.sidebarEntries.isEmpty ? 0 : 13)
+                                .frame(maxWidth: .infinity)
+                                .background(.primary.opacity(drag.dragged != nil && drag.hovered == .threads ? 0.07 : 0), in: .rect(cornerRadius: 7))
+                                .dropZone(.threads, drag: drag)
+                            Button { store.toggleCouche(.newFil) } label: {
+                                HStack(spacing: rowSpacing) {
+                                    Image(systemName: "plus")
+                                        .font(.system(size: 16, weight: .light))
+                                        .frame(width: 16)
+                                    Text("Nouveau fil")
+                                }
+                                .font(rowFont)
+                                .foregroundStyle(.primary.opacity(0.78))
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(.horizontal, rowInset)
-                                .frame(height: 30)
+                                .frame(height: rowHeight)
                                 .contentShape(.rect)
+                            }
+                            .buttonStyle(RowButtonStyle())
+                            ForEach(store.threads) {
+                                ItemRow(fil: $0).id($0.id)
+                                    // A new fil slides out from under the row above it, as the glass does.
+                                    .transition(.asymmetric(insertion: .offset(y: -(rowHeight + 4)), removal: .opacity))
+                            }
                         }
-                        .buttonStyle(RowButtonStyle())
+                        .backgroundPreferenceValue(ActiveRowBounds.self) { rows in
+                            GeometryReader { proxy in
+                                if let id = store.activeID, let anchor = rows[id] {
+                                    let row = proxy[anchor]
+                                    GlassPane(radius: rowRadius, tint: store.activeSpace?.tint)
+                                        .frame(width: row.width, height: row.height)
+                                        .offset(x: row.minX, y: row.minY)
+                                        .animation(rowGlide, value: id)
+                                }
+                            }
+                        }
+                        .animation(rowGlide, value: store.activeID)
+                        .padding(.horizontal, sidebarEdge)
+                        .padding(.bottom, footRoom)
                     }
-                    .padding(.horizontal, sidebarEdge)
+                    .scrollIndicators(.never)
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(SidebarDrag.space)) } action: { drag.listFrame = $0 }
+                    // Opening the sidebar lands on the current tab, and it stays in view as tabs change.
+                    .onAppear { reveal(in: proxy, anchor: .center) }
+                    .onChange(of: store.activeID) { old, _ in
+                        // Closing the current tab hands over to another one: the list keeps its place.
+                        if let old, !store.awake.contains(old) { return }
+                        withAnimation(.snappy(duration: 0.25)) { reveal(in: proxy, anchor: nil) }
+                    }
                 }
-                .scrollIndicators(.never)
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(SidebarDrag.space)) } action: { drag.listFrame = $0 }
-                // Opening the sidebar lands on the current tab, and it stays in view as tabs change.
-                .onAppear { reveal(in: proxy, anchor: .center) }
-                .onChange(of: store.activeID) { old, _ in
-                    // Closing the current tab hands over to another one: the list keeps its place.
-                    if let old, !store.awake.contains(old) { return }
-                    withAnimation(.snappy(duration: 0.25)) { reveal(in: proxy, anchor: nil) }
+                // Each space is a page: the one you leave slides out as the next one slides in.
+                .id(store.activeSpaceID)
+                .transition(.asymmetric(insertion: .modifier(active: SpaceSlide(store: store, entering: true), identity: SpaceSlide(store: store, entering: nil)),
+                                        removal: .modifier(active: SpaceSlide(store: store, entering: false), identity: SpaceSlide(store: store, entering: nil))))
+                // The rows fade out behind the buttons at the bottom.
+                .mask {
+                    VStack(spacing: 0) {
+                        Color.white
+                        LinearGradient(colors: [.white, .white.opacity(0.2)], startPoint: .top, endPoint: .bottom)
+                            .frame(height: footRoom)
+                    }
+                }
+                VStack(spacing: 6) {
+                    MediaBar()
+                    bottomBar
                 }
             }
-            MediaBar()
-            spacesBar
+            .clipped()
         }
         // The list makes room for the media bar at the bar's pace, rather than losing its bottom at once.
         .animation(.smooth(duration: 0.3), value: store.mediaBarFil(at: .now))
@@ -99,17 +139,29 @@ struct SidebarView: View {
         .coordinateSpace(.named(SidebarDrag.space))
         .environment(drag)
         .padding(.bottom, 8)
+        .animation(.spring(duration: 0.4, bounce: 0.12), value: store.barInSidebar)
         .frame(width: store.sidebarWidth, alignment: .leading)
         .overlay(alignment: .trailing) {
-            StaysPut { SidebarResizeHandle().environment(store) }
-                .offset(x: 4)
+            // Wholly on the sidebar's side of the edge: over the page, the web view would own the cursor.
+            SidebarResizeHandle()
+                .frame(width: SidebarResizeHandle.width)
                 .ignoresSafeArea()
         }
         .frame(maxHeight: .infinity)
-        // Pinned, it sits on the window's own material; only the hover version floats over the page.
+        // Pinned, it is the window's own dark material; only the hover version floats over the page.
+        .background {
+            if store.sidebarPinned {
+                ZStack {
+                    SidebarMaterial()
+                    SpaceFill(space: store.activeSpace, opacity: 0.16, base: true)
+                        .allowsHitTesting(false)
+                }
+            }
+        }
         .glassEffect(store.sidebarPinned ? .identity : .regular.tint(store.activeSpace?.color?.color.opacity(0.22)),
                      in: UnevenRoundedRectangle(bottomTrailingRadius: 18, topTrailingRadius: 18))
         .ignoresSafeArea()
+        .environment(\.colorScheme, .dark)
         .onHover { store.sidebarHovered = $0 }
     }
 
@@ -122,67 +174,72 @@ struct SidebarView: View {
         }
     }
 
+    private var footRoom: CGFloat { 56 + (store.mediaBarFil(at: .now) == nil ? 0 : 58) }
+
     private var header: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 2) {
-                Button { store.sidebarPinned.toggle() } label: {
-                    Image(systemName: "sidebar.left")
-                        .foregroundStyle(store.sidebarPinned ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+        let session = store.activeSession
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                if store.barInSidebar {
+                    GlassButton(icon: "sidebar.left", help: store.sidebarPinned ? "Laisser la barre latérale se cacher (⌘S)" : "Garder la barre latérale ouverte (⌘S)") {
+                        store.sidebarPinned.toggle()
+                    }
+                    .transition(.opacity.combined(with: .scale(scale: 0.6)))
                 }
-                .help(store.sidebarPinned ? "Laisser la barre se cacher (⌘S)" : "Garder la barre ouverte (⌘S)")
                 WindowDragArea()
                     .frame(maxWidth: .infinity)
-                let session = store.activeSession
-                Button { session?.webView.goBack() } label: { Image(systemName: "chevron.left") }
-                    .disabled(session?.canGoBack != true)
-                    .help("Page précédente (⌘[)")
-                Button { session?.webView.goForward() } label: { Image(systemName: "chevron.right") }
-                    .disabled(session?.canGoForward != true)
-                    .help("Page suivante (⌘])")
-                Button { session?.webView.reload() } label: { Image(systemName: "arrow.clockwise") }
-                    .disabled(session == nil)
-                    .help("Recharger (⌘R)")
+                if store.barInSidebar {
+                    HStack(spacing: 8) {
+                        HStack(spacing: 0) {
+                            GlassButton(icon: "chevron.left", help: "Page précédente (⌘[)", plain: true) { session?.webView.goBack() }
+                                .disabled(session?.canGoBack != true)
+                            GlassButton(icon: "chevron.right", help: "Page suivante (⌘])", plain: true) { session?.webView.goForward() }
+                                .disabled(session?.canGoForward != true)
+                        }
+                        .background(SidebarGlass(shape: .capsule))
+                        GlassButton(icon: session?.isLoading == true ? "xmark" : "arrow.clockwise", help: session?.isLoading == true ? "Arrêter" : "Recharger (⌘R)") {
+                            if session?.isLoading == true { session?.webView.stopLoading() } else { session?.webView.reload() }
+                        }
+                        .disabled(session == nil)
+                    }
+                    .transition(.opacity.combined(with: .scale(scale: 0.6)))
+                }
             }
-            .buttonStyle(IconButtonStyle(width: 32, height: 28))
-            .font(.system(size: 15, weight: .medium))
-            .foregroundStyle(.secondary)
-            .frame(height: 28)
+            .frame(height: 36)
             // Starts right after the window's close, minimize and zoom buttons, centered on them.
-            .padding(.leading, store.windowButtons.trailing + 4)
-            .padding(.top, max(0, store.windowButtons.center - 14))
+            .padding(.leading, store.windowButtons.trailing + 10)
+            .padding(.trailing, sidebarEdge)
+            .padding(.top, max(0, store.windowButtons.center - 18))
 
+            if store.barInSidebar {
+                SidebarAddress()
+                    .padding(.horizontal, sidebarEdge)
+                    .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
+            }
             if store.isPrivate {
                 PrivateHeader()
-                    .padding(.leading, sidebarEdge)
-            } else if let space = store.activeSpace {
-                SpaceHeader(space: space)
-                    .background {
-                        // Carrying a fil, the space reached shows its colors behind its name.
-                        if drag.dragged != nil {
-                            SpaceFill(space: space, opacity: 0.35)
-                                .clipShape(.rect(cornerRadius: 10, style: .continuous))
-                                .padding(.bottom, 10)
-                                .transition(.opacity)
-                        }
-                    }
-                    .id(space.id)
-                    .transition(drag.dragged != nil ? .push(from: .bottom) : .identity)
-                    .padding(.leading, sidebarEdge)
+                    .padding(.horizontal, sidebarEdge)
             }
         }
-        .padding(.trailing, sidebarEdge)
-        .padding(.bottom, 12)
         .contextMenu { if !store.isPrivate { SpaceMenu(space: store.activeSpace) } }
     }
 
+    // One favorite fills the row, two share it, and so on up to four across.
     private var favoritesGrid: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: min(max(store.favorites.count, 1), 4)), spacing: 8) {
             ForEach(store.favorites) { fil in
-                FaviconView(url: fil.homeURL ?? fil.currentURL, title: fil.title, size: 22)
+                let shape = RoundedRectangle(cornerRadius: rowRadius, style: .continuous)
+                FaviconView(url: fil.homeURL ?? fil.currentURL, title: fil.title, size: 18)
                     .frame(maxWidth: .infinity)
                     .frame(height: 44)
-                    .background(.primary.opacity(store.activeID == fil.id ? 0 : 0.045), in: .rect(cornerRadius: 9))
-                    .raised(store.activeID == fil.id, radius: 9)
+                    .background {
+                        if store.activeID == fil.id {
+                            GlassPane(radius: rowRadius, tint: store.activeSpace?.tint)
+                        } else {
+                            shape.fill(.white.opacity(0.03))
+                                .overlay(shape.strokeBorder(.white.opacity(0.06), lineWidth: 0.5))
+                        }
+                    }
                     .contentShape(.rect)
                     .onTapGesture { store.select(fil.id) }
                     .help(fil.title)
@@ -190,43 +247,163 @@ struct SidebarView: View {
                     .reorderable(.fil(fil.id), drag: drag)
             }
         }
-        .padding(.horizontal, 2)
+        .padding(.horizontal, sidebarEdge)
     }
 
-    private var spacesBar: some View {
-        HStack(spacing: 4) {
-            ForEach(Array(store.spaces.enumerated()).filter { _ in !store.isPrivate }, id: \.element.id) { index, space in
-                SpaceButton(space: space, active: space.id == store.activeSpaceID, ns: spacesNS) {
-                    hint = SpaceHint(space: space.id)
+    // The space you are in on the left, one dot per space in the middle, what you closed on the right.
+    private var bottomBar: some View {
+        ZStack {
+            if !store.isPrivate, store.spaces.count > 1 {
+                HStack(spacing: 2) {
+                    ForEach(Array(store.spaces.enumerated()), id: \.element.id) { index, space in
+                        SpaceButton(space: space, active: space.id == store.activeSpaceID) {
+                            hint = SpaceHint(space: space.id)
+                        }
+                        .anchorPreference(key: SpaceButtonAnchors.self, value: .bounds) { [space.id: $0] }
+                        .help(index < 9 ? "\(space.name) (⌃\(index + 1))" : space.name)
+                    }
                 }
-                .anchorPreference(key: SpaceButtonAnchors.self, value: .bounds) { [space.id: $0] }
-                .help(index < 9 ? "\(space.name) (⌃\(index + 1))" : space.name)
+                .padding(.horizontal, 7)
+                .frame(height: 24)
+                .background(SidebarGlass(shape: .capsule))
+                .animation(.spring(duration: 0.3, bounce: 0.15), value: store.activeSpaceID)
             }
-            if !store.isPrivate {
-                Button { store.newSpace() } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 14))
-                        .foregroundStyle(.secondary)
+            HStack(spacing: 6) {
+                if !store.isPrivate, let space = store.activeSpace {
+                    Menu {
+                        SpaceMenu(space: space)
+                        Divider()
+                        Button("Un bug, une idée ? Écris-moi") { store.feedback = .bug }
+                    } label: {
+                        Text(space.emoji ?? String(space.name.prefix(1)))
+                            .font(.system(size: 17, weight: .semibold))
+                            .frame(width: 36, height: 36)
+                            .background(SidebarGlass(shape: .circle, tint: space.color?.color))
+                            .id(space.id)
+                            .transition(.blurReplace)
+                    }
+                    .menuStyle(.button)
+                    .menuIndicator(.hidden)
+                    .buttonStyle(.plain)
+                    .fixedSize()
+                    .help(space.name)
                 }
-                .buttonStyle(IconButtonStyle(width: 30, height: 28))
-                .help("Nouvel espace")
+                Spacer(minLength: 0)
+                // The bar over the page holds the downloads; without it they come here.
+                if store.barInSidebar || store.showFils || store.peek != nil, !store.downloads.items.isEmpty || store.downloadsOpen {
+                    DownloadsButton()
+                }
+                if !store.isPrivate {
+                    Menu {
+                        let closed = store.fils.filter { $0.archived && $0.spaceID == store.activeSpaceID }.suffix(12).reversed()
+                        if closed.isEmpty {
+                            Text("Aucun fil fermé dans cet espace")
+                        }
+                        ForEach(Array(closed)) { fil in
+                            Button(fil.title) { store.select(fil.id) }
+                        }
+                        Divider()
+                        Button("Frise du temps") { store.openFrise() }
+                    } label: {
+                        Image(systemName: "archivebox")
+                            .font(.system(size: 16))
+                            .frame(width: 36, height: 36)
+                            .background(SidebarGlass(shape: .circle))
+                    }
+                    .menuStyle(.button)
+                    .menuIndicator(.hidden)
+                    .buttonStyle(.plain)
+                    .fixedSize()
+                    .help("Fils fermés")
+                }
             }
-            Spacer(minLength: 0)
-            if !store.downloads.items.isEmpty || store.downloadsOpen {
-                DownloadsButton()
-            }
-            Button { store.feedback = .bug } label: {
-                Image(systemName: "ladybug")
-                    .font(.system(size: 13))
-                    .foregroundStyle(.tertiary)
-            }
-            .buttonStyle(IconButtonStyle(width: 32, height: 28))
-            .help("Un bug, une idée ? Écris-moi")
         }
         .padding(.horizontal, sidebarEdge)
         .frame(maxWidth: .infinity)
-        .animation(.spring(duration: 0.3, bounce: 0.15), value: store.activeSpaceID)
-        .padding(.top, 4)
+    }
+}
+
+// The glass of the sidebar's own buttons: a touch lighter than a row, lit from above.
+struct SidebarGlass<S: InsettableShape>: View {
+    let shape: S
+    var tint: Color?
+
+    var body: some View {
+        shape.fill(.white.opacity(0.11))
+            .overlay { if let tint { shape.fill(tint.opacity(0.22)) } }
+            .overlay(shape.strokeBorder(LinearGradient(stops: [.init(color: .white.opacity(0.24), location: 0), .init(color: .white.opacity(0.03), location: 0.45),
+                                                               .init(color: .white.opacity(0.03), location: 0.7), .init(color: .white.opacity(0.14), location: 1)],
+                                                       startPoint: .top, endPoint: .bottom), lineWidth: 1))
+    }
+}
+
+private struct GlassButton: View {
+    let icon: String
+    let help: String
+    var plain = false
+    let action: () -> Void
+    @Environment(\.isEnabled) private var enabled
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: icon.hasPrefix("chevron") ? 18 : 16))
+                .foregroundStyle(.primary.opacity(enabled ? 0.88 : 0.32))
+                .frame(width: 36, height: 36)
+                .background { if !plain { SidebarGlass(shape: .circle) } }
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .help(help)
+    }
+}
+
+// The address, the extensions and the page's actions, when the bar lives in the sidebar.
+private struct SidebarAddress: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        let session = store.activeSession
+        HStack(spacing: 0) {
+            Button { session == nil ? store.toggleCouche(.newFil) : store.editURL() } label: {
+                Text(session?.url?.shortHost ?? "Rechercher ou saisir une adresse")
+                    .foregroundStyle(.primary.opacity(session?.url == nil ? 0.5 : 0.88))
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .help(store.activeFil?.title ?? "")
+            ForEach(store.extensions.enabled, id: \.uniqueIdentifier) { context in
+                ExtensionButton(extensions: store.extensions, context: context)
+                    .buttonStyle(IconButtonStyle(width: 30, height: 28))
+            }
+            Menu { PageActions() } label: {
+                GlyphIcon(glyph: .sliders)
+            }
+            .menuStyle(.button)
+            .menuIndicator(.hidden)
+            .buttonStyle(IconButtonStyle(width: 30, height: 28))
+            .fixedSize()
+            .help("Actions de la page")
+        }
+        .font(rowFont)
+        .padding(.leading, 14)
+        .padding(.trailing, 4)
+        .frame(height: rowHeight)
+        .background(.white.opacity(0.055), in: .rect(cornerRadius: 14, style: .continuous))
+        .overlay(alignment: .bottom) { LoadingLine(session: session).padding(.horizontal, 14) }
+    }
+}
+
+// Moves a space's rows out to one side or in from the other, the way the switch goes.
+private struct SpaceSlide: ViewModifier {
+    let store: Store
+    let entering: Bool?
+
+    func body(content: Content) -> some View {
+        let way: CGFloat = entering == nil ? 0 : (store.spaceSlidesForward ? 1 : -1) * (entering == true ? 1 : -1)
+        content.visualEffect { view, proxy in view.offset(x: way * (proxy.size.width + 16)) }
     }
 }
 
@@ -234,6 +411,16 @@ private struct SpaceHint: Equatable {
     let id = UUID()
     let space: UUID
 }
+
+// Where the row of the fil on screen sits, so one pane of glass can glide from row to row.
+private struct ActiveRowBounds: PreferenceKey {
+    static let defaultValue: [UUID: Anchor<CGRect>] = [:]
+    static func reduce(value: inout [UUID: Anchor<CGRect>], nextValue: () -> [UUID: Anchor<CGRect>]) {
+        value.merge(nextValue()) { $1 }
+    }
+}
+
+private let rowGlide = Animation.spring(duration: 0.38, bounce: 0.16)
 
 private struct SpaceButtonAnchors: PreferenceKey {
     static let defaultValue: [UUID: Anchor<CGRect>] = [:]
@@ -315,40 +502,24 @@ struct SpaceButton: View {
     @Environment(SidebarDrag.self) private var drag
     let space: Space
     let active: Bool
-    let ns: Namespace.ID
     var hintShortcuts: () -> Void = {}
     @State private var hover = false
 
-    // A tab carried over a space icon lights it up: letting go there moves the tab to that space.
-    private var shortcutHelp: String {
-        guard let index = store.spaces.firstIndex(where: { $0.id == space.id }), index < 9 else { return space.name }
-        return "\(space.name) — ⌃\(index + 1)"
-    }
-
+    // A tab carried over a space's dot lights it up: letting go there moves the tab to that space.
     private var highlighted: Bool { hover || (drag.dragged != nil && drag.hovered == .space(space.id)) }
 
-    // Emojis keep their colors; the spaces you are not in are only a little softer.
-    static func iconOpacity(active: Bool, highlighted: Bool) -> Double { active ? 1 : highlighted ? 0.9 : 0.75 }
+    // The spaces you are not in stay readable dots, never specks.
+    static func dotOpacity(active: Bool, highlighted: Bool) -> Double { active ? 1 : highlighted ? 0.7 : 0.38 }
 
     var body: some View {
         Button { if store.switchSpaceWithMouse(to: space.id) { hintShortcuts() } } label: {
-            Text(space.emoji ?? String(space.name.prefix(1)))
-                .font(.system(size: 14))
-                .opacity(Self.iconOpacity(active: active, highlighted: highlighted))
-                .frame(width: 30, height: 28)
-                .background {
-                    if active {
-                        SpaceTile(space: space)
-                            .matchedGeometryEffect(id: "activeSpace", in: ns)
-                    } else if highlighted {
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(.primary.opacity(hover ? 0.05 : 0.1))
-                    }
-                }
+            Circle()
+                .fill(.white.opacity(Self.dotOpacity(active: active, highlighted: highlighted)))
+                .frame(width: active || highlighted ? 7 : 6, height: active || highlighted ? 7 : 6)
+                .frame(width: 14, height: 24)
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .help(shortcutHelp)
         .onHover { hover = $0 }
         .animation(.easeOut(duration: 0.15), value: hover)
         .contextMenu { SpaceMenu(space: space) }
@@ -385,137 +556,7 @@ private struct PrivateHeader: View {
                 .lineLimit(1)
             }
             .padding(.leading, rowInset - 4)
-            Divider().padding(.horizontal, 4)
         }
-    }
-}
-
-// A space's icon tile, in the switcher and beside the space's name: a light card tinted with the space's colors.
-struct SpaceTile: View {
-    let space: Space
-
-    var body: some View {
-        RoundedRectangle(cornerRadius: 8, style: .continuous)
-            .fill(Color.raised)
-            .overlay(SpaceFill(space: space, opacity: 0.3).clipShape(.rect(cornerRadius: 8, style: .continuous)))
-            .shadow(color: .black.opacity(0.1), radius: 1.5, y: 1)
-    }
-}
-
-private struct SpaceHeader: View {
-    @Environment(Store.self) private var store
-    let space: Space
-    @State private var hover = false
-    @State private var headerHover = false
-    @State private var picking = false
-    @State private var name = ""
-    @State private var renaming = false
-    @State private var clickMonitor: Any?
-    @FocusState private var focused: Bool
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Button { picking = true } label: { chip }
-                    .buttonStyle(.plain)
-                    .help("Changer l’icône")
-
-                if renaming {
-                    TextField("Nom de l’espace", text: $name)
-                        .textFieldStyle(.plain)
-                        .focused($focused)
-                        .onSubmit(commit)
-                        .onExitCommand { renaming = false }
-                        .onAppear {
-                            watchClicks()
-                            DispatchQueue.main.async { focused = true }
-                        }
-                        .onDisappear(perform: stopWatchingClicks)
-                        .onChange(of: focused) { _, now in if !now { commit() } }
-                } else {
-                    HStack(spacing: 6) {
-                        Text(space.name).lineLimit(1)
-                        Image(systemName: "pencil")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(.tertiary)
-                            .opacity(hover ? 1 : 0)
-                    }
-                    .contentShape(.rect)
-                    .pointerStyle(.horizontalText)
-                    .onTapGesture(perform: startRename)
-                    .onHover { hover = $0 }
-                    .help("Renommer l’espace")
-                }
-                Spacer(minLength: 4)
-                if headerHover && !renaming && !store.closableFils(in: space.id).isEmpty {
-                    Button { confirmCloseSpace(space, store: store) } label: {
-                        Image(systemName: "xmark.circle")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(.secondary)
-                    }
-                    .buttonStyle(IconButtonStyle(width: 24, height: 24))
-                    .help("Tout fermer dans cet espace")
-                    .transition(.opacity)
-                }
-                Menu { SpaceMenu(space: space) } label: {
-                    Image(systemName: "slider.horizontal.3")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(.secondary)
-                }
-                .menuStyle(.button)
-                .menuIndicator(.hidden)
-                .buttonStyle(IconButtonStyle(width: 24, height: 24))
-                .fixedSize()
-                .help("Configurer l’espace")
-            }
-            .font(.system(size: 17, weight: .bold))
-            .frame(height: 30)
-            .contentShape(.rect)
-            .onHover { inside in withAnimation(.easeOut(duration: 0.15)) { headerHover = inside } }
-            .padding(.leading, rowInset - 4)
-            .padding(.trailing, 4)
-            .popover(isPresented: $picking, arrowEdge: .bottom) {
-                SpaceIconPicker(space: space) { picking = false }
-            }
-
-            Divider().padding(.horizontal, 4)
-        }
-    }
-
-    // The same tile as the space's icon in the switcher below.
-    private var chip: some View {
-        Text(space.emoji ?? String(space.name.prefix(1)))
-            .font(.system(size: 15, weight: space.emoji == nil ? .semibold : .regular))
-            .frame(width: 28, height: 28)
-            .background(SpaceTile(space: space))
-            .contentShape(.rect)
-    }
-
-    private func startRename() {
-        name = space.name
-        renaming = true
-    }
-
-    private func commit() {
-        guard renaming else { return }
-        renaming = false
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmed.isEmpty && trimmed != space.name { store.renameSpace(space.id, to: trimmed) }
-    }
-
-    // A click on something that takes no focus (a row, the page) leaves the field focused, so end the rename here.
-    private func watchClicks() {
-        stopWatchingClicks()
-        clickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { event in
-            let root = event.window?.contentView?.superview ?? event.window?.contentView
-            if !isInTextField(root?.hitTest(event.locationInWindow)) { DispatchQueue.main.async { commit() } }
-            return event
-        }
-    }
-
-    private func stopWatchingClicks() {
-        if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
-        clickMonitor = nil
     }
 }
 
@@ -527,36 +568,6 @@ func isInTextField(_ view: NSView?) -> Bool {
         view = current.superview
     }
     return false
-}
-
-private struct SpaceIconPicker: View {
-    @Environment(Store.self) private var store
-    let space: Space
-    let done: () -> Void
-
-    var body: some View {
-        VStack(spacing: 8) {
-            LazyVGrid(columns: Array(repeating: GridItem(.fixed(30), spacing: 2), count: 7), spacing: 2) {
-                ForEach(spaceEmojis, id: \.self) { emoji in
-                    Button { choose(emoji) } label: {
-                        Text(emoji).font(.system(size: 18)).frame(width: 30, height: 30)
-                    }
-                    .buttonStyle(IconButtonStyle(width: 30, height: 30))
-                    .background(.primary.opacity(space.emoji == emoji ? 0.1 : 0), in: .rect(cornerRadius: 7))
-                }
-            }
-            Button("Aucune icône") { choose(nil) }
-                .buttonStyle(.borderless)
-                .font(.system(size: 12))
-                .disabled(space.emoji == nil)
-        }
-        .padding(10)
-    }
-
-    private func choose(_ emoji: String?) {
-        store.setSpaceEmoji(space.id, to: emoji)
-        done()
-    }
 }
 
 struct SpaceMenu: View {
@@ -702,12 +713,18 @@ private struct FolderSection: View {
     var body: some View {
         let receiving = drag.hovered == .folder(folder.id) && { if case .fil = drag.dragged { true } else { false } }()
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                Image(systemName: folder.isOpen ? "folder" : "folder.fill")
-                    .font(.system(size: 13))
+            HStack(spacing: rowSpacing) {
+                FolderGlyph()
                     .frame(width: 16)
-                Text(folder.name)
-                    .lineLimit(1)
+                HStack(spacing: 6) {
+                    Text(folder.name)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10, weight: .semibold))
+                        .rotationEffect(.degrees(folder.isOpen ? 90 : 0))
+                }
                 if folder.source != nil {
                     Image(systemName: "arrow.triangle.pull")
                         .font(.system(size: 10, weight: .semibold))
@@ -721,18 +738,13 @@ private struct FolderSection: View {
                 Text("\(pins.count)")
                     .font(.system(size: 11))
                     .foregroundStyle(.tertiary)
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(.tertiary)
-                    .rotationEffect(.degrees(folder.isOpen ? 90 : 0))
-                    .frame(width: 16)
             }
-            .font(.system(size: 13))
+            .font(rowFont)
             .foregroundStyle(.secondary)
             .padding(.horizontal, rowInset)
-            .frame(height: 30)
-            .background(.primary.opacity(receiving ? 0.1 : 0), in: .rect(cornerRadius: 7))
-            .raised(false, hover: hover)
+            .frame(height: rowHeight)
+            .background(.primary.opacity(receiving ? 0.1 : 0), in: .rect(cornerRadius: rowRadius, style: .continuous))
+            .raised(false, hover: hover, radius: rowRadius)
             .contentShape(.rect)
             .onTapGesture { store.toggleFolder(folder.id) }
             .onHover { hover = $0 }
@@ -771,34 +783,67 @@ private struct FolderSection: View {
 }
 
 // The sidebar's right edge: drag to resize, double-click to go back to the usual width.
-private struct SidebarResizeHandle: View {
+// An AppKit view of its own: only the view under the pointer gets to choose the cursor.
+private struct SidebarResizeHandle: NSViewRepresentable {
     @Environment(Store.self) private var store
-    @State private var start: CGFloat?
 
-    var body: some View {
-        Color.clear
-            .frame(width: 8)
-            .contentShape(.rect)
-            .pointerStyle(.frameResize(position: .trailing))
-            .gesture(
-                DragGesture(minimumDistance: 1, coordinateSpace: .global)
-                    .onChanged { value in
-                        let from = start ?? store.sidebarWidth
-                        start = from
-                        let width = from + value.translation.width
-                        store.sidebarWidth = min(max(width, Store.sidebarWidths.lowerBound), Store.sidebarWidths.upperBound)
-                    }
-                    .onEnded { value in
-                        start = nil
-                        // Released past a width limit, the pointer has left the handle while pressed: no exit puts the arrow back.
-                        if abs(value.location.x - store.sidebarWidth) > 4 { NSCursor.arrow.set() }
-                    }
-            )
-            .onTapGesture(count: 2) {
+    static let width: CGFloat = 8
+
+    final class Handle: NSView {
+        var store: Store?
+        private var start: (x: CGFloat, width: CGFloat)?
+        private var tracking: NSTrackingArea?
+        private let cursor = NSCursor.frameResize(position: .right, directions: .all)
+
+        override var mouseDownCanMoveWindow: Bool { false }
+
+        override func resetCursorRects() {
+            addCursorRect(bounds, cursor: cursor)
+        }
+
+        override func updateTrackingAreas() {
+            super.updateTrackingAreas()
+            if let tracking { removeTrackingArea(tracking) }
+            let area = NSTrackingArea(rect: bounds, options: [.mouseMoved, .mouseEnteredAndExited, .cursorUpdate, .activeInKeyWindow], owner: self)
+            addTrackingArea(area)
+            tracking = area
+        }
+
+        // A page the pointer just left may still put its own cursor back: every move over the edge sets ours again.
+        override func cursorUpdate(with event: NSEvent) { cursor.set() }
+        override func mouseEntered(with event: NSEvent) { cursor.set() }
+        override func mouseMoved(with event: NSEvent) { cursor.set() }
+        override func mouseExited(with event: NSEvent) { NSCursor.arrow.set() }
+
+        override func mouseDown(with event: NSEvent) {
+            guard let store else { return }
+            if event.clickCount == 2 {
                 withAnimation(.snappy(duration: 0.25)) { store.sidebarWidth = Store.defaultSidebarWidth }
+            } else {
+                start = (event.locationInWindow.x, store.sidebarWidth)
             }
-            .help("Glisse pour élargir la barre, double-clique pour revenir à la taille habituelle")
+        }
+
+        override func mouseDragged(with event: NSEvent) {
+            guard let store, let start else { return }
+            let width = start.width + event.locationInWindow.x - start.x
+            store.sidebarWidth = min(max(width, Store.sidebarWidths.lowerBound), Store.sidebarWidths.upperBound)
+        }
+
+        override func mouseUp(with event: NSEvent) {
+            start = nil
+            // Released past a width limit, the pointer has left the handle while pressed: no exit puts the arrow back.
+            if !bounds.contains(convert(event.locationInWindow, from: nil)) { NSCursor.arrow.set() }
+        }
     }
+
+    func makeNSView(context: Context) -> Handle {
+        let handle = Handle()
+        handle.toolTip = "Glisse pour élargir la barre, double-clique pour revenir à la taille habituelle"
+        return handle
+    }
+
+    func updateNSView(_ handle: Handle, context: Context) { handle.store = store }
 }
 
 // The carried element, drawn where the pointer holds it.
@@ -860,7 +905,7 @@ private struct ItemRow: View {
         let active = store.activeID == fil.id
         let asleep = !store.awake.contains(fil.id)
         let away = isAwayFromHome(fil)
-        HStack(spacing: 8) {
+        HStack(spacing: rowSpacing) {
             if away && hover {
                 Button { store.resetPin(fil.id) } label: {
                     Image(systemName: "arrow.uturn.backward")
@@ -884,7 +929,7 @@ private struct ItemRow: View {
                 }
                 .lineLimit(1)
                 .fontWeight(active ? .medium : .regular)
-                .foregroundStyle(.primary.opacity(asleep && !active ? 0.8 : 1))
+                .foregroundStyle(.primary.opacity(active ? 1 : asleep ? 0.68 : 0.8))
                 .onTapGesture { tappedName(active: active) }
             }
             Spacer(minLength: 4)
@@ -896,10 +941,6 @@ private struct ItemRow: View {
                 } else {
                     MediaIcon(indicator: media).frame(width: 24)
                 }
-            } else if !asleep && !hover {
-                Image(systemName: "circle.fill")
-                    .font(.system(size: 5))
-                    .frame(width: 24)
             }
             if hover && fil.kind == .pin && asleep {
                 Button { store.unpin(fil.id) } label: {
@@ -919,16 +960,12 @@ private struct ItemRow: View {
                 .help(fil.kind == .pin ? "Mettre en veille" : "Fermer le fil")
             }
         }
-        .font(.system(size: 13))
+        .font(rowFont)
         .padding(.leading, rowInset + indent)
-        .padding(.trailing, 4)
-        .frame(height: 30)
-        .background {
-            if !asleep && !active && !hover {
-                RoundedRectangle(cornerRadius: 7, style: .continuous).fill(.primary.opacity(0.025))
-            }
-        }
-        .raised(active, hover: hover)
+        .padding(.trailing, 5)
+        .frame(height: rowHeight)
+        .raised(false, hover: hover && !active, radius: rowRadius)
+        .anchorPreference(key: ActiveRowBounds.self, value: .bounds) { active ? [fil.id: $0] : [:] }
         .contentShape(.rect)
         .onTapGesture { store.select(fil.id) }
         .onHover { inside in

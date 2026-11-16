@@ -5,11 +5,15 @@ import WebKit
 struct WebContainer: NSViewRepresentable {
     let webView: WKWebView
     var cornerRadius: CGFloat = 0
+    var leadingCornersOnly = false
+    var topInset: CGFloat = 0
 
     func makeNSView(context: Context) -> PageHost { PageHost(webView) }
 
     func updateNSView(_ host: PageHost, context: Context) {
         host.cornerRadius = cornerRadius
+        host.leadingCornersOnly = leadingCornersOnly
+        host.topInset = topInset
         host.adopt()
     }
 
@@ -24,6 +28,8 @@ struct WebContainer: NSViewRepresentable {
 final class PageHost: NSView {
     let webView: WKWebView
     var cornerRadius: CGFloat = 0
+    var leadingCornersOnly = false
+    var topInset: CGFloat = 0
     private var fullscreen: NSKeyValueObservation?
     private let order: Int
     private static var made = 0
@@ -63,6 +69,12 @@ final class PageHost: NSView {
         webView.layer?.cornerRadius = cornerRadius
         webView.layer?.cornerCurve = .continuous
         webView.layer?.masksToBounds = cornerRadius > 0
+        webView.layer?.maskedCorners = leadingCornersOnly ? [.layerMinXMinYCorner, .layerMinXMaxYCorner]
+            : [.layerMinXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMinYCorner, .layerMaxXMaxYCorner]
+        // The page starts under the bar and scrolls behind it.
+        if webView.obscuredContentInsets.top != topInset {
+            webView.obscuredContentInsets = NSEdgeInsets(top: topInset, left: 0, bottom: 0, right: 0)
+        }
         guard webView.fullscreenState == .notInFullscreen, webView.superview !== self else { return }
         webView.removeFromSuperview()
         webView.frame = bounds
@@ -79,9 +91,16 @@ final class PageHost: NSView {
 struct SidebarMaterial: NSViewRepresentable {
     func makeNSView(context: Context) -> NSVisualEffectView {
         let view = NSVisualEffectView()
-        view.material = .sidebar
+        view.material = .hudWindow
         view.blendingMode = .behindWindow
-        view.state = .followsWindowActiveState
+        view.state = .active
+        view.appearance = NSAppearance(named: .darkAqua)
+        // Smoked glass: the desktop shows through, always dark enough for white text.
+        let smoke = NSView(frame: view.bounds)
+        smoke.wantsLayer = true
+        smoke.layer?.backgroundColor = NSColor(white: 0, alpha: 0.58).cgColor
+        smoke.autoresizingMask = [.width, .height]
+        view.addSubview(smoke)
         return view
     }
 
@@ -408,7 +427,10 @@ final class EventMonitor {
             let step: CGFloat = event.hasPreciseScrollingDeltas ? 36 : 1
             let consumed = MainActor.assumeIsolated { () -> Bool in
                 guard let store, Self.handles(event.window, own: store.window) else { return false }
-                if !store.showFrise { return store.swipeSpaces(with: event) }
+                if !store.showFrise {
+                    store.noteScroll(event)
+                    return store.swipeSpaces(with: event)
+                }
                 guard !store.coucheVisible else { return false }
                 store.scrollAccumulator += delta
                 while abs(store.scrollAccumulator) >= step {
@@ -481,7 +503,12 @@ final class EventMonitor {
                 }
                 store.pinch += delta
                 guard !store.pinchHandled else { return }
-                if store.pinch < -0.25 && !store.showFils {
+                if store.peek != nil {
+                    if store.pinch < -0.25 {
+                        store.pinchHandled = true
+                        store.closePeek()
+                    }
+                } else if store.pinch < -0.25 && !store.showFils {
                     store.pinchHandled = true
                     store.openFils()
                 } else if store.pinch > 0.25 && store.showFils {

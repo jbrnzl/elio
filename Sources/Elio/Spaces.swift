@@ -64,13 +64,15 @@ extension Store {
 
     // MARK: Spaces
 
-    func switchSpace(to id: UUID) {
+    func switchSpace(to id: UUID, forward: Bool? = nil) {
         guard id != activeSpaceID, let space = spaces.first(where: { $0.id == id }) else { return }
+        let from = spaces.firstIndex { $0.id == activeSpaceID } ?? 0
+        spaceSlidesForward = forward ?? ((spaces.firstIndex { $0.id == id } ?? 0) > from)
         closeCouche()
         showFils = false
         flipping = false
         if let current = spaces.firstIndex(where: { $0.id == activeSpaceID }) { spaces[current].lastActiveID = activeID }
-        withAnimation(.easeInOut(duration: 0.2)) {
+        withAnimation(.spring(duration: 0.4, bounce: 0.08)) {
             activeSpaceID = id
             let target = space.lastActiveID.flatMap { last in spaceItems.first { $0.id == last } }
             if let target {
@@ -120,14 +122,14 @@ extension Store {
         !used && shown < 3
     }
 
-    func selectSpace(at index: Int) {
+    func selectSpace(at index: Int, forward: Bool? = nil) {
         guard spaces.indices.contains(index) else { return }
-        switchSpace(to: spaces[index].id)
+        switchSpace(to: spaces[index].id, forward: forward)
     }
 
     func stepSpace(_ delta: Int) {
         guard let current = spaces.firstIndex(where: { $0.id == activeSpaceID }), !spaces.isEmpty else { return }
-        selectSpace(at: (current + delta + spaces.count) % spaces.count)
+        selectSpace(at: (current + delta + spaces.count) % spaces.count, forward: delta > 0)
     }
 
     // A private window keeps only temporary fils: no pins, favorites, folders or other spaces.

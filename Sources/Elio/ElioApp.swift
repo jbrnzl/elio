@@ -208,6 +208,10 @@ struct ElioCommands: Commands {
             if let store {
                 Button(store.sidebarPinned ? "Masquer la barre latérale" : "Garder la barre latérale") { store.sidebarPinned.toggle() }
                     .keyboardShortcut("s")
+                BarPlaceMenu()
+                    .environment(store)
+                Button(store.barInSidebar ? "Mettre la barre d’adresse au-dessus de la page" : "Mettre la barre d’adresse dans la barre latérale") { store.toggleBarPlace() }
+                    .keyboardShortcut("b", modifiers: [.command, .shift])
                 Button("Épingler ou désépingler la page") { store.togglePin() }
                     .keyboardShortcut("d")
                 Button("Fermer la page") { store.closeActive() }

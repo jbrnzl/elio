@@ -65,6 +65,33 @@ final class Store {
         set { library.crashedHosts = newValue }
     }
     var pointerNearBottom = true
+    var scrolledAway = false
+    // The address and its buttons live over the page, or in the sidebar with nothing over the page.
+    enum BarPlace: String, CaseIterable {
+        case auto, page, sidebar
+
+        var title: String {
+            switch self {
+            case .auto: "Automatique"
+            case .page: "Au-dessus de la page"
+            case .sidebar: "Dans la barre latérale"
+            }
+        }
+    }
+
+    var barPlace = BarPlace(rawValue: UserDefaults.standard.string(forKey: "barPlace") ?? "") ?? .auto {
+        didSet { if !isPrivate { UserDefaults.standard.set(barPlace.rawValue, forKey: "barPlace") } }
+    }
+
+    // Automatic: in the sidebar while it stays open, over the page when it hides.
+    var barInSidebar: Bool {
+        switch barPlace {
+        case .auto: sidebarPinned
+        case .page: false
+        case .sidebar: true
+        }
+    }
+    var spaceSlidesForward = true
     var onboardingStep: OnboardingStep?
     var onboardingCompleted = false
     var introRevealed = false
@@ -88,7 +115,7 @@ final class Store {
     }
     // Below 224 the window buttons and the four header buttons no longer fit.
     static let sidebarWidths: ClosedRange<CGFloat> = 224...440
-    static let defaultSidebarWidth: CGFloat = 264
+    static let defaultSidebarWidth: CGFloat = 280
     var sidebarWidth = (UserDefaults.standard.object(forKey: "sidebarWidth") as? Double)
         .map { min(max(CGFloat($0), Store.sidebarWidths.lowerBound), Store.sidebarWidths.upperBound) } ?? Store.defaultSidebarWidth {
         didSet { if !isPrivate { UserDefaults.standard.set(Double(sidebarWidth), forKey: "sidebarWidth") } }
@@ -568,7 +595,25 @@ final class Store {
 
     var dockShown: Bool {
         guard let session = activeSession, !showFils else { return true }
-        return pointerNearBottom || session.isLoading || session.offlineURL != nil || toast != nil || extensions.openPopup != nil
+        return !scrolledAway || pointerNearBottom || session.offlineURL != nil || toast != nil || extensions.openPopup != nil
+    }
+
+    var barHeight: CGFloat { barInSidebar ? 0 : dockShown ? TopDock.height : TopDock.compactHeight }
+
+    func setBarPlace(_ place: BarPlace) {
+        withAnimation(.spring(duration: 0.4, bounce: 0.12)) { barPlace = place }
+    }
+
+    func toggleBarPlace() {
+        setBarPlace(barInSidebar ? .page : .sidebar)
+    }
+
+    // Scrolling down a page folds the bar; scrolling back up brings it back.
+    func noteScroll(_ event: NSEvent) {
+        let delta = event.scrollingDeltaY
+        guard delta != 0, abs(delta) > abs(event.scrollingDeltaX), peek == nil, !coucheVisible, !showFils,
+              !(sidebarVisible && event.locationInWindow.x < sidebarWidth) else { return }
+        if scrolledAway != (delta < 0) { scrolledAway = delta < 0 }
     }
 
     func open(_ input: String) {

@@ -133,7 +133,7 @@ struct PeekStoreTests {
         let web = peek.session.webView
         #expect(web.superview != nil)
         let frame = web.convert(web.bounds, to: host)
-        #expect(abs(frame.width - (850 - 12)) <= 1)
+        #expect(abs(frame.width - 800) <= 1)
         #expect(frame.midX == 500)
         if let path = ProcessInfo.processInfo.environment["ELIO_PEEK_RENDER"], let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
             host.cacheDisplay(in: host.bounds, to: rep)
