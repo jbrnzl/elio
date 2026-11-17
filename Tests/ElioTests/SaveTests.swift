@@ -23,8 +23,14 @@ struct SaveTests {
         }
         #expect(titles().isEmpty)
         var seen: [[String]] = []
-        let deadline = ContinuousClock.now + .seconds(5)
-        while titles() != ["Fil 5"], ContinuousClock.now < deadline {
+        // No deadline: tests running alongside can hold the main actor for seconds.
+        var settled = false
+        Task {
+            await store.library.pendingSave?.value
+            Store.saveQueue.sync {}
+            settled = true
+        }
+        while titles() != ["Fil 5"], !settled {
             if !titles().isEmpty { seen.append(titles()) }
             try await Task.sleep(for: .milliseconds(20))
         }

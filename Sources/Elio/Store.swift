@@ -209,7 +209,7 @@ final class Store {
         get { library.pendingSave }
         set { library.pendingSave = newValue }
     }
-    private static let saveQueue = DispatchQueue(label: "elio.save", qos: .utility)
+    static let saveQueue = DispatchQueue(label: "elio.save", qos: .utility)
     var folder: URL { library.folder }
     var notifications: WebNotifications { library.notifications }
     @ObservationIgnored var pinch: CGFloat = 0
