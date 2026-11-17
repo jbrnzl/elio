@@ -182,11 +182,7 @@ struct SidebarView: View {
 
     private func reveal(in proxy: ScrollViewProxy, anchor: UnitPoint?) {
         guard let id = store.activeID, let fil = store.fils.first(where: { $0.id == id }), !fil.isFavorite else { return }
-        if let folderID = fil.folderID, store.folders.first(where: { $0.id == folderID })?.isOpen == false {
-            proxy.scrollTo(folderID, anchor: anchor)
-        } else {
-            proxy.scrollTo(id, anchor: anchor)
-        }
+        proxy.scrollTo(id, anchor: anchor)
     }
 
     private var footRoom: CGFloat { 56 + (store.mediaBarFil(at: .now) == nil ? 0 : 58) }
@@ -797,8 +793,8 @@ private struct FolderSection: View {
                 } else if status?.lastSync != nil, !pins.contains(where: { $0.sourceKey != nil }) {
                     statusRow("Aucune PR ouverte", icon: "checkmark.circle", help: liveHelp, action: nil)
                 }
-                ForEach(pins) { ItemRow(fil: $0, indent: 24).id($0.id) }
             }
+            ForEach(store.shown(pins, in: folder)) { ItemRow(fil: $0, indent: 24).id($0.id) }
         }
     }
 }

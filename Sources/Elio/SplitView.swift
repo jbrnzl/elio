@@ -83,7 +83,7 @@ extension Store {
         let partner = lastUsed
             .filter { entry in entry.key != activeID && candidates.contains(entry.key) && fils.contains { $0.id == entry.key && !$0.archived } }
             .max { $0.value < $1.value }?.key
-            ?? spaceItems.first { $0.id != activeID }?.id
+            ?? shownItems.first { $0.id != activeID }?.id
         guard let partner else {
             showToast("Ouvre un deuxième fil pour le mettre à côté.")
             return

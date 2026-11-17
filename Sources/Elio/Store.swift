@@ -740,7 +740,7 @@ final class Store {
         try? FileManager.default.removeItem(at: snapshotURL(id))
         for window in library.windows(including: self) where window.activeID == id {
             window.activeID = nil
-            if let next = window.spaceItems.first(where: { !onScreen.contains($0.id) })?.id { window.activate(next) }
+            if let next = window.shownItems.first(where: { !onScreen.contains($0.id) })?.id { window.activate(next) }
         }
         save()
     }

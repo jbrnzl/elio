@@ -10,6 +10,11 @@ struct ReleaseNotes: Identifiable {
 // What changed, newest first. Add the next version's entry before running release.sh.
 enum WhatsNew {
     static let releases = [
+        ReleaseNotes(version: "0.28", items: [
+            "Un dossier fermé laisse voir l’épingle affichée : elle ne disparaît plus quand tu l’ouvres depuis ⌘T ou un autre espace.",
+            "⌃Tab passe aussi par les pages ouvertes rangées dans un dossier fermé.",
+            "Les extensions sont dans le menu en bas à gauche.",
+        ]),
         ReleaseNotes(version: "0.27", items: [
             "YouTube : quand le site bloque la lecture à cause du blocage des pubs, Elio redemande la vidéo et elle repart, sans pub.",
         ]),

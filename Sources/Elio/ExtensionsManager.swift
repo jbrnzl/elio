@@ -5,19 +5,16 @@ struct ExtensionsManager: View {
     let extensions: WebExtensions
 
     var body: some View {
-        Group {
+        VStack(spacing: 0) {
             if extensions.contexts.isEmpty {
                 VStack(spacing: 12) {
                     Image(systemName: "puzzlepiece.extension")
                         .font(.system(size: 32))
                         .foregroundStyle(.secondary)
-                    Text("Aucune extension. Ouvre une extension du Chrome Web Store et clique sur « Ajouter à Elio ».")
+                    Text("Aucune extension. Elio bloque déjà les pubs sans extension ; pour le reste, ouvre une extension du Chrome Web Store et clique sur « Ajouter à Elio ».")
                         .multilineTextAlignment(.center)
                         .foregroundStyle(.secondary)
-                    Button("Trouver des extensions…") {
-                        _ = extensions.store?.openFil(WebExtensions.store, inBackground: false)
-                        extensions.store?.activeSession?.webView.window?.makeKeyAndOrderFront(nil)
-                    }
+                    Button("Trouver des extensions…") { find() }
                 }
                 .padding(32)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -26,10 +23,24 @@ struct ExtensionsManager: View {
                     ExtensionRow(extensions: extensions, context: context)
                 }
                 .listStyle(.inset)
+                Divider()
+                HStack {
+                    Text("Sur la page d’une extension du Chrome Web Store, clique sur « Ajouter à Elio ».")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Trouver des extensions…") { find() }
+                }
+                .padding(12)
             }
         }
         .font(.system(size: 13))
         .frame(minWidth: 480, minHeight: 320)
+    }
+
+    private func find() {
+        _ = extensions.store?.openFil(WebExtensions.store, inBackground: false)
+        extensions.store?.activeSession?.webView.window?.makeKeyAndOrderFront(nil)
     }
 }
 

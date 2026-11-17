@@ -31,6 +31,7 @@ struct SidebarMenu: View {
             row("Nouvel espace", icon: "plus") { store.newSpace() }
             separator
             row("Frise du temps", icon: "clock.arrow.circlepath") { store.openFrise() }
+            row("Extensions", icon: "puzzlepiece.extension") { store.extensions.showManager() }
             row("Nouveautés", icon: "newspaper") { store.whatsNewShown = true }
             row("Un bug, une idée ?", icon: "bubble.left") { store.feedback = .bug }
             row("Réglages", icon: "gearshape") { openSettings() }

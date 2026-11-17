@@ -34,17 +34,27 @@ extension Store {
         }
     }
 
-    // Favorites, then pins in sidebar order (open folders only), then threads: the order ⌘1…⌘9 follow.
-    var spaceItems: [Fil] {
+    // A closed folder keeps showing the pin on the page.
+    func shown(_ pins: [Fil], in folder: Folder) -> [Fil] {
+        folder.isOpen ? pins : pins.filter { $0.id == activeID }
+    }
+
+    private func spaceItems(shownOnly: Bool) -> [Fil] {
         var items = favorites
         for entry in sidebarEntries {
             switch entry {
             case .pin(let fil): items.append(fil)
-            case .folder(let folder, let pins): if folder.isOpen { items += pins }
+            case .folder(let folder, let pins): items += shownOnly ? shown(pins, in: folder) : pins
             }
         }
         return items + threads
     }
+
+    // Every fil of the space: favorites, then pins in sidebar order, then threads.
+    var spaceItems: [Fil] { spaceItems(shownOnly: false) }
+
+    // The rows of the sidebar, the order ⌘1…⌘9 follow.
+    var shownItems: [Fil] { spaceItems(shownOnly: true) }
 
     // Pinned, the sidebar holds the downloads; otherwise the bar over the page does, when it is there.
     var downloadsInBar: Bool { !sidebarPinned && !barInSidebar && !showFils && peek == nil }
@@ -472,7 +482,7 @@ extension Store {
     }
 
     func selectItem(at index: Int) {
-        let items = spaceItems
+        let items = shownItems
         guard items.indices.contains(index) else { return }
         activate(items[index].id)
     }
