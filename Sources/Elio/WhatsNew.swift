@@ -14,6 +14,7 @@ enum WhatsNew {
             "Un dossier fermé laisse voir l’épingle affichée : elle ne disparaît plus quand tu l’ouvres depuis ⌘T ou un autre espace.",
             "⌃Tab passe aussi par les pages ouvertes rangées dans un dossier fermé.",
             "Les extensions sont dans le menu en bas à gauche.",
+            "Un clic droit sur un fil le met dans un dossier, ou en crée un ; un dossier se supprime depuis son menu, ses épingles restent.",
             "L’image dans l’image démarre aussi quand tu passes à une autre app ; la vidéo revient dans la page à ton retour.",
             "L’image dans l’image prend aussi les vidéos des sites qui la désactivent.",
         ]),
