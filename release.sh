@@ -56,5 +56,13 @@ cat > build/appcast.xml <<XML
 XML
 
 gh release create "$TAG" "$DMG" build/appcast.xml --repo "$REPO" --title "Elio $VERSION" --notes "Build $BUILD"
-curl -fsSL "https://github.com/$REPO/releases/latest/download/appcast.xml" | grep -q "<sparkle:version>$BUILD<" \
-    && echo "Published $TAG: installed copies will update within the hour."
+# GitHub takes a few seconds to point "latest" at a new release.
+for try in {1..12}; do
+    if curl -fsSL "https://github.com/$REPO/releases/latest/download/appcast.xml" | grep -q "<sparkle:version>$BUILD<"; then
+        echo "Published $TAG: installed copies will update within the hour."
+        exit 0
+    fi
+    sleep 5
+done
+echo "$TAG is created, but the latest appcast still does not serve build $BUILD." >&2
+exit 1
