@@ -110,7 +110,7 @@ struct GeneralSettings: View {
             if PictureInPicture.isSupported {
                 Section {
                     Toggle("Image dans l’image automatique", isOn: $autoPiP)
-                    Text("Une vidéo qui joue continue dans une petite fenêtre quand tu changes de fil, et revient dans la page à ton retour.")
+                    Text("Une vidéo qui joue continue dans une petite fenêtre quand tu changes de fil ou d’app, et revient dans la page à ton retour.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

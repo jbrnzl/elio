@@ -300,6 +300,66 @@ struct PictureInPictureTests {
         _ = window
     }
 
+    // Some players turn picture in picture off on their video, and pull it back into the page when it leaves anyway.
+    @Test func aVideoItsSiteKeepsInThePageIsStillTaken() async throws {
+        let pip = PictureInPicture()
+        let (webView, window) = makeWebView(pip)
+        await load(webView, html: """
+        <!doctype html><body style="margin:0">
+        <video id="kept" muted playsinline width="640" height="360" disablepictureinpicture></video>
+        <video id="free" muted playsinline width="320" height="180"></video>
+        <script>
+        window.heard = [];
+        for (const v of document.querySelectorAll('video')) {
+          const c = document.createElement('canvas'); c.width = 64; c.height = 36;
+          const g = c.getContext('2d');
+          setInterval(() => { g.fillStyle = '#' + Math.floor(Math.random() * 4096).toString(16).padStart(3, '0'); g.fillRect(0, 0, 64, 36); }, 50);
+          v.srcObject = c.captureStream(20);
+          v.addEventListener('webkitpresentationmodechanged', () => window.heard.push(v.id));
+        }
+        window.tell = (id) => document.getElementById(id).dispatchEvent(new Event('webkitpresentationmodechanged', { bubbles: true }));
+        </script>
+        """)
+        await settle { pip.isPlaying(webView) }
+        let inElio = { (script: String) in try await webView.evaluateJavaScript(script, in: nil, contentWorld: PictureInPicture.world) as? String }
+        let inPage = { (script: String) in try await webView.evaluateJavaScript(script) as? String }
+        #expect(try await inElio("elioPiPBest()") == "free")
+        #expect(try await inPage("tell('free'); tell('kept'); JSON.stringify(heard)") == #"["free","kept"]"#)
+        _ = try await inPage("document.getElementById('free').remove(); ''")
+        #expect(try await inElio("elioPiPBest()") == "kept")
+        // The request itself is stubbed: no video really leaves the page.
+        #expect(try await inElio("document.getElementById('kept').requestPictureInPicture = () => Promise.resolve(); elioPiP(true, false)") == "enter")
+        #expect(try await inPage("String(document.getElementById('kept').disablePictureInPicture)") == "false")
+        #expect(try await inPage("tell('kept'); JSON.stringify(heard)") == #"["free","kept"]"#)
+        _ = window
+    }
+
+    @Test func leavingElioFloatsTheVideoOnThePageUntilElioComesBack() async throws {
+        let (store, video, _) = storeWithFilInOtherSpace()
+        let (pip, webView, window, _) = pipFor(store, video)
+        store.activate(video.id)
+        await load(webView, html: """
+        <!doctype html><body style="margin:0">
+        <video id="large" loop playsinline width="640" height="360" src="\(Self.fixture("silent-video-audio.mp4"))"></video>
+        """)
+        await settle { pip.playsSound(webView) }
+        // What Elio asks of the page is recorded instead of run: no video really leaves it.
+        _ = try await webView.evaluateJavaScript("window.elioAsks = []; window.elioPiP = (enter, sound) => { window.elioAsks.push([enter, !!sound]); }; 1",
+                                                 in: nil, contentWorld: PictureInPicture.world)
+        let asks = { try await webView.evaluateJavaScript("JSON.stringify(window.elioAsks)", in: nil, contentWorld: PictureInPicture.world) as? String }
+        pip.appChanged(active: true)
+        pip.appChanged(active: false)
+        try? await Task.sleep(for: .milliseconds(300))
+        #expect(try await asks() == "[[true,true]]")
+        try await fakePiP(webView, mode: "picture-in-picture")
+        await settle { pip.isActive(webView) }
+        pip.appChanged(active: false)
+        pip.appChanged(active: true)
+        try? await Task.sleep(for: .milliseconds(300))
+        #expect(try await asks() == "[[true,true],[false,false]]")
+        _ = window
+    }
+
     private func pipPanel() throws -> NSPanel {
         _ = dlopen("/System/Library/PrivateFrameworks/PIP.framework/PIP", RTLD_NOW)
         let type = try #require(NSClassFromString("PIPPanel") as? NSPanel.Type)

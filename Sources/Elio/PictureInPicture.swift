@@ -53,6 +53,14 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
         }
     }
 
+    func watchApp() {
+        for (name, active) in [(NSApplication.didResignActiveNotification, false), (NSApplication.didBecomeActiveNotification, true)] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.appChanged(active: active) }
+            }
+        }
+    }
+
     // The floating video is drawn by PIPAgent, not by Elio, so its clicks only reach a global monitor.
     nonisolated static let agent = "com.apple.PIPAgent"
 
@@ -146,10 +154,28 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
             exit(current.webView)
         }
         guard let previous, previous !== current, previous !== partner else { return }
-        let mutedFil = previous.media.muted && previous.media.playing && isPlaying(previous.webView)
-        if Self.autoAction(enabled: Self.autoEnabled, sound: playsSound(previous.webView), mutedFil: mutedFil,
-                           inPiP: isActive(previous.webView), automatic: false, shown: false) == .enter {
-            enter(previous.webView, automatically: true)
+        if floatsOn(previous) { enter(previous.webView, automatically: true) }
+    }
+
+    private func floatsOn(_ session: FilSession) -> Bool {
+        let mutedFil = session.media.muted && session.media.playing && isPlaying(session.webView)
+        return Self.autoAction(enabled: Self.autoEnabled, sound: playsSound(session.webView), mutedFil: mutedFil,
+                               inPiP: isActive(session.webView), automatic: false, shown: false) == .enter
+    }
+
+    // Leaving Elio for another app leaves its pages too: the video of the window in front floats on, and comes back with Elio.
+    func appChanged(active: Bool) {
+        let shown = libraries.allObjects
+            .flatMap { library in
+                let front = library.frontWindow
+                return [front].compactMap { $0 } + library.windows.filter { $0 !== front }
+            }
+            .flatMap { [$0.activeSession, $0.splitPartner].compactMap { $0 } }
+        if active {
+            for session in shown where isActive(session.webView) && automatic.contains(ObjectIdentifier(session.webView)) { exit(session.webView) }
+        // A video in full screen stays there: on a second display it is still being watched.
+        } else if let session = shown.first(where: { $0.webView.fullscreenState == .notInFullscreen && floatsOn($0) }) {
+            enter(session.webView, automatically: true)
         }
     }
 
@@ -234,11 +260,12 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
       const best = (sound) => {
         let pick = null, top = 0;
         for (const v of videos()) {
-          if (v.disablePictureInPicture || v.readyState === 0 || sound && !audible(v)) continue;
+          if (v.readyState === 0 || sound && !audible(v)) continue;
           const r = v.getBoundingClientRect();
           const area = Math.max(0, r.width) * Math.max(0, r.height);
           if (area < 120 * 68) continue;
-          const score = area + (v.paused ? 0 : 1e9);
+          // A video its site keeps out of picture in picture comes after one that plays freely.
+          const score = area + (v.paused ? 0 : 2e9) + (v.disablePictureInPicture ? 0 : 1e9);
           if (score > top) { top = score; pick = v; }
         }
         return [pick, top];
@@ -259,6 +286,14 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
       for (const e of ['play', 'playing', 'pause', 'ended', 'emptied', 'loadedmetadata', 'resize',
                        'volumechange', 'enterpictureinpicture', 'leavepictureinpicture', 'webkitpresentationmodechanged'])
         document.addEventListener(e, soon, true);
+      // The site of a video taken out against its wish would pull it straight back: it does not hear about it.
+      const taken = new WeakSet();
+      for (const e of ['enterpictureinpicture', 'leavepictureinpicture', 'webkitpresentationmodechanged'])
+        window.addEventListener(e, (event) => {
+          if (!taken.has(event.target)) return;
+          event.stopImmediatePropagation();
+          soon();
+        }, true);
       new MutationObserver(soon).observe(document.documentElement, { childList: true, subtree: true });
       window.addEventListener('pagehide', () => post({ type: 'gone' }));
       window.elioPiP = (enter, sound) => {
@@ -271,6 +306,10 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
         if (now) return 'already';
         const v = (sound && best(true)[0]) || best()[0];
         if (!v) return 'none';
+        if (v.disablePictureInPicture) {
+          v.disablePictureInPicture = false;
+          taken.add(v);
+        }
         const legacy = () => v.webkitSetPresentationMode && v.webkitSetPresentationMode('picture-in-picture');
         if (v.requestPictureInPicture) v.requestPictureInPicture().catch(legacy); else legacy();
         return 'enter';
