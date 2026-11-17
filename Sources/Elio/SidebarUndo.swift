@@ -34,7 +34,8 @@ extension Store {
     }
 
     // Fils deleted since are skipped; fils, spaces and folders added since stay, after the restored ones.
-    func apply(_ snapshot: SidebarSnapshot) {
+    // `from` is the other end of the step: a folder only it holds was made by the step, and goes with it.
+    func apply(_ snapshot: SidebarSnapshot, from: SidebarSnapshot? = nil) {
         let rank = Dictionary(uniqueKeysWithValues: snapshot.order.enumerated().map { ($1, $0) })
         var restored = fils
         for i in restored.indices {
@@ -59,7 +60,7 @@ extension Store {
                 space.lastActiveID = current.first { $0.id == space.id }?.lastActiveID
                 return space
             } + current.filter { space in !snapshot.spaces.contains { $0.id == space.id } }
-            folders = snapshot.folders + folders.filter { folder in !snapshot.folders.contains { $0.id == folder.id } }
+            folders = snapshot.folders + folders.filter { folder in !(snapshot.folders + (from?.folders ?? [])).contains { $0.id == folder.id } }
         }
         // Back in a space with another profile, a page reloads with that profile's cookies, as when it was moved there.
         for fil in fils where profiles[fil.id].map({ $0 != profile(of: fil.id) }) == true {
@@ -93,7 +94,7 @@ extension Store {
         sidebarStepStart = nil
         let after = sidebarSnapshot
         guard before != after else { return }
-        registerSidebarStep(name, undo: { $0.apply(before) }, redo: { $0.apply(after) })
+        registerSidebarStep(name, undo: { $0.apply(before, from: after) }, redo: { $0.apply(after, from: before) })
     }
 
     // Undoing registers the redo, and the other way round, so ⌘Z and ⌘⇧Z walk the same steps.

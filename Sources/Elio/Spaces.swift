@@ -589,6 +589,44 @@ extension Store {
         }
     }
 
+    // In sidebar order, without the folders a closed space put away.
+    func folders(in spaceID: UUID?) -> [Folder] {
+        spaces.first { $0.id == spaceID ?? activeSpaceID }?.layout.compactMap { id in folders.first { $0.id == id } } ?? []
+    }
+
+    func newFolder(_ name: String, holding id: UUID) {
+        if refusedInPrivate() { return }
+        guard let fil = fils.first(where: { $0.id == id }), !name.trimmingCharacters(in: .whitespaces).isEmpty,
+              let s = spaces.firstIndex(where: { $0.id == fil.spaceID ?? activeSpaceID }) else { return }
+        recordSidebar("Nouveau dossier") {
+            let folder = Folder(name: name, spaceID: spaces[s].id)
+            withAnimation(.snappy(duration: 0.22)) {
+                folders.append(folder)
+                spaces[s].layout.append(folder.id)
+                moveFil(id, intoFolder: folder.id)
+            }
+        }
+    }
+
+    // Its pins stay, where it was.
+    func deleteFolder(_ id: UUID) {
+        recordSidebar("Supprimer le dossier") {
+            guard let folder = folders.first(where: { $0.id == id }) else { return }
+            if folder.source != nil { stopFeeding(id) }
+            let pins = fils.filter { $0.folderID == id }.map(\.id)
+            withAnimation(.snappy(duration: 0.22)) {
+                for i in fils.indices where fils[i].folderID == id { fils[i].folderID = nil }
+                if let s = spaces.firstIndex(where: { $0.id == folder.spaceID }) {
+                    let at = spaces[s].layout.firstIndex(of: id) ?? spaces[s].layout.endIndex
+                    spaces[s].layout.removeAll { $0 == id }
+                    spaces[s].layout.insert(contentsOf: pins, at: at)
+                }
+                folders.removeAll { $0.id == id }
+            }
+            save()
+        }
+    }
+
     // To another space: a pin goes to the end of its pins, a thread to the top of its fils, a favorite becomes a pin there.
     func move(_ id: UUID, toSpace spaceID: UUID) {
         recordSidebar("Changer d’espace") {

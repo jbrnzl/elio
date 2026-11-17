@@ -218,6 +218,8 @@ extension Store {
         defer { library.syncingFolders.remove(folderID) }
         let profile = spaces.first { $0.id == folder.spaceID }?.profileID
         let result = await library.prFetcher.fetch(scope: scope, dataStore: configuration(for: profile).websiteDataStore)
+        // Deleted or fed otherwise while the lists loaded: nothing to fill.
+        guard folders.first(where: { $0.id == folderID })?.source == folder.source else { return }
         var status = library.liveFolders[folderID] ?? LiveFolderStatus()
         switch result {
         case .prs(let prs):

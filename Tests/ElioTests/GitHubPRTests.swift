@@ -52,6 +52,26 @@ struct GitHubPRTests {
         #expect(store.fils.filter { $0.folderID == folder.id }.count == 2)
     }
 
+    @Test func aFolderDeletedWhileItsListsLoadGetsNoPin() async {
+        let store = Store(folder: FileManager.default.temporaryDirectory.appending(path: "ElioTests-missing-\(UUID().uuidString)"), live: false)
+        var space = Space(name: "Travail", emoji: "💼")
+        let folder = Folder(name: "Pull requests", spaceID: space.id, source: .githubPRs(scope: "acme"))
+        space.layout = [folder.id]
+        store.spaces = [space]
+        store.folders = [folder]
+        // A ready-made configuration, so nothing reaches the keychain the real one uses.
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        store.library.configurations[nil] = configuration
+        store.library.prFetcher.override = fixture("github-pulls.html")
+        let refresh = Task { await store.refreshLiveFolder(folder.id) }
+        while !store.library.syncingFolders.contains(folder.id) { await Task.yield() }
+        store.deleteFolder(folder.id)
+        await refresh.value
+        #expect(store.fils.isEmpty)
+        #expect(store.library.liveFolders[folder.id] == nil)
+    }
+
     @Test func onlyPullRequestLinksCountWithTheirLongestTitle() {
         let prs = GitHubPRs.prs(from: [["/acme/web/pull/101", "Fix the login"], ["/acme/web/pull/101", "3"],
                                        ["/acme/web/pull/101#x", "comment"], ["/acme/web/issues/2", "Issue"],

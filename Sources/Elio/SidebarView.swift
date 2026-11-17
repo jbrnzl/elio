@@ -777,6 +777,8 @@ private struct FolderSection: View {
                 } else {
                     Button("Alimenter avec mes PR GitHub…") { askScope("") }
                 }
+                Divider()
+                Button("Supprimer le dossier", role: .destructive) { store.deleteFolder(folder.id) }
             }
             .reorderable(.folder(folder.id), drag: drag)
             if folder.isOpen {
@@ -1100,6 +1102,21 @@ private struct ItemMenu: View {
                 ForEach(store.spaces.filter { $0.id != fil.spaceID }) { space in
                     Button("\(space.emoji ?? "") \(space.name)") { store.move(fil.id, toSpace: space.id) }
                 }
+            }
+        }
+        if !fil.isFavorite && !store.isPrivate {
+            let folders = store.folders(in: fil.spaceID).filter { $0.id != fil.folderID }
+            Menu("Mettre dans un dossier") {
+                ForEach(folders) { folder in
+                    Button(folder.name) { store.moveFil(fil.id, intoFolder: folder.id) }
+                }
+                if !folders.isEmpty { Divider() }
+                Button("Nouveau dossier…") {
+                    if let name = promptText("Nouveau dossier", value: "") { store.newFolder(name, holding: fil.id) }
+                }
+            }
+            if let folderID = fil.folderID {
+                Button("Sortir du dossier") { store.moveFil(fil.id, outOfFolder: folderID) }
             }
         }
         if let session = store.sessions[fil.id], session.media.playing || session.media.muted {
