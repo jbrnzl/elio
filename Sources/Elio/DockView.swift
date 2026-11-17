@@ -163,9 +163,7 @@ private struct AddressPill: View {
             }
             .buttonStyle(.plain)
             .help(store.activeFil?.title ?? "")
-            .overlay(alignment: .trailing) {
-                if hover, session?.url != nil { CopyLinkButton().transition(.opacity) }
-            }
+            .overlay(alignment: .trailing) { AddressButtons(hover: hover) }
             Button {
                 if session?.isLoading == true { session?.webView.stopLoading() } else { session?.webView.reload() }
             } label: {
@@ -185,7 +183,33 @@ private struct AddressPill: View {
     }
 }
 
-// Comes up on the address while the pointer is over it.
+// Come up on the address while the pointer is over it; the shield stays while the site's ads are let through.
+struct AddressButtons: View {
+    @Environment(Store.self) private var store
+    let hover: Bool
+
+    static func showsBlocker(site: String?, enabled: Bool, allowed: Bool, hover: Bool) -> Bool {
+        site != nil && enabled && (hover || allowed)
+    }
+
+    var body: some View {
+        let url = store.activeSession?.url
+        let blocker = ContentBlocker.shared
+        let allowed = blocker.isAllowed(url)
+        HStack(spacing: 0) {
+            if Self.showsBlocker(site: ContentBlocker.site(of: url), enabled: blocker.enabled, allowed: allowed, hover: hover) {
+                Button { store.toggleBlocking() } label: {
+                    Image(systemName: allowed ? "shield.slash" : "shield.lefthalf.filled").font(.system(size: 12, weight: .medium))
+                }
+                .buttonStyle(IconButtonStyle(width: 30, height: 28))
+                .help(allowed ? "Pubs autorisées sur ce site : les bloquer à nouveau" : "Pubs bloquées sur ce site : les autoriser")
+                .transition(.opacity)
+            }
+            if hover, url != nil { CopyLinkButton().transition(.opacity) }
+        }
+    }
+}
+
 struct CopyLinkButton: View {
     @Environment(Store.self) private var store
 
@@ -251,6 +275,10 @@ struct PageActions: View {
         let none = store.activeSession == nil
         Button("Copier le lien de la page") { store.copyURL() }.disabled(none)
         Button("Mode lecture") { store.toggleReader() }.disabled(none)
+        if let site = ContentBlocker.site(of: store.activeSession?.url), ContentBlocker.shared.enabled {
+            Toggle("Bloquer les pubs sur \(site)", isOn: Binding(get: { !ContentBlocker.shared.isAllowed(store.activeSession?.url) },
+                                                                 set: { _ in store.toggleBlocking() }))
+        }
         Divider()
         Button("Vue des fils") { store.openFils() }
         Button("Frise du temps") { store.openFrise() }

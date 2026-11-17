@@ -27,6 +27,7 @@ final class ContentBlocker {
     @ObservationIgnored private var ready = false
     @ObservationIgnored private var waiting: [() -> Void] = []
     @ObservationIgnored private var started = false
+    @ObservationIgnored private let youTubeTrace = ProcessInfo.processInfo.environment["ELIO_YOUTUBE_TRACE"].map { YouTubeTrace(file: $0) }
     @ObservationIgnored private let store = WKContentRuleListStore(url: folder.appending(path: "compiled"))!
 
     private struct State: Codable {
@@ -99,6 +100,10 @@ final class ContentBlocker {
         }
         if enabled && !isAllowed(URL(string: "https://www.youtube.com")) {
             controller.addUserScript(WKUserScript(source: Self.youTubeScript, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .page))
+        }
+        if let youTubeTrace {
+            controller.removeScriptMessageHandler(forName: YouTubeTrace.name, contentWorld: .page)
+            controller.add(youTubeTrace, contentWorld: .page, name: YouTubeTrace.name)
         }
         others.forEach(controller.addUserScript)
     }

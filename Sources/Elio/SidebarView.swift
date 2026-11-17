@@ -354,9 +354,7 @@ private struct SidebarAddress: View {
             }
             .buttonStyle(.plain)
             .help(store.activeFil?.title ?? "")
-            .overlay(alignment: .trailing) {
-                if hover, session?.url != nil { CopyLinkButton().transition(.opacity) }
-            }
+            .overlay(alignment: .trailing) { AddressButtons(hover: hover) }
             ForEach(store.extensions.enabled, id: \.uniqueIdentifier) { context in
                 ExtensionButton(extensions: store.extensions, context: context)
                     .buttonStyle(IconButtonStyle(width: 30, height: 28))

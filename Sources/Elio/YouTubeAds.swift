@@ -1,3 +1,26 @@
+import Foundation
+import WebKit
+
+// Started with ELIO_YOUTUBE_TRACE=<file>, Elio writes there what YouTube answers: its wall often shows on one account only.
+final class YouTubeTrace: NSObject, WKScriptMessageHandler {
+    static let name = "elioYouTube"
+    let file: String
+
+    init(file: String) { self.file = file }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.frameInfo.securityOrigin.host.hasSuffix("youtube.com"), let line = message.body as? String else { return }
+        let data = Data("\(Date.now.formatted(.iso8601)) \(line)\n".utf8)
+        if let handle = FileHandle(forWritingAtPath: file) {
+            handle.seekToEndOfFile()
+            handle.write(data)
+            try? handle.close()
+        } else {
+            FileManager.default.createFile(atPath: file, contents: data)
+        }
+    }
+}
+
 extension ContentBlocker {
     // No rule list reaches the ads YouTube serves itself: its page data is edited, and a walled video is asked for again another way.
     static let youTubeScript = #"""
@@ -14,6 +37,16 @@ extension ContentBlocker {
         owner[name] = replacement;
       };
       swap(Function.prototype, 'toString', () => function () { return toString.call(originals.get(this) || this); });
+
+      // Only there while Elio traces YouTube.
+      const listener = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.elioYouTube;
+      let told = '';
+      const trace = (state) => {
+        const line = JSON.stringify(state);
+        if (line !== told) listener.postMessage(told = line);
+      };
+      const shown = () => Array.from(document.querySelectorAll(
+        'ytd-enforcement-message-view-model, yt-playability-error-supported-renderers:not([hidden]), ytd-watch-flexy[player-unavailable]'), (e) => e.localName);
 
       const adKeys = ['adPlacements', 'adSlots', 'playerAds'];
       const isAd = (entry) => {
@@ -51,8 +84,13 @@ extension ContentBlocker {
       swap(window, 'fetch', (fetch) => function (input) {
         const url = typeof input === 'string' ? input : (input && input.url) || '';
         const answer = fetch.apply(this, arguments);
+        if (listener) answer.catch(() => trace({ failed: url.slice(0, 120) }));
         if (!playerURL.test(url)) return answer;
         return answer.then((response) => response.clone().text().then((text) => {
+          if (listener) {
+            trace({ answer: url.split('?')[0].slice(-40), http: response.status, walled: text.includes(wall),
+                    status: (text.match(/"playabilityStatus":\{"status":"([A-Z_]+)"/) || [])[1], ads: text !== strip(text), shape });
+          }
           const clean = strip(text);
           if (clean === text) return response;
           const copy = new Response(clean, response);
@@ -133,7 +171,10 @@ extension ContentBlocker {
         if (!/^\/(watch|embed\/)/.test(location.pathname)) return;
         const player = document.getElementById('movie_player');
         const response = player && player.getPlayerResponse && player.getPlayerResponse();
-        if (!response) return;
+        if (!response) {
+          if (listener) trace({ page: location.pathname, player: !!player, first: initial && initial.playabilityStatus && initial.playabilityStatus.status, shown: shown() });
+          return;
+        }
         const query = new URLSearchParams(location.search);
         const id = (response.videoDetails && response.videoDetails.videoId) || query.get('v');
         if (!id) return;
@@ -169,6 +210,10 @@ extension ContentBlocker {
         if (!starved) starvedSince = 0; else if (!starvedSince) starvedSince = Date.now();
         // A player left without a single frame is YouTube's other answer to a blocker.
         const stuck = starved && navigator.onLine && Date.now() - starvedSince > 8000;
+        if (listener) {
+          trace({ video: id, status: status.status, reason: status.reason, screen: JSON.stringify(status.errorScreen || null).slice(0, 900),
+                  walled, stuck, starved, tries, shape, shown: shown() });
+        }
         if (!walled && !stuck && !(unplayable && tries > 0)) return;
         if (tries > shapes.length) return;
         // Once every shape has been asked, the page's own request goes last: what shows then is YouTube's own answer.
@@ -178,6 +223,7 @@ extension ContentBlocker {
         starvedSince = 0;
         const start = (response.playerConfig && response.playerConfig.playbackStartConfig
           && response.playerConfig.playbackStartConfig.startSeconds) || parseInt(query.get('t'), 10) || 0;
+        if (listener) trace({ ask: id, start, tries, shape });
         player.loadVideoById(id, start);
       };
       setInterval(check, 500);

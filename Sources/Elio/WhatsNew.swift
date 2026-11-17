@@ -10,6 +10,9 @@ struct ReleaseNotes: Identifiable {
 // What changed, newest first. Add the next version's entry before running release.sh.
 enum WhatsNew {
     static let releases = [
+        ReleaseNotes(version: "0.29", items: [
+            "Un bouclier dans la barre d’adresse coupe ou remet le blocage des pubs pour le site, en un clic ; il reste affiché tant que les pubs y sont autorisées.",
+        ]),
         ReleaseNotes(version: "0.28", items: [
             "Un dossier fermé laisse voir l’épingle affichée : elle ne disparaît plus quand tu l’ouvres depuis ⌘T ou un autre espace.",
             "⌃Tab passe aussi par les pages ouvertes rangées dans un dossier fermé.",

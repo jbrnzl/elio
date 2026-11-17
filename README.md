@@ -4,7 +4,7 @@ A frameless macOS web browser. No tabs, no address bar: the page fills the windo
 
 ## v0.1
 
-- **Page and bar**: the page is a card beside a dark glass sidebar. A bar across its top holds the sidebar button, back, the address (click it to edit, point at it to copy the link), reload and extensions. It folds into a thin strip with the site's name when you scroll down, and comes back when you scroll up or move the pointer to the top. Drag the window from the bar's empty space or the top of the sidebar. While the sidebar stays open the bar lives in it instead: its buttons sit beside the window's, the address and extensions in a field under them, and nothing covers the page. Espaces › Barre d’adresse keeps it in one place (over the page, or in the sidebar) or leaves it automatic; `⇧⌘B` flips it.
+- **Page and bar**: the page is a card beside a dark glass sidebar. A bar across its top holds the sidebar button, back, the address (click it to edit, point at it to copy the link or to turn the built-in ad blocking off or on for the site with the shield, which stays in view while the site's ads are let through), reload and extensions. It folds into a thin strip with the site's name when you scroll down, and comes back when you scroll up or move the pointer to the top. Drag the window from the bar's empty space or the top of the sidebar. While the sidebar stays open the bar lives in it instead: its buttons sit beside the window's, the address and extensions in a field under them, and nothing covers the page. Espaces › Barre d’adresse keeps it in one place (over the page, or in the sidebar) or leaves it automatic; `⇧⌘B` flips it.
 - **Intent layer** (`⌘K` / `⌘L`): one field to open an address, search, find a page you already visited in any thread, or start a new thread. It never opens empty: without typing, it suggests pages from the current thread.
 - **Threads** (`fils`) replace tabs. Each thread keeps its own web view and history, and is saved between launches.
 - **Threads view** (`⇧⌘F`, or pinch on the trackpad): the page shrinks into its card among your other threads.
@@ -74,7 +74,7 @@ The app icon (« Orbite », a holographic planet and its ring) is drawn by `scri
 
 Data lives in `~/Library/Application Support/Elio` (threads, snapshots, and the text of visited pages). On first launch Elio copies the data left by Trame, its former name, if any.
 
-The local AI needs Apple Intelligence enabled. To try offline mode without cutting the network, launch with `open --env ELIO_FORCE_OFFLINE=1 "build/Elio Bêta.app"` and open an unreachable address such as `duckduckgo.invalid/?q=test`.
+The local AI needs Apple Intelligence enabled. To try offline mode without cutting the network, launch with `open --env ELIO_FORCE_OFFLINE=1 "build/Elio Bêta.app"` and open an unreachable address such as `duckduckgo.invalid/?q=test`. To see what YouTube answers when it walls a video, launch with `open --env ELIO_YOUTUBE_TRACE=/path/to/file.log "build/Elio Bêta.app"`: Elio appends there each answer of the player and each new ask; the file names the videos opened meanwhile.
 
 The first download asks macOS for access to your Downloads folder; Elio waits until you answer.
 

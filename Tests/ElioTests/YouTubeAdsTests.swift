@@ -32,9 +32,10 @@ struct YouTubeAdsTests {
     </script>
     """
 
-    private func page(_ html: String = "", at address: String = "https://www.youtube.com/watch?v=abc&t=42") async -> WKWebView {
+    private func page(_ html: String = "", at address: String = "https://www.youtube.com/watch?v=abc&t=42", trace: YouTubeTrace? = nil) async -> WKWebView {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
+        if let trace { configuration.userContentController.add(trace, contentWorld: .page, name: YouTubeTrace.name) }
         configuration.userContentController.addUserScript(
             WKUserScript(source: ContentBlocker.youTubeScript, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .page))
         let webView = WKWebView(frame: .zero, configuration: configuration)
@@ -92,6 +93,18 @@ struct YouTubeAdsTests {
         #expect(try await run("return document.querySelector('ytd-watch-flexy').hasAttribute('player-unavailable')", in: webView) == "false")
         #expect(try await run("return document.querySelector('yt-playability-error-supported-renderers').hidden", in: webView) == "true")
         #expect(try await run("return JSON.stringify({ videoId: 'abc' })", in: webView) == #""{\"videoId\":\"abc\"}""#)
+    }
+
+    @Test func aTracedPageWritesWhatItAnswers() async throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: "ElioTests-youtube-\(UUID().uuidString).log")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let webView = await page(Self.player, trace: YouTubeTrace(file: file.path))
+        _ = try await run("window.answer = window.walled(); return 0", in: webView)
+        try await wait(for: "window.asks.length === 1", in: webView)
+        try await Task.sleep(for: .milliseconds(300))
+        let lines = (try? String(contentsOf: file, encoding: .utf8))?.split(separator: "\n") ?? []
+        #expect(lines.contains { $0.contains(#""status":"UNPLAYABLE""#) && $0.contains(#""walled":true"#) && $0.contains("3037019") && $0.contains(#""tries":0"#) })
+        #expect(lines.contains { $0.contains(#""ask":"abc""#) && $0.contains(#""shape":0"#) })
     }
 
     @Test func aVideoYouTubeWillNotPlayIsLeftAlone() async throws {
