@@ -103,42 +103,6 @@ final class ContentBlocker {
         others.forEach(controller.addUserScript)
     }
 
-    // YouTube serves its ads from its own servers: drop them from the player data, and fast-forward the ones that remain.
-    static let youTubeScript = """
-    (() => {
-      if (!/(^|\\.)youtube\\.com$/.test(location.hostname)) return;
-      const keys = ['adPlacements', 'adSlots', 'playerAds'];
-      const prune = (value) => {
-        if (value && typeof value === 'object') {
-          for (const key of keys) if (key in value) delete value[key];
-          if (value.playerResponse) prune(value.playerResponse);
-        }
-        return value;
-      };
-      const parse = JSON.parse;
-      JSON.parse = function () { return prune(parse.apply(this, arguments)); };
-      const json = Response.prototype.json;
-      Response.prototype.json = function () { return json.apply(this, arguments).then(prune); };
-      let initial;
-      try {
-        Object.defineProperty(window, 'ytInitialPlayerResponse', {
-          configurable: true, get: () => initial, set: (value) => { initial = prune(value); }
-        });
-      } catch (e) {}
-      const skip = () => {
-        const player = document.querySelector('.html5-video-player');
-        const video = player && player.querySelector('video');
-        if (!player || !video) return;
-        if (player.classList.contains('ad-showing')) {
-          video.muted = true;
-          if (isFinite(video.duration)) video.currentTime = video.duration;
-          document.querySelector('.ytp-skip-ad-button, .ytp-ad-skip-button, .ytp-ad-skip-button-modern')?.click();
-        }
-      };
-      setInterval(skip, 300);
-    })();
-    """
-
     static func site(of url: URL?) -> String? {
         guard let host = url?.host()?.lowercased(), url?.scheme?.hasPrefix("http") == true else { return nil }
         return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
