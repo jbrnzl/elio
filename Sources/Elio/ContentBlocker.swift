@@ -28,6 +28,7 @@ final class ContentBlocker {
     @ObservationIgnored private var waiting: [() -> Void] = []
     @ObservationIgnored private var started = false
     @ObservationIgnored private let youTubeTrace = ProcessInfo.processInfo.environment["ELIO_YOUTUBE_TRACE"].map { YouTubeTrace(file: $0) }
+    @ObservationIgnored private let youTubeWalls = YouTubeTrace(file: YouTubeTrace.wallLog)
     @ObservationIgnored private let store = WKContentRuleListStore(url: folder.appending(path: "compiled"))!
 
     private struct State: Codable {
@@ -93,14 +94,17 @@ final class ContentBlocker {
         let wanted = enabled ? lists : []
         wanted.forEach(controller.add)
         installed[key] = wanted
-        let others = controller.userScripts.filter { ![Self.youTubeScript, GenericCosmetics.script].contains($0.source) }
+        let others = controller.userScripts.filter { ![Self.youTubeScript, YouTubeTrace.wallScript, GenericCosmetics.script].contains($0.source) }
         controller.removeAllUserScripts()
         if enabled {
             controller.addUserScript(WKUserScript(source: GenericCosmetics.script, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: GenericCosmetics.world))
         }
         if enabled && !isAllowed(URL(string: "https://www.youtube.com")) {
             controller.addUserScript(WKUserScript(source: Self.youTubeScript, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .page))
+            controller.addUserScript(WKUserScript(source: YouTubeTrace.wallScript, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: YouTubeTrace.world))
         }
+        controller.removeScriptMessageHandler(forName: YouTubeTrace.wallName, contentWorld: YouTubeTrace.world)
+        controller.add(youTubeWalls, contentWorld: YouTubeTrace.world, name: YouTubeTrace.wallName)
         if let youTubeTrace {
             controller.removeScriptMessageHandler(forName: YouTubeTrace.name, contentWorld: .page)
             controller.add(youTubeTrace, contentWorld: .page, name: YouTubeTrace.name)

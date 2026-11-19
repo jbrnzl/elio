@@ -32,10 +32,16 @@ struct YouTubeAdsTests {
     </script>
     """
 
-    private func page(_ html: String = "", at address: String = "https://www.youtube.com/watch?v=abc&t=42", trace: YouTubeTrace? = nil) async -> WKWebView {
+    private func page(_ html: String = "", at address: String = "https://www.youtube.com/watch?v=abc&t=42", trace: YouTubeTrace? = nil,
+                      walls: YouTubeTrace? = nil) async -> WKWebView {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         if let trace { configuration.userContentController.add(trace, contentWorld: .page, name: YouTubeTrace.name) }
+        if let walls {
+            configuration.userContentController.add(walls, contentWorld: YouTubeTrace.world, name: YouTubeTrace.wallName)
+            configuration.userContentController.addUserScript(
+                WKUserScript(source: YouTubeTrace.wallScript, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: YouTubeTrace.world))
+        }
         configuration.userContentController.addUserScript(
             WKUserScript(source: ContentBlocker.youTubeScript, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .page))
         let webView = WKWebView(frame: .zero, configuration: configuration)
@@ -52,8 +58,8 @@ struct YouTubeAdsTests {
         try await webView.callAsyncJavaScript("return JSON.stringify(await (async () => { \(script) })())", contentWorld: .page) as? String ?? ""
     }
 
-    private func wait(for script: String, in webView: WKWebView) async throws {
-        for _ in 0..<60 {
+    private func wait(for script: String, in webView: WKWebView, tenths: Int = 60) async throws {
+        for _ in 0..<tenths {
             if try await run("return \(script)", in: webView) == "true" { return }
             try await Task.sleep(for: .milliseconds(100))
         }
@@ -105,6 +111,49 @@ struct YouTubeAdsTests {
         let lines = (try? String(contentsOf: file, encoding: .utf8))?.split(separator: "\n") ?? []
         #expect(lines.contains { $0.contains(#""status":"UNPLAYABLE""#) && $0.contains(#""walled":true"#) && $0.contains("3037019") && $0.contains(#""tries":0"#) })
         #expect(lines.contains { $0.contains(#""ask":"abc""#) && $0.contains(#""shape":0"#) })
+    }
+
+    // What YouTube checks to tell a browser someone tampered with: each replaced built-in must read as the original.
+    @Test func theReplacedBuiltInsCannotBeToldFromTheOriginals() async throws {
+        let look = """
+        const text = (fn) => [fn.name, fn.length, Object.prototype.hasOwnProperty.call(fn, 'prototype'), Function.prototype.toString.call(fn)].join('|');
+        return [fetch, JSON.parse, JSON.stringify, Promise.prototype.then, setTimeout, Function.prototype.toString, XMLHttpRequest.prototype.open,
+                Node.prototype.appendChild, Response.prototype.json, Object.getOwnPropertyDescriptor(XMLHttpRequest.prototype, 'responseText').get,
+                Object.getOwnPropertyDescriptor(XMLHttpRequest.prototype, 'response').get].map(text)
+        """
+        let untouched = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        let waiter = Waiter()
+        untouched.navigationDelegate = waiter
+        await withCheckedContinuation { continuation in
+            waiter.done = continuation
+            untouched.loadHTMLString("", baseURL: URL(string: "https://www.youtube.com/watch?v=abc"))
+        }
+        let original = try await run(look, in: untouched)
+        let webView = await page()
+        #expect(try await run(look, in: webView) == original)
+        #expect(original.contains("fetch|1|false|function fetch()"))
+        // Once the page has set its first player data, the property is a plain one again.
+        _ = try await run("window.ytInitialPlayerResponse = { adPlacements: [1], videoDetails: {} }; return 0", in: webView)
+        #expect(try await run("const d = Object.getOwnPropertyDescriptor(window, 'ytInitialPlayerResponse'); return ['value' in d, 'get' in d, Object.keys(d.value)]", in: webView)
+            == #"[true,false,["videoDetails"]]"#)
+    }
+
+    @Test func aWallThatStaysIsWrittenDown() async throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: "ElioTests-wall-\(UUID().uuidString)/youtube-wall.log")
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        let webView = await page(Self.player, walls: YouTubeTrace(file: file.path))
+        _ = try await run("window.answer = window.walled(); return 0", in: webView)
+        try await wait(for: "window.asks.length === 4", in: webView, tenths: 130)
+        var report = ""
+        for _ in 0..<60 where report.isEmpty {
+            // A page that is not on screen only keeps its timers going while it is spoken to.
+            _ = try await run("return 0", in: webView)
+            try await Task.sleep(for: .milliseconds(100))
+            report = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+        }
+        #expect(report.contains(#""walled":true"#) && report.contains("3037019"))
+        #expect(report.components(separatedBy: #""ask":"abc""#).count == 5)
+        #expect(try await run("return window.request().params === undefined", in: webView) == "true")
     }
 
     @Test func aVideoYouTubeWillNotPlayIsLeftAlone() async throws {

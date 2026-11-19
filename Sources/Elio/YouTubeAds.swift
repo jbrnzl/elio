@@ -1,9 +1,15 @@
 import Foundation
 import WebKit
 
-// Started with ELIO_YOUTUBE_TRACE=<file>, Elio writes there what YouTube answers: its wall often shows on one account only.
+// What YouTube answered, written to a file: its wall often shows on one account only, where Elio cannot go and look.
+// A wall that stays is always written to `wallLog`; started with ELIO_YOUTUBE_TRACE=<file>, Elio writes every answer there.
 final class YouTubeTrace: NSObject, WKScriptMessageHandler {
     static let name = "elioYouTube"
+    static let wallName = "elioYouTubeWall"
+    static let wallLog = URL.libraryDirectory.appending(path: "Logs/\(AppFolder.url.lastPathComponent)/youtube-wall.log").path
+    // Elio's own world hears the page's script there: the page cannot see who listens.
+    static let world = WKContentWorld.world(name: "elio-youtube")
+    static let wallScript = "document.addEventListener('elio-youtube-wall', (event) => webkit.messageHandlers.elioYouTubeWall.postMessage(String(event.detail)));"
     let file: String
 
     init(file: String) { self.file = file }
@@ -16,6 +22,7 @@ final class YouTubeTrace: NSObject, WKScriptMessageHandler {
             handle.write(data)
             try? handle.close()
         } else {
+            try? FileManager.default.createDirectory(at: URL(filePath: file).deletingLastPathComponent(), withIntermediateDirectories: true)
             FileManager.default.createFile(atPath: file, contents: data)
         }
     }
@@ -27,26 +34,31 @@ extension ContentBlocker {
     (() => {
       if (!/(^|\.)youtube\.com$/.test(location.hostname)) return;
 
-      // A replaced built-in still reads as built-in to the page.
+      // A replaced built-in is a proxy of the original: same name, same length, same text, nothing the page can tell apart.
       const originals = new WeakMap();
       const toString = Function.prototype.toString;
-      const swap = (owner, name, make) => {
-        const original = owner[name];
-        const replacement = make(original);
+      const stand = (original, apply) => {
+        const replacement = new Proxy(original, { apply });
         originals.set(replacement, original);
-        owner[name] = replacement;
+        return replacement;
       };
-      swap(Function.prototype, 'toString', () => function () { return toString.call(originals.get(this) || this); });
+      const swap = (owner, name, apply) => { owner[name] = stand(owner[name], apply); };
+      swap(Function.prototype, 'toString', (target, self, args) => Reflect.apply(target, originals.get(self) || self, args));
 
-      // Only there while Elio traces YouTube.
+      // What the page answered lately: written down when a wall stays, and as it comes while Elio traces YouTube.
       const listener = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.elioYouTube;
+      const recent = [];
       let told = '';
-      const trace = (state) => {
+      const note = (state) => {
         const line = JSON.stringify(state);
-        if (line !== told) listener.postMessage(told = line);
+        if (line === told) return;
+        told = line;
+        recent.push(new Date().toISOString().slice(11, 19) + ' ' + line);
+        if (recent.length > 60) recent.shift();
+        if (listener) listener.postMessage(line);
       };
       const shown = () => Array.from(document.querySelectorAll(
-        'ytd-enforcement-message-view-model, yt-playability-error-supported-renderers:not([hidden]), ytd-watch-flexy[player-unavailable]'), (e) => e.localName);
+        'ytd-enforcement-message-view-model, yt-playability-error-supported-renderers:not([hidden]), [player-unavailable]'), (e) => e.localName);
 
       const adKeys = ['adPlacements', 'adSlots', 'playerAds'];
       const isAd = (entry) => {
@@ -68,12 +80,17 @@ extension ContentBlocker {
         }
         return value;
       };
-      swap(JSON, 'parse', (parse) => function () { return prune(parse.apply(this, arguments)); });
-      swap(Response.prototype, 'json', (json) => function () { return json.apply(this, arguments).then(prune); });
+      swap(JSON, 'parse', (parse, self, args) => prune(Reflect.apply(parse, self, args)));
+      swap(Response.prototype, 'json', (json, self, args) => Reflect.apply(json, self, args).then(prune));
       let initial;
       try {
+        // The page's first player data is cleaned as it is set; the property is then a plain one again.
         Object.defineProperty(window, 'ytInitialPlayerResponse', {
-          configurable: true, get: () => initial, set: (value) => { initial = prune(value); }
+          configurable: true, enumerable: true, get: () => initial,
+          set: (value) => {
+            initial = prune(value);
+            Object.defineProperty(window, 'ytInitialPlayerResponse', { value: initial, writable: true, configurable: true, enumerable: true });
+          }
         });
       } catch (e) {}
 
@@ -81,16 +98,15 @@ extension ContentBlocker {
       const playerURL = /\/youtubei\/v1\/(player|get_watch)\b|\/watch\?|\/playlist\?list=/;
       const strip = (text) => text.includes('"adPlacements"') || text.includes('"adSlots"')
         ? text.replace(/"(adPlacements|adSlots)"/g, '"no_ads"') : text;
-      swap(window, 'fetch', (fetch) => function (input) {
+      swap(window, 'fetch', (fetch, self, args) => {
+        const input = args[0];
         const url = typeof input === 'string' ? input : (input && input.url) || '';
-        const answer = fetch.apply(this, arguments);
-        if (listener) answer.catch(() => trace({ failed: url.slice(0, 120) }));
+        const answer = Reflect.apply(fetch, self, args);
+        if (listener) answer.catch(() => note({ failed: url.slice(0, 120) }));
         if (!playerURL.test(url)) return answer;
         return answer.then((response) => response.clone().text().then((text) => {
-          if (listener) {
-            trace({ answer: url.split('?')[0].slice(-40), http: response.status, walled: text.includes(wall),
-                    status: (text.match(/"playabilityStatus":\{"status":"([A-Z_]+)"/) || [])[1], ads: text !== strip(text), shape });
-          }
+          note({ answer: url.split('?')[0].slice(-40), http: response.status, walled: text.includes(wall),
+                 status: (text.match(/"playabilityStatus":\{"status":"([A-Z_]+)"/) || [])[1], ads: text !== strip(text), shape });
           const clean = strip(text);
           if (clean === text) return response;
           const copy = new Response(clean, response);
@@ -99,27 +115,24 @@ extension ContentBlocker {
         }, () => response));
       });
       const asked = new WeakMap();
-      swap(XMLHttpRequest.prototype, 'open', (open) => function (method, url) {
-        asked.set(this, String(url));
-        return open.apply(this, arguments);
+      swap(XMLHttpRequest.prototype, 'open', (open, self, args) => {
+        asked.set(self, String(args[1]));
+        return Reflect.apply(open, self, args);
       });
       for (const name of ['responseText', 'response']) {
         const property = Object.getOwnPropertyDescriptor(XMLHttpRequest.prototype, name);
-        Object.defineProperty(XMLHttpRequest.prototype, name, {
-          configurable: true, enumerable: property.enumerable,
-          get() {
-            const value = property.get.call(this);
-            if (!playerURL.test(asked.get(this) || '')) return value;
-            return typeof value === 'string' ? strip(value) : prune(value);
-          }
-        });
+        Object.defineProperty(XMLHttpRequest.prototype, name, { ...property, get: stand(property.get, (get, self, args) => {
+          const value = Reflect.apply(get, self, args);
+          if (!playerURL.test(asked.get(self) || '')) return value;
+          return typeof value === 'string' ? strip(value) : prune(value);
+        }) });
       }
 
       // A frame made on the spot would hand the page untouched copies of these.
-      swap(Node.prototype, 'appendChild', (appendChild) => function (node) {
-        const result = appendChild.apply(this, arguments);
+      swap(Node.prototype, 'appendChild', (appendChild, self, args) => {
+        const result = Reflect.apply(appendChild, self, args);
         try {
-          const inner = node instanceof HTMLIFrameElement && node.contentWindow;
+          const inner = args[0] instanceof HTMLIFrameElement && args[0].contentWindow;
           if (inner && inner !== window) {
             inner.fetch = window.fetch;
             inner.Request = window.Request;
@@ -130,36 +143,38 @@ extension ContentBlocker {
 
       // YouTube's check for a player that skipped its ads never gets to report.
       const judged = new WeakMap();
-      swap(Promise.prototype, 'then', (then) => function (done, failed) {
+      swap(Promise.prototype, 'then', (then, self, args) => {
+        const done = args[0];
         if (typeof done === 'function') {
           if (!judged.has(done)) {
             let reports = false;
             try { reports = toString.call(done).includes('onAbnormalityDetected'); } catch (e) {}
             judged.set(done, reports);
           }
-          if (judged.get(done)) done = function () {};
+          if (judged.get(done)) args[0] = () => {};
         }
-        return then.call(this, done, failed);
+        return Reflect.apply(then, self, args);
       });
       // With its ads gone, the player still waits out their 17 seconds.
-      swap(window, 'setTimeout', (setTimeout) => function (callback, delay) {
-        const waits = delay === 17000 && typeof callback === 'function' && toString.call(callback).includes('[native code]');
-        return setTimeout.apply(this, waits ? [callback, 17] : arguments);
+      swap(window, 'setTimeout', (setTimeout, self, args) => {
+        if (args[1] === 17000 && typeof args[0] === 'function' && toString.call(args[0]).includes('[native code]')) args[1] = 17;
+        return Reflect.apply(setTimeout, self, args);
       });
 
-      // Other shapes of the same request for a video. The first one also comes back without ads.
+      // Other shapes of the same request for a video.
       const shapes = [
         (body) => { body.params = 'oAEBogYBLg'; },
         (body) => { body.params = 'YAHI'; },
         (body) => { body.playbackContext.contentPlaybackContext.isInlinePlaybackNoAd = true; },
       ];
       let shape = -1;
-      swap(JSON, 'stringify', (stringify) => function (value) {
+      swap(JSON, 'stringify', (stringify, self, args) => {
+        const value = args[0];
         if (shape >= 0 && value && typeof value === 'object' && value.videoId && value.context
             && value.playbackContext && value.playbackContext.contentPlaybackContext) {
           try { shapes[shape](value); } catch (e) {}
         }
-        return stringify.apply(this, arguments);
+        return Reflect.apply(stringify, self, args);
       });
 
       const wall = 'support.google.com/youtube/answer/3037019';
@@ -167,12 +182,15 @@ extension ContentBlocker {
       let tries = 0;
       let lastAsk = 0;
       let starvedSince = 0;
+      // A shape that got a video past the wall is kept for the next ones; one tried on a slow start is not.
+      let kept = false;
+      let reported = null;
       const check = () => {
         if (!/^\/(watch|embed\/)/.test(location.pathname)) return;
         const player = document.getElementById('movie_player');
         const response = player && player.getPlayerResponse && player.getPlayerResponse();
         if (!response) {
-          if (listener) trace({ page: location.pathname, player: !!player, first: initial && initial.playabilityStatus && initial.playabilityStatus.status, shown: shown() });
+          note({ page: location.pathname, player: !!player, first: initial && initial.playabilityStatus && initial.playabilityStatus.status, shown: shown() });
           return;
         }
         const query = new URLSearchParams(location.search);
@@ -193,13 +211,14 @@ extension ContentBlocker {
         const status = response.playabilityStatus || {};
         // The page drew the wall before the video came back: it does not take it down by itself.
         if (tries > 0 && status.status === 'OK') {
-          const page = document.querySelector('ytd-watch-flexy[player-unavailable]');
+          const page = document.querySelector('ytd-watch-flexy[player-unavailable], ytd-watch-grid[player-unavailable]');
           if (page) {
             page.playerUnavailable = false;
             page.removeAttribute('player-unavailable');
           }
           const screen = document.querySelector('yt-playability-error-supported-renderers:not([hidden])');
           if (screen) screen.hidden = true;
+          if (!kept) shape = -1;
         }
         // The last ask gets time to be answered.
         if (Date.now() - lastAsk < 2500) return;
@@ -210,12 +229,17 @@ extension ContentBlocker {
         if (!starved) starvedSince = 0; else if (!starvedSince) starvedSince = Date.now();
         // A player left without a single frame is YouTube's other answer to a blocker.
         const stuck = starved && navigator.onLine && Date.now() - starvedSince > 8000;
-        if (listener) {
-          trace({ video: id, status: status.status, reason: status.reason, screen: JSON.stringify(status.errorScreen || null).slice(0, 900),
-                  walled, stuck, starved, tries, shape, shown: shown() });
-        }
+        note({ video: id, status: status.status, reason: status.reason, screen: JSON.stringify(status.errorScreen || null).slice(0, 900),
+               walled, stuck, starved, tries, shape, shown: shown() });
         if (!walled && !stuck && !(unplayable && tries > 0)) return;
-        if (tries > shapes.length) return;
+        if (tries > shapes.length) {
+          // The wall stays whatever the ask: Elio's own world writes down what led to it.
+          if (walled && reported !== id) {
+            reported = id;
+            document.dispatchEvent(new CustomEvent('elio-youtube-wall', { detail: recent.join('\n') }));
+          }
+          return;
+        }
         // Once every shape has been asked, the page's own request goes last: what shows then is YouTube's own answer.
         shape = tries < shapes.length ? (shape + 1) % shapes.length : -1;
         tries += 1;
@@ -223,7 +247,8 @@ extension ContentBlocker {
         starvedSince = 0;
         const start = (response.playerConfig && response.playerConfig.playbackStartConfig
           && response.playerConfig.playbackStartConfig.startSeconds) || parseInt(query.get('t'), 10) || 0;
-        if (listener) trace({ ask: id, start, tries, shape });
+        kept = walled;
+        note({ ask: id, start, tries, shape });
         player.loadVideoById(id, start);
       };
       setInterval(check, 500);

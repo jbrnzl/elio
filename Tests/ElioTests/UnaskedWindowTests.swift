@@ -32,23 +32,30 @@ struct UnaskedWindowTests {
         <div style="width:400px;height:100px"
              onclick="const a = document.createElement('a'); a.href = 'https://ads.test/fake'; a.target = '_blank'; document.body.appendChild(a); a.click()">player</div>
         """, baseURL: URL(string: "https://films.test/watch"))
-        for _ in 0..<50 where session.webView.isLoading || session.webView.url == nil { try? await Task.sleep(for: .milliseconds(100)) }
+        for _ in 0..<100 {
+            if (try? await session.webView.evaluateJavaScript("document.readyState == 'complete' && document.querySelectorAll('div').length == 2")) as? Bool == true { break }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
         try? await Task.sleep(for: .milliseconds(300))
     }
 
+    // Clicks until the page has asked for its window: a loaded machine answers late, or drops a click made up for a page nobody sees.
     private func click(y: CGFloat) async throws {
-        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-            let event = try #require(NSEvent.mouseEvent(with: type, location: NSPoint(x: 200, y: 300 - y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                                                        windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0))
-            if type == .leftMouseDown { session.webView.mouseDown(with: event) } else { session.webView.mouseUp(with: event) }
-            try await Task.sleep(for: .milliseconds(80))
+        let before = peeked.count + refused.count
+        for _ in 0..<3 where peeked.count + refused.count == before {
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                let event = try #require(NSEvent.mouseEvent(with: type, location: NSPoint(x: 200, y: 300 - y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                            windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0))
+                if type == .leftMouseDown { session.webView.mouseDown(with: event) } else { session.webView.mouseUp(with: event) }
+                try await Task.sleep(for: .milliseconds(80))
+            }
+            for _ in 0..<40 where peeked.count + refused.count == before { try await Task.sleep(for: .milliseconds(100)) }
         }
-        try await Task.sleep(for: .milliseconds(400))
     }
 
     @Test func aClickedLinkStillOpensItsPreview() async throws {
         try await click(y: 50)
-        #expect(peeked == ["https://other.test/page"])
+        #expect(Set(peeked) == ["https://other.test/page"])
         #expect(refused.isEmpty)
     }
 
@@ -56,7 +63,7 @@ struct UnaskedWindowTests {
         try await click(y: 150)
         try await click(y: 250)
         #expect(peeked.isEmpty)
-        #expect(refused == ["https://ads.test/pop", "https://ads.test/fake"])
+        #expect(Set(refused) == ["https://ads.test/pop", "https://ads.test/fake"])
         #expect(session.webView.url?.absoluteString == "https://films.test/watch")
     }
 }

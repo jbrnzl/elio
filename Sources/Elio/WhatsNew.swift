@@ -18,6 +18,7 @@ enum WhatsNew {
             "Le bouton Imprimer d’une page ouvre la boîte d’impression, et ⌘P imprime la page.",
             "Désépingler une épingle qui n’est pas ouverte la retire simplement de la barre latérale.",
             "Un fil qui se réveille n’affiche plus une image floue et déformée de sa page.",
+            "YouTube : ce qu’Elio change dans la page ne se distingue plus de l’original, pour ne plus déclencher l’écran anti-bloqueur.",
         ]),
         ReleaseNotes(version: "0.29", items: [
             "Un bouclier dans la barre d’adresse coupe ou remet le blocage des pubs pour le site, en un clic ; il reste affiché tant que les pubs y sont autorisées.",
