@@ -290,12 +290,13 @@ private struct IntroScene: View {
 // The Orbite light: a breathing glass planet, a tilted ring of colour turning slowly, a moon on its way round.
 struct OrbiteLight: View {
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.controlActiveState) private var activity
     private let violet = Color(red: 0.55, green: 0.42, blue: 0.98)
     private let lavender = Color(red: 0.86, green: 0.81, blue: 1)
     private let deep = Color(red: 0.38, green: 0.25, blue: 0.86)
 
     var body: some View {
-        TimelineView(.animation) { context in
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: activity == .inactive)) { context in
             let t = context.date.timeIntervalSinceReferenceDate
             let breath = 1 + 0.035 * sin(t * 2 * .pi / 3.2)
             let spin = Angle.degrees(t * 360 / 7)

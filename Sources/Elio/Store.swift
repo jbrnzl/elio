@@ -61,12 +61,18 @@ final class Store {
     var whatsNewShown = false
     @ObservationIgnored var feedbackContext: FeedbackContext?
     var extensions: WebExtensions { library.extensions }
+    @ObservationIgnored private(set) lazy var translation = {
+        let translation = PageTranslation()
+        translation.toast = { [weak self] text, title, action in self?.showToast(text, actionTitle: title, for: .seconds(6), action: action) }
+        return translation
+    }()
     private var crashedHosts: Set<String> {
         get { library.crashedHosts }
         set { library.crashedHosts = newValue }
     }
     var pointerNearBottom = true
-    var scrolledAway = false
+    var scrolledAway = false { didSet { scrollTravel = 0 } }
+    @ObservationIgnored private var scrollTravel: CGFloat = 0
     // The address and its buttons live over the page, or in the sidebar with nothing over the page.
     enum BarPlace: String, CaseIterable {
         case auto, page, sidebar
@@ -450,6 +456,10 @@ final class Store {
         s.onFinish = { [weak library] s in library?.frontWindow?.didFinish(s) }
         (s.webView as? PageWebView)?.refusesFocus = { [weak self] in self?.owner(of: id)?.coucheVisible ?? false }
         (s.webView as? PageWebView)?.onRefusedFocus = { [weak self] in self?.owner(of: id)?.coucheFocusRequests += 1 }
+        (s.webView as? PageWebView)?.onTranslate = { [weak self, weak s] language in
+            guard let page = s?.webView as? PageWebView else { return }
+            self?.owner(of: id)?.translation.translate(page, to: language)
+        }
         s.onTitle = { [weak library] s in library?.frontWindow?.pageTitleChanged(s) }
         s.onSettledURL = { [weak library] s in library?.frontWindow?.followURL(s) }
         s.isOnline = { [weak library] in library?.isOnline ?? true }
@@ -458,6 +468,9 @@ final class Store {
         s.onOpenBeside = { [weak self] url in self?.owner(of: id)?.openBeside(url) }
         s.pinHome = { [weak self] in self?.owner(of: id)?.pinHome(of: id) }
         s.onPeek = { [weak self] url in self?.owner(of: id)?.openPeek(url, from: id) }
+        s.onUnaskedWindow = { [weak self] url, open in
+            self?.owner(of: id)?.showToast("Fenêtre bloquée : \(url.shortHost)", actionTitle: "Ouvrir", action: open)
+        }
         s.onNoApp = { [weak self] in self?.owner(of: id)?.showToast("Aucune app ne peut ouvrir ce lien") }
         return s
     }
@@ -611,12 +624,26 @@ final class Store {
         setBarPlace(barInSidebar ? .page : .sidebar)
     }
 
+    // How far a scroll goes one way before the bar follows: a finger's tremor does not flip it,
+    // and the page has left its top by the time the bar folds over it.
+    static let foldTravel: CGFloat = 40
+    static let unfoldTravel: CGFloat = 12
+
+    static func scrollFold(travel: CGFloat, delta: CGFloat, away: Bool) -> (travel: CGFloat, away: Bool) {
+        let travel = (travel < 0) == (delta < 0) ? travel + delta : delta
+        if travel <= -foldTravel { return (travel, true) }
+        if travel >= unfoldTravel { return (travel, false) }
+        return (travel, away)
+    }
+
     // Scrolling down a page folds the bar; scrolling back up brings it back.
     func noteScroll(_ event: NSEvent) {
         let delta = event.scrollingDeltaY
         guard delta != 0, abs(delta) > abs(event.scrollingDeltaX), peek == nil, !coucheVisible, !showFils,
               !(sidebarVisible && event.locationInWindow.x < sidebarWidth) else { return }
-        if scrolledAway != (delta < 0) { scrolledAway = delta < 0 }
+        // A mouse wheel counts lines, not points.
+        let next = Self.scrollFold(travel: scrollTravel, delta: event.hasPreciseScrollingDeltas ? delta : delta * 16, away: scrolledAway)
+        if scrolledAway != next.away { scrolledAway = next.away } else { scrollTravel = next.travel }
     }
 
     func open(_ input: String) {
@@ -1118,6 +1145,10 @@ final class Store {
         return s.reader == nil
             ? CoucheRow(id: "reader", icon: "doc.plaintext", title: "Mode lecture", detail: "Le texte de la page, sans le reste", badge: "⇧⌘R", action: .reader)
             : CoucheRow(id: "reader", icon: "doc.plaintext", title: "Quitter le mode lecture", badge: "⇧⌘R", action: .reader)
+    }
+
+    func printPage() {
+        if let webView = activeSession?.webView { PagePrinter.run(webView) }
     }
 
     func toggleBlocking() {

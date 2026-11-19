@@ -177,17 +177,24 @@ struct PageView: View {
     private var shape: UnevenRoundedRectangle { TopDock.pageShape(radius: cornerRadius, leadingOnly: underBar) }
     private var barHeight: CGFloat { underBar ? store.barHeight : 0 }
 
+    // A picture taken at another size, or read back small from the disk, would show the page stretched and blurred while it loads.
+    static func standsIn(_ picture: CGSize, for page: CGSize) -> Bool {
+        abs(picture.width - page.width) < 2 && abs(picture.height - page.height) < 2
+    }
+
     var body: some View {
         ZStack {
             WebContainer(webView: session.webView, cornerRadius: cornerRadius, leadingCornersOnly: underBar, topInset: barHeight)
             if session.waking, let image = store.snapshots[session.filID] {
-                Image(nsImage: image)
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                    .clipShape(shape)
-                    .allowsHitTesting(false)
-                    .transition(.opacity)
+                GeometryReader { proxy in
+                    if Self.standsIn(image.size, for: proxy.size) {
+                        Image(nsImage: image)
+                            .resizable()
+                            .clipShape(shape)
+                    }
+                }
+                .allowsHitTesting(false)
+                .transition(.opacity)
             }
             if session.offlineURL != nil, !store.showFils, !store.showFrise {
                 OfflineView(session: session)
@@ -207,6 +214,8 @@ struct PageView: View {
             }
             if let peek = store.peek, peek.sourceID == session.filID, !store.showFils, !store.showFrise {
                 PeekView(peek: peek)
+                    // Another window asked for meanwhile is another page: the view must not keep the first one.
+                    .id(peek.session.filID)
                     .transition(.opacity.combined(with: .offset(y: 14)))
                     .zIndex(2)
             }

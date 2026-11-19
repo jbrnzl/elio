@@ -148,6 +148,11 @@ struct TopDragTests {
         #expect(band >= 28)
     }
 
+    // The bar a view belongs to, from the AppKit host that holds it.
+    private func bar(of view: NSView?) -> String {
+        sequence(first: view, next: { $0?.superview }).compactMap { $0 }.map { String(reflecting: type(of: $0)) }.first { $0.contains("StaysPut") } ?? ""
+    }
+
     @Test func theAddressFieldDoesNotMoveTheWindow() async throws {
         store.pointerNearBottom = true
         try await settle()
@@ -157,6 +162,7 @@ struct TopDragTests {
         let web = store.activeSession!.webView
         let field = content.hitTest(NSPoint(x: web.convert(web.bounds, to: content).midX, y: content.bounds.height - TopDock.height / 2))
         #expect(field?.mouseDownCanMoveWindow == false)
+        #expect(bar(of: field).contains("AddressPill"))
     }
 
     @Test func theHiddenBarLeavesThePageToThePage() async throws {
@@ -170,6 +176,10 @@ struct TopDragTests {
         let height = window.contentView!.bounds.height
         let beside = window.contentView!.hitTest(NSPoint(x: store.sidebarWidth + 40, y: height - 30))
         #expect(beside is WKWebView)
+        let web = store.activeSession!.webView
+        let middle = web.convert(web.bounds, to: window.contentView!).midX
+        #expect(bar(of: window.contentView!.hitTest(NSPoint(x: middle, y: height - TopDock.compactHeight / 2))).contains("CompactBar"))
+        #expect(window.contentView!.hitTest(NSPoint(x: middle, y: height - TopDock.compactHeight - 6)) is WKWebView)
     }
 
     @Test func theSidebarEdgeResizesWithItsOwnCursor() throws {

@@ -10,6 +10,15 @@ struct ReleaseNotes: Identifiable {
 // What changed, newest first. Add the next version's entry before running release.sh.
 enum WhatsNew {
     static let releases = [
+        ReleaseNotes(version: "0.30", items: [
+            "La barre du haut se replie en douceur : ses boutons ne clignotent plus, et elle attend que la page ait vraiment défilé.",
+            "Clic droit › Traduire la page : le texte est traduit sur place par macOS, sans quitter le site ni perdre ta connexion.",
+            "Les fenêtres qu’un site ouvre tout seul à chaque clic ne s’affichent plus en aperçu : un message propose de les ouvrir.",
+            "La page vide ne fait plus travailler le processeur quand Elio est en arrière-plan.",
+            "Le bouton Imprimer d’une page ouvre la boîte d’impression, et ⌘P imprime la page.",
+            "Désépingler une épingle qui n’est pas ouverte la retire simplement de la barre latérale.",
+            "Un fil qui se réveille n’affiche plus une image floue et déformée de sa page.",
+        ]),
         ReleaseNotes(version: "0.29", items: [
             "Un bouclier dans la barre d’adresse coupe ou remet le blocage des pubs pour le site, en un clic ; il reste affiché tant que les pubs y sont autorisées.",
         ]),

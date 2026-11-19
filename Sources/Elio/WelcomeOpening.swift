@@ -5,6 +5,7 @@ import SwiftUI
 struct Aurora: View {
     let intensity: Double
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.controlActiveState) private var activity
 
     private var colors: [Color] {
         let base = Color(nsColor: .windowBackgroundColor)
@@ -19,7 +20,8 @@ struct Aurora: View {
     }
 
     var body: some View {
-        TimelineView(.animation) { context in
+        // Drawn again on every frame, it costs half a processor core: not behind another window.
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: activity == .inactive)) { context in
             let t = Float(context.date.timeIntervalSinceReferenceDate)
             MeshGradient(width: 3, height: 3, points: [
                 [0, 0], [0.5 + 0.06 * sin(t * 0.31), 0], [1, 0],

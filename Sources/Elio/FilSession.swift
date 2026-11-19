@@ -44,6 +44,8 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
     @ObservationIgnored var onCrash: ((FilSession) -> Void)?
     @ObservationIgnored var onOpenBeside: ((URL) -> Void)?
     @ObservationIgnored var onPeek: ((URL) -> Void)?
+    @ObservationIgnored var onUnaskedWindow: ((URL, @escaping @MainActor () -> Void) -> Void)?
+    @ObservationIgnored var printPage: (WKWebView, Any?, @escaping () -> Void) -> Void = { PagePrinter.run($0, frame: $1, then: $2) }
     @ObservationIgnored var onNoApp: (() -> Void)?
     @ObservationIgnored var appFor: (URL) -> URL? = { NSWorkspace.shared.urlForApplication(toOpen: $0) }
     @ObservationIgnored var openExternal: (URL) -> Void = { NSWorkspace.shared.open($0) }
@@ -194,12 +196,22 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
         if windowFeatures.width != nil || windowFeatures.height != nil {
             return openPopup(configuration, windowFeatures)
         }
-        if let url = navigationAction.request.url,
-           LinkPolicy.target(pinHome: pinHome(), current: webView.url, url: url, modifiers: [], isNewWindow: true) == .peek {
-            onPeek?(url)
+        let request = navigationAction.request
+        let open = { @MainActor [weak self, weak webView] in
+            guard let self, let webView else { return }
+            if let url = request.url, LinkPolicy.target(pinHome: self.pinHome(), current: webView.url, url: url, modifiers: [], isNewWindow: true) == .peek {
+                self.onPeek?(url)
+            } else {
+                webView.load(request)
+            }
+        }
+        let blocker = ContentBlocker.shared
+        if blocker.enabled, !blocker.isAllowed(webView.url),
+           LinkPolicy.opensUnasked(link: navigationAction.navigationType == .linkActivated, button: navigationAction.buttonNumber, from: webView.url, to: request.url) {
+            if let url = request.url, LinkPolicy.site(of: url) != nil { onUnaskedWindow?(url, open) }
             return nil
         }
-        webView.load(navigationAction.request)
+        open()
         return nil
     }
 
@@ -286,6 +298,12 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
         return .allow
     }
 
+    // A page's own print button: window.print() waits for the dialog to close.
+    @objc(_webView:printFrame:pdfFirstPageSize:completionHandler:)
+    func _webView(_ webView: WKWebView, printFrame frame: Any, pdfFirstPageSize size: CGSize, completionHandler: @escaping () -> Void) {
+        printPage(webView, frame, completionHandler)
+    }
+
     @objc func _webViewFullscreenMayReturnToInline(_ webView: WKWebView) {
         PictureInPicture.shared.mayReturnToInline(webView)
     }
@@ -321,6 +339,9 @@ final class PageWebView: WKWebView {
     // While the couche is open the page cannot take the keyboard back, even if it refocuses its own field.
     var refusesFocus: () -> Bool = { false }
     var onRefusedFocus: () -> Void = {}
+    var onTranslate: (String) -> Void = { _ in }
+    // The address whose text Elio translated: the menu offers the original back while the page stays there.
+    var translatedURL: URL?
 
     override var acceptsFirstResponder: Bool { !refusesFocus() && super.acceptsFirstResponder }
 
@@ -393,10 +414,12 @@ final class PageWebView: WKWebView {
         super.willOpenMenu(menu, with: event)
         adapt(menu)
         defer { order(menu) }
-        guard let url, url.scheme?.hasPrefix("http") == true, url.host()?.hasSuffix("translate.goog") == false else { return }
+        guard let url, url.scheme?.hasPrefix("http") == true else { return }
         let language = Locale.current.language.languageCode?.identifier ?? "fr"
         let name = Locale.current.localizedString(forLanguageCode: language) ?? language
-        let item = NSMenuItem(title: "Traduire la page en \(name)", action: #selector(translatePage(_:)), keyEquivalent: "")
+        let item = translatedURL == url
+            ? NSMenuItem(title: "Afficher la page d’origine", action: #selector(showOriginal), keyEquivalent: "")
+            : NSMenuItem(title: "Traduire la page en \(name)", action: #selector(translatePage(_:)), keyEquivalent: "")
         item.identifier = NSUserInterfaceItemIdentifier(Self.translatePageItem)
         item.target = self
         item.representedObject = language
@@ -436,11 +459,12 @@ final class PageWebView: WKWebView {
     }
 
     @objc private func translatePage(_ sender: NSMenuItem) {
-        guard let url, let language = sender.representedObject as? String else { return }
-        var components = URLComponents(string: "https://translate.google.com/translate")
-        components?.queryItems = [URLQueryItem(name: "sl", value: "auto"), URLQueryItem(name: "tl", value: language),
-                                  URLQueryItem(name: "hl", value: language), URLQueryItem(name: "u", value: url.absoluteString)]
-        if let target = components?.url { load(URLRequest(url: target)) }
+        if let language = sender.representedObject as? String { onTranslate(language) }
+    }
+
+    @objc func showOriginal() {
+        PageTranslation.revert(self)
+        translatedURL = nil
     }
 }
 
@@ -454,6 +478,14 @@ enum LinkPolicy {
         guard let pinHome, ["http", "https"].contains(url.scheme?.lowercased()), let site = site(of: url) else { return .stay }
         if isNewWindow { return .peek }
         return [pinHome, current].contains { $0.flatMap(site(of:)) == site } ? .stay : .peek
+    }
+
+    // A window the page opens by itself, or with a click it made up, to another site: what ad scripts do on every click.
+    // A link the user really clicked carries its mouse button.
+    static func opensUnasked(link: Bool, button: Int, from page: URL?, to url: URL?) -> Bool {
+        if link && button != 0 { return false }
+        guard let url, ["http", "https"].contains(url.scheme?.lowercased()), let target = site(of: url) else { return true }
+        return page.flatMap(site(of:)) != target
     }
 
     // The registrable domain, close enough without the public suffix list: mail.google.com → google.com, news.bbc.co.uk → bbc.co.uk.

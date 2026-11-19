@@ -44,6 +44,18 @@ struct LinkPolicyTests {
         #expect(target("https://login.microsoftonline.com/next", current: URL(string: "https://login.microsoftonline.com/start")) == .stay)
     }
 
+    // What ad scripts do on every click: a window opened by script, or by a click the page made up.
+    @Test func aWindowThePageOpensByItselfToAnotherSiteIsUnasked() {
+        let page = URL(string: "https://films.example.com/watch")
+        let ad = URL(string: "https://ads.example.net/pop")
+        #expect(LinkPolicy.opensUnasked(link: false, button: 0, from: page, to: ad))
+        #expect(LinkPolicy.opensUnasked(link: true, button: 0, from: page, to: ad))
+        #expect(!LinkPolicy.opensUnasked(link: true, button: 1, from: page, to: ad))
+        #expect(!LinkPolicy.opensUnasked(link: false, button: 0, from: page, to: URL(string: "https://www.example.com/help")))
+        #expect(LinkPolicy.opensUnasked(link: false, button: 0, from: page, to: URL(string: "about:blank")))
+        #expect(LinkPolicy.opensUnasked(link: false, button: 0, from: page, to: nil))
+    }
+
     @Test func registrableDomains() {
         #expect(LinkPolicy.site(of: URL(string: "https://news.bbc.co.uk/x")!) == "bbc.co.uk")
         #expect(LinkPolicy.site(of: URL(string: "https://app.notion.so/")!) == "notion.so")

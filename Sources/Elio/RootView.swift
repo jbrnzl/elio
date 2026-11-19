@@ -1,4 +1,5 @@
 import SwiftUI
+import Translation
 
 struct RootView: View {
     @Environment(Store.self) private var store
@@ -236,6 +237,7 @@ struct RootView: View {
             if store.windowButtons != (center, trailing) { store.windowButtons = (center, trailing) }
         })
         .background(OpeningTrigger(store: store))
+        .translationTask(store.translation.configuration) { session in await store.translation.run(session) }
         .background(WindowReader { window in
             store.window = window
             if let window { DispatchQueue.main.async { WindowCascade.place(window) } }

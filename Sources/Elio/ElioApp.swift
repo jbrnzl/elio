@@ -205,6 +205,12 @@ struct ElioCommands: Commands {
                 }
             }
         }
+        CommandGroup(replacing: .printItem) {
+            if let store {
+                Button("Imprimer…") { store.printPage() }
+                    .keyboardShortcut("p")
+            }
+        }
         CommandMenu("Espaces") {
             if let store {
                 Button(store.sidebarPinned ? "Masquer la barre latérale" : "Garder la barre latérale") { store.sidebarPinned.toggle() }

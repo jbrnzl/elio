@@ -92,22 +92,24 @@ struct TopDock: View {
                 }
                 // The bar's empty space moves the window; its controls do not.
                 WindowDragArea()
-                if expanded {
-                    HStack(spacing: 8) {
-                        StaysPut { BarLeading().environment(store).environment(\.colorScheme, scheme) }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        StaysPut { AddressPill().environment(store).environment(\.colorScheme, scheme) }
-                            .frame(maxWidth: min(max(lane.maxWidth * 0.46, 200), 560))
-                            .layoutPriority(1)
-                        StaysPut { BarTrailing().environment(store).environment(\.colorScheme, scheme) }
-                            .frame(maxWidth: .infinity, alignment: .trailing)
-                    }
-                    .padding(.horizontal, laneInset + 8)
-                    .transition(.opacity)
-                } else {
-                    StaysPut { CompactBar().environment(store).environment(\.colorScheme, scheme) }
-                        .transition(.opacity)
+                // Both bars stay in the window and trade their opacity: an AppKit host made or dropped on the way pops in and out.
+                StaysPut { CompactBar().environment(store).environment(\.colorScheme, scheme) }
+                    .opacity(expanded ? 0 : 1)
+                    .allowsHitTesting(!expanded)
+                HStack(spacing: 8) {
+                    StaysPut { BarLeading().environment(store).environment(\.colorScheme, scheme) }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    StaysPut { AddressPill().environment(store).environment(\.colorScheme, scheme) }
+                        .frame(maxWidth: min(max(lane.maxWidth * 0.46, 200), 560))
+                        .layoutPriority(1)
+                    StaysPut { BarTrailing().environment(store).environment(\.colorScheme, scheme) }
+                        .frame(maxWidth: .infinity, alignment: .trailing)
                 }
+                .padding(.horizontal, laneInset + 8)
+                .opacity(expanded ? 1 : 0)
+                // Folded, the controls wait above the window's edge, out of every click's way.
+                .offset(y: expanded ? 0 : -Self.height)
+                .allowsHitTesting(expanded)
             }
             .frame(width: pane.width, height: expanded ? Self.height : Self.compactHeight)
             .offset(x: pane.minX)

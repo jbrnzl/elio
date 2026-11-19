@@ -505,15 +505,19 @@ extension Store {
         }
     }
 
+    // A pin that is open goes on as a thread; one that is not just leaves the sidebar, and stays in the timeline.
     func unpin(_ id: UUID) {
         recordSidebar("Désépingler") {
             guard let i = fils.firstIndex(where: { $0.id == id }) else { return }
+            let open = awake.contains(id)
             fils[i].kind = .thread
             fils[i].folderID = nil
             fils[i].isFavorite = false
+            fils[i].archived = !open
+            if !open { recentlyClosed.append(id) }
             for s in spaces.indices { spaces[s].layout.removeAll { $0 == id } }
             save()
-            showToast("« \(fils[i].title) » redevient un fil.")
+            showToast(open ? "« \(fils[i].title) » redevient un fil." : "« \(fils[i].title) » n’est plus épinglé.")
         }
     }
 
