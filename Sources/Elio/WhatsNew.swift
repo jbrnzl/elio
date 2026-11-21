@@ -10,6 +10,10 @@ struct ReleaseNotes: Identifiable {
 // What changed, newest first. Add the next version's entry before running release.sh.
 enum WhatsNew {
     static let releases = [
+        ReleaseNotes(version: "0.33", items: [
+            "Pincer à deux doigts zoome dans la page ; la vue des fils s’ouvre avec ⇧⌘F.",
+            "« gpt » puis Tab pose ta question à ChatGPT depuis la barre.",
+        ]),
         ReleaseNotes(version: "0.32", items: [
             "Une vidéo en plein écran n’a plus de bande en haut.",
         ]),
