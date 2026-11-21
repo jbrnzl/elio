@@ -218,8 +218,6 @@ final class Store {
     static let saveQueue = DispatchQueue(label: "elio.save", qos: .utility)
     var folder: URL { library.folder }
     var notifications: WebNotifications { library.notifications }
-    @ObservationIgnored var pinch: CGFloat = 0
-    @ObservationIgnored var pinchHandled = false
 
     private static let springy = Animation.spring(duration: 0.5, bounce: 0.15)
     private static let relative: RelativeDateTimeFormatter = {

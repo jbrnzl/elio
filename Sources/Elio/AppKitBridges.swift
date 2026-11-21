@@ -498,33 +498,5 @@ final class EventMonitor {
         }) {
             tokens.append(sideButtons)
         }
-        if let pinch = NSEvent.addLocalMonitorForEvents(matching: .magnify, handler: { [weak store] event in
-            let phase = event.phase
-            let delta = event.magnification
-            MainActor.assumeIsolated {
-                guard let store, Self.handles(event.window, own: store.window) else { return }
-                if phase == .began {
-                    store.pinch = 0
-                    store.pinchHandled = false
-                }
-                store.pinch += delta
-                guard !store.pinchHandled else { return }
-                if store.peek != nil {
-                    if store.pinch < -0.25 {
-                        store.pinchHandled = true
-                        store.closePeek()
-                    }
-                } else if store.pinch < -0.25 && !store.showFils {
-                    store.pinchHandled = true
-                    store.openFils()
-                } else if store.pinch > 0.25 && store.showFils {
-                    store.pinchHandled = true
-                    store.closeFils(to: store.activeID)
-                }
-            }
-            return event
-        }) {
-            tokens.append(pinch)
-        }
     }
 }

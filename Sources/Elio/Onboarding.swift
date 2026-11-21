@@ -112,8 +112,6 @@ enum OnboardingStep: Int, CaseIterable {
         switch self {
         case .dock: "souris en haut"
         case .sidebar: "ou bord gauche"
-        case .fils: "ou pince à deux doigts"
-        case .backFromFils: "ou écarte deux doigts"
         case .frise: "ou bouton horloge en haut"
         default: nil
         }
