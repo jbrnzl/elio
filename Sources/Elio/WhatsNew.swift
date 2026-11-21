@@ -12,6 +12,15 @@ enum WhatsNew {
     static let releases = [
         ReleaseNotes(version: "0.31", items: [
             "YouTube : l’écran « Les bloqueurs de publicité ne respectent pas les conditions d’utilisation » est reconnu ; Elio redemande la vidéo et elle repart.",
+            "⌃Tab passe par les pages ouvertes de tous les espaces.",
+            "Traduire la page : la langue du site est reconnue, les langues ne se téléchargent qu’une fois, et un échec s’explique en un message.",
+            "L’image dans l’image ne disparaît plus pendant une coupure pub, et la vidéo ne joue plus en double à ton retour.",
+            "Glisser un fil vers les épingles ou un autre espace marche à chaque fois.",
+            "Un clic du milieu sur une épingle fermée la retire de la barre latérale.",
+            "Un dossier fermé montre ses épingles ouvertes.",
+            "Dans un aperçu, précédent et suivant agissent sur l’aperçu.",
+            "En Split View, la barre du haut couvre les deux pages.",
+            "L’icône ne change plus au lancement : elle suit le thème clair ou sombre dès le Dock.",
         ]),
         ReleaseNotes(version: "0.30", items: [
             "La barre du haut se replie en douceur : ses boutons ne clignotent plus, et elle attend que la page ait vraiment défilé.",
