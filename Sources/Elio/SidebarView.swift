@@ -12,6 +12,8 @@ struct SidebarView: View {
     @Environment(Store.self) private var store
     @State private var drag = SidebarDrag()
     @State private var hint: SpaceHint?
+    // Reset when the gesture ends and also when SwiftUI cancels it, which skips onEnded.
+    @GestureState private var dragging = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -148,9 +150,11 @@ struct SidebarView: View {
         .overlay(alignment: .topLeading) { DragGhost() }
         .simultaneousGesture(
             DragGesture(minimumDistance: 4, coordinateSpace: .named(SidebarDrag.space))
+                .updating($dragging) { _, state, _ in state = true }
                 .onChanged { drag.changed($0, store: store) }
                 .onEnded { _ in drag.ended(store: store) }
         )
+        .onChange(of: dragging) { _, now in if !now { drag.ended(store: store) } }
         .coordinateSpace(.named(SidebarDrag.space))
         .environment(drag)
         .padding(.bottom, 8)

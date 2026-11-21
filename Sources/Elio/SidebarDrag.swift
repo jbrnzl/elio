@@ -38,7 +38,24 @@ final class SidebarDrag {
         if x > width - zone && x <= width { return 1 }
         return nil
     }
-    var frames: [Item: CGRect] = [:]
+    private(set) var frames: [Item: CGRect] = [:]
+    // A row can be drawn twice for a moment, the one leaving and the one arriving: each view reports its own frame.
+    @ObservationIgnored private var reports: [Item: [(view: UUID, frame: CGRect)]] = [:]
+    @ObservationIgnored private var start: CGPoint?
+
+    func report(_ item: Item, frame: CGRect, from view: UUID) {
+        var list = reports[item, default: []]
+        list.removeAll { $0.view == view }
+        list.append((view, frame))
+        reports[item] = list
+        frames[item] = frame
+    }
+
+    func forget(_ item: Item, from view: UUID) {
+        reports[item]?.removeAll { $0.view == view }
+        if reports[item]?.isEmpty ?? true { reports[item] = nil }
+        frames[item] = reports[item]?.last?.frame
+    }
     // The visible part of the scrolling list: rows scrolled out of sight are not targets.
     var listFrame = CGRect.infinite
     // Where the sidebar sits in the window, to place the page in the sidebar's own coordinates.
@@ -57,11 +74,20 @@ final class SidebarDrag {
 
     // One gesture for the whole sidebar: rows are rebuilt when a tab changes section, a gesture on a row would die with it.
     func changed(_ value: DragGesture.Value, store: Store) {
+        changed(start: value.startLocation, location: value.location, store: store)
+    }
+
+    func changed(start startLocation: CGPoint, location: CGPoint, store: Store) {
+        // A gesture SwiftUI cancelled never ends: the next one would carry the old row, or nothing at all.
+        if start != startLocation {
+            if start != nil { ended(store: store) }
+            start = startLocation
+        }
         if dragged == nil {
             guard !ignoring, store.renamingFilID == nil else { return }
-            let picked = frames.first { entry in
+            let picked = targets(store).first { entry in
                 switch entry.key {
-                case .fil, .folder: entry.value.contains(value.startLocation) && listFrame.contains(value.startLocation)
+                case .fil, .folder: entry.value.contains(startLocation) && listFrame.contains(startLocation)
                 default: false
                 }
             }
@@ -69,18 +95,18 @@ final class SidebarDrag {
                 ignoring = true
                 return
             }
-            grab = CGSize(width: value.startLocation.x - picked.value.minX, height: value.startLocation.y - picked.value.minY)
+            grab = CGSize(width: startLocation.x - picked.value.minX, height: startLocation.y - picked.value.minY)
             store.holdSaves = true
             store.beginSidebarStep()
             pickedOrder = store.fils
             pickedSize = picked.value.size
             // A fil picked up near an edge must leave it before that edge counts.
-            edge = Self.edgeStep(at: value.startLocation.x, width: store.sidebarWidth)
+            edge = Self.edgeStep(at: startLocation.x, width: store.sidebarWidth)
             if case .fil(let id) = picked.key { pickedFrom = (store.fils.first { $0.id == id }?.spaceID, store.profile(of: id)) }
             dragged = picked.key
         }
         guard let item = dragged else { return }
-        location = value.location
+        self.location = location
         aim(item, store: store)
     }
 
@@ -182,6 +208,7 @@ final class SidebarDrag {
 
     func ended(store: Store) {
         ignoring = false
+        start = nil
         spring?.cancel()
         springTarget = nil
         edgeStepping?.cancel()
@@ -282,20 +309,18 @@ final class SidebarDrag {
     }
 }
 
-// Reports where an element sits. A tab can change shape (a favorite tile becoming a row), so the view that
-// goes away only forgets the frame if it is still its own.
+// Reports where an element sits. A tab can change shape or section (a thread becoming a pin), so two views may hold it for a moment.
 private struct FrameReporter: ViewModifier {
     let item: SidebarDrag.Item
     let drag: SidebarDrag
-    @State private var reported: CGRect?
+    @State private var view = UUID()
 
     func body(content: Content) -> some View {
         content
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(SidebarDrag.space)) } action: { frame in
-                reported = frame
-                drag.frames[item] = frame
+                drag.report(item, frame: frame, from: view)
             }
-            .onDisappear { if drag.frames[item] == reported { drag.frames[item] = nil } }
+            .onDisappear { drag.forget(item, from: view) }
     }
 }
 
