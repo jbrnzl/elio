@@ -27,7 +27,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        AppIconSwitcher.start()
+        AppIconSwitcher.apply()
         PictureInPicture.shared.watchApp()
     }
 

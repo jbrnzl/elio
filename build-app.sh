@@ -27,7 +27,8 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
 cp .build/release/Elio "$APP/Contents/MacOS/Elio"
 ditto .build/release/Sparkle.framework "$APP/Contents/Frameworks/Sparkle.framework"
-cp "Resources/$ICON.icns" "$APP/Contents/Resources/AppIcon.icns"
+xcrun actool "Resources/$ICON.icon" --compile "$APP/Contents/Resources" --platform macosx --minimum-deployment-target 26.0 \
+    --app-icon "$ICON" --output-partial-info-plist .build/icon-partial.plist >/dev/null
 rm -rf "$APP/Contents/Resources/Icons" && cp -R Resources/Icons "$APP/Contents/Resources/Icons"
 swiftc -O -parse-as-library Sources/Elio/FilterConverter.swift scripts/convert-filters.swift -o .build/convert-filters
 .build/convert-filters "$APP/Contents/Resources/Filters" $([[ $RELEASE == 1 ]] && echo --require)
@@ -45,7 +46,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>CFBundleName</key><string>$NAME</string>
     <key>CFBundleDisplayName</key><string>$NAME</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleIconFile</key><string>AppIcon</string>
+    <key>CFBundleIconFile</key><string>$ICON</string>
+    <key>CFBundleIconName</key><string>$ICON</string>
     <key>CFBundleShortVersionString</key><string>$(cat VERSION)</string>
     <key>CFBundleVersion</key><string>$(date +%Y%m%d%H%M%S)</string>
     <key>LSMinimumSystemVersion</key><string>26.0</string>

@@ -1,7 +1,7 @@
 // Renders the "Orbite" app icon: a holographic planet and its ring.
-//   swift scripts/make-icon.swift                    → Resources/AppIcon.icns
-//   swift scripts/make-icon.swift --beta             → Resources/AppIcon-Beta.icns (amber, with a « BÊTA » badge)
-//   swift scripts/make-icon.swift --preview out.png  → both icons side by side, framed like the Dock shows them
+//   swift scripts/make-icon.swift                    → Resources/AppIcon.icon and AppIcon-Beta.icon (« BÊTA » badge),
+//                                                      dark and light layers that build-app.sh compiles with actool
+//   swift scripts/make-icon.swift --preview out.png  → dark and light icons side by side, framed like the Dock shows them
 //   swift scripts/make-icon.swift --variants         → Resources/Icons/*.png, the framed icons the app picks from at runtime
 import AppKit
 
@@ -174,11 +174,11 @@ if arguments.first == "--preview", arguments.count > 1 {
     ctx.setFillColor(c(0xECECEF))
     ctx.fill(CGRect(x: 0, y: 0, width: 1200, height: 620))
     ctx.draw(render(release, pixels: 512, framed: true), in: CGRect(x: 40, y: 80, width: 512, height: 512))
-    ctx.draw(render(beta, pixels: 512, badgeText: "BÊTA", framed: true), in: CGRect(x: 600, y: 80, width: 512, height: 512))
+    ctx.draw(render(day, pixels: 512, framed: true), in: CGRect(x: 600, y: 80, width: 512, height: 512))
     for (i, px) in [128, 64, 32].enumerated() {
         let x = CGFloat(60 + i * 160), side = CGFloat(px) / 2
         ctx.draw(render(release, pixels: px, framed: true), in: CGRect(x: x, y: 20, width: side, height: side))
-        ctx.draw(render(beta, pixels: px, badgeText: "BÊTA", framed: true), in: CGRect(x: x + 600, y: 20, width: side, height: side))
+        ctx.draw(render(day, pixels: px, framed: true), in: CGRect(x: x + 600, y: 20, width: side, height: side))
     }
     try png(ctx.makeImage()!).write(to: URL(fileURLWithPath: arguments[1]))
     print("OK → \(arguments[1])")
@@ -196,23 +196,28 @@ if arguments.first == "--variants" {
     exit(0)
 }
 
-let isBeta = arguments.first == "--beta"
-let output = isBeta ? "AppIcon-Beta.icns" : "AppIcon.icns"
-let iconset = FileManager.default.temporaryDirectory.appending(path: "AppIcon.iconset")
-try? FileManager.default.removeItem(at: iconset)
-try FileManager.default.createDirectory(at: iconset, withIntermediateDirectories: true)
-for points in [16, 32, 128, 256, 512] {
-    for factor in [1, 2] {
-        let name = factor == 1 ? "icon_\(points)x\(points).png" : "icon_\(points)x\(points)@2x.png"
-        let image = render(isBeta ? beta : release, pixels: points * factor, badgeText: isBeta ? "BÊTA" : nil)
-        try png(image).write(to: iconset.appending(path: name))
+for (output, badgeText) in [("AppIcon.icon", nil), ("AppIcon-Beta.icon", "BÊTA")] as [(String, String?)] {
+    let folder = root.appending(path: "Resources/\(output)")
+    try? FileManager.default.removeItem(at: folder)
+    let assets = folder.appending(path: "Assets")
+    try FileManager.default.createDirectory(at: assets, withIntermediateDirectories: true)
+    try png(render(release, pixels: 1024, badgeText: badgeText)).write(to: assets.appending(path: "nuit.png"))
+    try png(render(day, pixels: 1024, badgeText: badgeText)).write(to: assets.appending(path: "jour.png"))
+    func layer(_ name: String, darkHidden: Bool) -> [String: Any] {
+        ["name": name, "image-name": "\(name).png", "glass": false,
+         "hidden-specializations": [["value": !darkHidden], ["appearance": "dark", "value": darkHidden]]]
     }
+    let json: [String: Any] = [
+        "fill": "none",
+        "groups": [[
+            "layers": [layer("nuit", darkHidden: false), layer("jour", darkHidden: true)],
+            "shadow": ["kind": "none", "opacity": 0],
+            "translucency": ["enabled": false, "value": 0],
+            "specular": false,
+        ]],
+        "supported-platforms": ["squares": ["macOS"]],
+    ]
+    try JSONSerialization.data(withJSONObject: json, options: [.prettyPrinted, .sortedKeys])
+        .write(to: folder.appending(path: "icon.json"))
 }
-let resources = root.appending(path: "Resources")
-try FileManager.default.createDirectory(at: resources, withIntermediateDirectories: true)
-let task = Process()
-task.executableURL = URL(fileURLWithPath: "/usr/bin/iconutil")
-task.arguments = ["-c", "icns", iconset.path, "-o", resources.appending(path: output).path]
-try task.run()
-task.waitUntilExit()
-print(task.terminationStatus == 0 ? "OK → Resources/\(output)" : "iconutil failed")
+print("OK → Resources/AppIcon.icon, Resources/AppIcon-Beta.icon")

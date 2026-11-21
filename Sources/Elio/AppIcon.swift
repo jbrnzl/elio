@@ -23,20 +23,12 @@ enum AppIconChoice: String, CaseIterable, Identifiable {
     }
 }
 
-// Swaps the Dock icon while Elio runs; Finder and a closed app keep the bundle's own icon.
+// Auto keeps the bundle's icon, which macOS switches with the appearance; an explicit choice overrides the Dock only.
 @MainActor
 enum AppIconSwitcher {
-    private static var observation: NSKeyValueObservation?
-
-    static func start() {
-        apply()
-        observation = NSApp.observe(\.effectiveAppearance) { _, _ in
-            MainActor.assumeIsolated { apply() }
-        }
-    }
-
     static func apply() {
-        NSApp.applicationIconImage = image(for: AppIconChoice.current)
+        let choice = AppIconChoice.current
+        NSApp.applicationIconImage = choice == .auto ? nil : image(for: choice)
     }
 
     static func image(for choice: AppIconChoice) -> NSImage? {

@@ -70,9 +70,9 @@ Requires macOS 26 and Xcode 26.
 open "build/Elio Bêta.app"
 ```
 
-Local builds are **Elio Bêta** (amber icon, bundle `fr.johann.elio.beta`): they never update themselves and keep their data in `~/Library/Application Support/Elio Bêta`, copied from the installed release's on first launch, so they can run next to the release. Website logins are not copied. `swift scripts/make-icon.swift --beta` redraws the beta icon.
+Local builds are **Elio Bêta** (icon with a « BÊTA » badge, bundle `fr.johann.elio.beta`): they never update themselves and keep their data in `~/Library/Application Support/Elio Bêta`, copied from the installed release's on first launch, so they can run next to the release. Website logins are not copied.
 
-The app icon (« Orbite », a holographic planet and its ring) is drawn by `scripts/make-icon.swift`: `swift scripts/make-icon.swift` regenerates `Resources/AppIcon.icns`, `--beta` the beta icon, and `--preview out.png` shows both.
+The app icon (« Orbite », a holographic planet and its ring) is drawn by `scripts/make-icon.swift`: `swift scripts/make-icon.swift` regenerates `Resources/AppIcon.icon` and `AppIcon-Beta.icon`, a dark and a light layer that `build-app.sh` compiles with `actool` so Finder and the Dock follow the system appearance; `--variants` redraws the framed icons of the explicit choices in `Resources/Icons`, and `--preview out.png` shows the dark and light icons.
 
 Data lives in `~/Library/Application Support/Elio` (threads, snapshots, and the text of visited pages). On first launch Elio copies the data left by Trame, its former name, if any.
 
