@@ -65,15 +65,17 @@ final class PageHost: NSView {
 
     func adopt() {
         guard fullscreen != nil, holdsPage else { return }
+        // In WebKit's fullscreen window there is no bar or card: the inset would leave a band over the video.
+        let inCard = webView.fullscreenState == .notInFullscreen
+        let radius = inCard ? cornerRadius : 0, inset = inCard ? topInset : 0
         webView.wantsLayer = true
-        webView.layer?.cornerRadius = cornerRadius
+        webView.layer?.cornerRadius = radius
         webView.layer?.cornerCurve = .continuous
-        webView.layer?.masksToBounds = cornerRadius > 0
+        webView.layer?.masksToBounds = radius > 0
         webView.layer?.maskedCorners = leadingCornersOnly ? [.layerMinXMinYCorner, .layerMinXMaxYCorner]
             : [.layerMinXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMinYCorner, .layerMaxXMaxYCorner]
-        // The page starts under the bar and scrolls behind it.
-        if webView.obscuredContentInsets.top != topInset {
-            webView.obscuredContentInsets = NSEdgeInsets(top: topInset, left: 0, bottom: 0, right: 0)
+        if webView.obscuredContentInsets.top != inset {
+            webView.obscuredContentInsets = NSEdgeInsets(top: inset, left: 0, bottom: 0, right: 0)
         }
         guard webView.fullscreenState == .notInFullscreen, webView.superview !== self else { return }
         webView.removeFromSuperview()

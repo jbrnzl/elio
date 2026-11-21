@@ -47,6 +47,21 @@ struct FullscreenHostTests {
         #expect(webView.superview === host)
     }
 
+    @Test func theBarInsetGoesInFullscreenAndComesBackAfter() {
+        let webView = FullscreenWebView(), fullscreen = NSView()
+        let host = PageHost(webView)
+        host.topInset = 52
+        host.cornerRadius = 12
+        host.adopt()
+        #expect(webView.obscuredContentInsets.top == 52)
+        webView.enter(fullscreen)
+        #expect(webView.obscuredContentInsets.top == 0)
+        #expect(webView.layer?.cornerRadius == 0)
+        webView.state = .notInFullscreen
+        #expect(webView.obscuredContentInsets.top == 52)
+        #expect(webView.layer?.cornerRadius == 12)
+    }
+
     @Test func aDismantledHostNeverTakesThePageBack() {
         let webView = FullscreenWebView(), fullscreen = NSView()
         let host = PageHost(webView)
