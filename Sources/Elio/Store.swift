@@ -689,7 +689,9 @@ final class Store {
     func cycleFils(backwards: Bool, holding: Bool = NSEvent.modifierFlags.contains(.control)) {
         guard !showFils, !showFrise else { return }
         if switcher == nil {
-            let order = Self.cycleOrder(spaceItems.map(\.id).filter(awake.contains), recent: recentFils)
+            let here = spaceItems.map(\.id)
+            let elsewhere = fils.filter { !$0.archived && !here.contains($0.id) }.map(\.id)
+            let order = Self.cycleOrder((here + elsewhere).filter(awake.contains), recent: recentFils)
             guard order.contains(where: { $0 != activeID }) else { return }
             switcher = Switcher(order: order, index: order.firstIndex { $0 == activeID } ?? -1)
             if holding { revealSwitcherSoon() }

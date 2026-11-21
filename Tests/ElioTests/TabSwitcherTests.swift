@@ -31,9 +31,16 @@ struct TabSwitcherTests {
         store.activate(a.id)
     }
 
-    @Test func onlyLoadedFilsOfTheSpaceMostRecentFirst() {
+    @Test func loadedFilsOfEverySpaceMostRecentFirst() {
         store.cycleFils(backwards: false, holding: true)
-        #expect(store.switcher?.order == [a.id, b.id, c.id])
+        #expect(store.switcher?.order == [a.id, b.id, c.id, elsewhere.id])
+    }
+
+    @Test func aFilOfAnotherSpaceTakesYouThere() {
+        store.cycleFils(backwards: true, holding: true)
+        store.endCycle()
+        #expect(store.activeID == elsewhere.id)
+        #expect(store.activeSpaceID == elsewhere.spaceID)
     }
 
     @Test func steppingMovesTheHighlightWithoutSwitching() {
@@ -41,9 +48,10 @@ struct TabSwitcherTests {
         #expect(store.switcher?.highlighted == b.id)
         store.stepSwitcher(1)
         store.stepSwitcher(1)
+        store.stepSwitcher(1)
         #expect(store.switcher?.highlighted == a.id)
         store.stepSwitcher(-1)
-        #expect(store.switcher?.highlighted == c.id)
+        #expect(store.switcher?.highlighted == elsewhere.id)
         #expect(store.activeID == a.id)
     }
 
