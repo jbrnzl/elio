@@ -34,9 +34,9 @@ extension Store {
         }
     }
 
-    // A closed folder keeps showing the pin on the page.
+    // A closed folder keeps showing its open pins and the one on the page.
     func shown(_ pins: [Fil], in folder: Folder) -> [Fil] {
-        folder.isOpen ? pins : pins.filter { $0.id == activeID }
+        folder.isOpen ? pins : pins.filter { $0.id == activeID || awake.contains($0.id) }
     }
 
     private func spaceItems(shownOnly: Bool) -> [Fil] {

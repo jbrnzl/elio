@@ -32,11 +32,16 @@ struct ClosedFolderTests {
         store.activate(thread.id)
     }
 
-    @Test func aClosedFolderOnlyShowsThePinOnThePage() {
-        #expect(store.shownItems.map(\.id) == [thread.id])
-        store.activate(tucked.id)
-        #expect(store.shownItems.map(\.id) == [tucked.id, thread.id])
-        #expect(store.spaceItems.map(\.id) == [tucked.id, other.id, thread.id])
+    @Test func aClosedFolderShowsItsOpenPinsAndThePinOnThePage() {
+        let folder = store.folders[0]
+        let pins = store.fils.filter { $0.folderID == folder.id }
+        #expect(store.shown(pins, in: folder).map(\.id) == [tucked.id])
+        store.awake.remove(tucked.id)
+        #expect(store.shown(pins, in: folder).isEmpty)
+        store.activeID = other.id
+        #expect(store.shown(pins, in: folder).map(\.id) == [other.id])
+        store.toggleFolder(folder.id)
+        #expect(store.shown(pins, in: store.folders[0]).map(\.id) == [tucked.id, other.id])
     }
 
     @Test func aPinOpenedFromAnotherSpaceShowsUnderItsClosedFolder() {
