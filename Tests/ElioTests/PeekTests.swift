@@ -124,6 +124,42 @@ struct PeekStoreTests {
         #expect(store.peek?.sourceID == session.filID)
     }
 
+    @Test func backAndForwardFollowThePeekWhileItIsOpen() async throws {
+        let (store, pin) = store()
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        let page = FilSession(filID: pin.id, configuration: configuration)
+        store.sessions[pin.id] = page
+        #expect(store.navigatedSession === page)
+
+        let peekSession = FilSession(filID: UUID(), configuration: configuration)
+        store.peek = Peek(session: peekSession, sourceID: pin.id)
+        #expect(store.navigatedSession === peekSession)
+        let folder = FileManager.default.temporaryDirectory.appending(path: "ElioPeekHistory-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let one = folder.appending(path: "one.html"), two = folder.appending(path: "two.html")
+        try Data("<p>one</p>".utf8).write(to: one)
+        try Data("<p>two</p>".utf8).write(to: two)
+        peekSession.webView.loadFileURL(one, allowingReadAccessTo: folder)
+        try await waitUntil { peekSession.webView.url?.lastPathComponent == "one.html" && !peekSession.webView.isLoading }
+        peekSession.webView.loadFileURL(two, allowingReadAccessTo: folder)
+        try await waitUntil { peekSession.canGoBack }
+        #expect(!page.canGoBack)
+
+        store.navigatedSession?.webView.goBack()
+        try await waitUntil { peekSession.canGoForward }
+        #expect(peekSession.webView.url?.lastPathComponent == "one.html")
+
+        store.closePeek()
+        #expect(store.navigatedSession === page)
+    }
+
+    private func waitUntil(_ condition: () -> Bool) async throws {
+        for _ in 0..<100 where !condition() { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(condition())
+    }
+
     @Test func closingDropsThePeek() {
         let (store, pin) = store()
         openPeek(in: store, from: pin)

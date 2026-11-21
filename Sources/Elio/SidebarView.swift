@@ -206,10 +206,10 @@ struct SidebarView: View {
                 if store.barInSidebar {
                     HStack(spacing: 8) {
                         HStack(spacing: 0) {
-                            GlassButton(icon: "chevron.left", help: "Page précédente (⌘[)", plain: true) { session?.webView.goBack() }
-                                .disabled(session?.canGoBack != true)
-                            GlassButton(icon: "chevron.right", help: "Page suivante (⌘])", plain: true) { session?.webView.goForward() }
-                                .disabled(session?.canGoForward != true)
+                            GlassButton(icon: "chevron.left", help: "Page précédente (⌘[)", plain: true) { store.navigatedSession?.webView.goBack() }
+                                .disabled(store.navigatedSession?.canGoBack != true)
+                            GlassButton(icon: "chevron.right", help: "Page suivante (⌘])", plain: true) { store.navigatedSession?.webView.goForward() }
+                                .disabled(store.navigatedSession?.canGoForward != true)
                         }
                         .background(SidebarGlass(shape: .capsule))
                         GlassButton(icon: session?.isLoading == true ? "xmark" : "arrow.clockwise", help: session?.isLoading == true ? "Arrêter" : "Recharger (⌘R)") {

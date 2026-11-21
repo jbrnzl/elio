@@ -124,7 +124,7 @@ private struct BarLeading: View {
     @Environment(Store.self) private var store
 
     var body: some View {
-        let session = store.activeSession
+        let session = store.navigatedSession
         HStack(spacing: 8) {
             BarButton(icon: "sidebar.left", help: store.sidebarPinned ? "Laisser la barre latérale se cacher (⌘S)" : "Garder la barre latérale ouverte (⌘S)") {
                 store.sidebarPinned.toggle()

@@ -488,7 +488,7 @@ final class EventMonitor {
             }
             guard button == 3 || button == 4 else { return event }
             let handled = MainActor.assumeIsolated {
-                guard let store, Self.handles(event.window, own: store.window), let webView = store.activeSession?.webView else { return false }
+                guard let store, Self.handles(event.window, own: store.window), let webView = store.navigatedSession?.webView else { return false }
                 if button == 3 { webView.goBack() } else { webView.goForward() }
                 return true
             }

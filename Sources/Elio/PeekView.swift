@@ -26,6 +26,9 @@ extension Store {
         return fil.homeURL ?? fil.currentURL
     }
 
+    // Back and forward follow the page in front: the preview while it is open.
+    var navigatedSession: FilSession? { peek?.session ?? activeSession }
+
     func openPeek(_ url: URL, from sourceID: UUID) {
         peek?.session.webView.stopLoading()
         let session = makeSession(UUID(), profile: profile(of: sourceID))
