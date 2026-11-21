@@ -23,6 +23,8 @@ struct Bang: Identifiable, Equatable {
              home: "https://www.amazon.fr", template: "https://www.amazon.fr/s?k=%s"),
         Bang(id: "reddit", name: "Reddit", aliases: ["r", "reddit"],
              home: "https://www.reddit.com", template: "https://www.reddit.com/search/?q=%s"),
+        Bang(id: "chatgpt", name: "ChatGPT", aliases: ["gpt", "chatgpt"],
+             home: "https://chatgpt.com", template: "https://chatgpt.com/?q=%s"),
         Bang(id: "github", name: "GitHub", aliases: ["gh", "github"],
              home: "https://github.com", template: "https://github.com/search?q=%s"),
     ]
