@@ -126,7 +126,7 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
     }
 
     func exit(_ webView: WKWebView) {
-        for frame in (frames[ObjectIdentifier(webView)] ?? [:]).values where frame.inPiP {
+        for frame in (frames[ObjectIdentifier(webView)] ?? [:]).values {
             webView.evaluateJavaScript("elioPiP(false)", in: frame.info, in: Self.world)
         }
     }
@@ -200,10 +200,17 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
         guard now != active else { return }
         let left = active.subtracting(now)
         active = now
+        let wasAutomatic = automatic.contains(id)
         automatic.subtract(left)
         let wasRestoring = restoring.contains(id)
         restoring.subtract(left)
-        guard left.contains(id), floating == nil, !wasRestoring, isPlaying(webView) else { return }
+        guard left.contains(id), floating == nil, !wasRestoring else { return }
+        // The page dropped the floating video, not you: the one it plays now floats in its place, or nothing is left floating.
+        if body["died"] as? Bool == true {
+            if wasAutomatic { enter(webView, automatically: true) } else { exit(webView) }
+            return
+        }
+        guard isPlaying(webView) else { return }
         returnToPage(of: webView)
     }
 
@@ -253,7 +260,10 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
       const token = Math.random().toString(36).slice(2);
       const post = (m) => { try { webkit.messageHandlers.elioPiP.postMessage(Object.assign({ token }, m)); } catch (e) {} };
       const videos = () => Array.from(document.querySelectorAll('video'));
-      const current = () => document.pictureInPictureElement || videos().find(v => v.webkitPresentationMode === 'picture-in-picture');
+      const floating = () => document.pictureInPictureElement || videos().find(v => v.webkitPresentationMode === 'picture-in-picture');
+      // A player empties or drops the video it is done with, an ad at its end; that one floats nothing any more.
+      const dead = v => !v.isConnected || !v.srcObject && v.readyState === 0 && (v.networkState === v.NETWORK_EMPTY || v.networkState === v.NETWORK_NO_SOURCE);
+      const current = () => { const v = floating(); return v && !dead(v) ? v : null; };
       // A video known to have no sound track is as silent as a muted one; unknown counts as sound.
       const hasSound = v => v.readyState < 1 || !v.audioTracks || v.audioTracks.length > 0 || v.webkitAudioDecodedByteCount > 0;
       const audible = v => !v.paused && !v.ended && !v.muted && v.volume > 0 && hasSound(v);
@@ -270,12 +280,15 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
         }
         return [pick, top];
       };
-      let last = '', entered = 0;
+      let last = '', entered = 0, shown = null;
       const report = () => {
         const [v, score] = best();
-        const inPiP = !!current();
+        const now = current();
+        const inPiP = !!now;
+        const died = !inPiP && !!shown && dead(shown);
+        shown = now;
         if (!inPiP) entered = 0; else if (!entered) entered = Date.now();
-        const m = { type: 'state', score, playing: !!(v && !v.paused), sound: !!best(true)[0], inPiP, entered };
+        const m = { type: 'state', score, playing: !!(v && !v.paused), sound: !!best(true)[0], inPiP, entered, died };
         const key = JSON.stringify(m);
         if (key === last) return;
         last = key;
@@ -299,8 +312,9 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
       window.elioPiP = (enter, sound) => {
         const now = current();
         if (!enter) {
-          if (document.pictureInPictureElement) document.exitPictureInPicture();
-          else if (now) now.webkitSetPresentationMode('inline');
+          const element = document.pictureInPictureElement;
+          if (element) document.exitPictureInPicture().catch(() => {});
+          for (const v of videos()) if (v !== element && v.webkitPresentationMode === 'picture-in-picture') v.webkitSetPresentationMode('inline');
           return 'exit';
         }
         if (now) return 'already';

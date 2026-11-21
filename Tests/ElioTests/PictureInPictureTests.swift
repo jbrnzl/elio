@@ -360,6 +360,120 @@ struct PictureInPictureTests {
         _ = window
     }
 
+    // A live player like TF1's: the stream keeps playing while an ad plays over it in a second video, emptied once it ends.
+    // Both refuse picture in picture, and the ad is pulled back into the page when it leaves.
+    private static var livePlayer: String { """
+    <!doctype html><body style="margin:0">
+    <div style="position:relative;width:820px;height:461px">
+      <video id="content" loop playsinline disablepictureinpicture style="position:absolute;width:820px;height:461px" src="\(fixture("silent-video-audio.mp4"))"></video>
+      <video id="ad" playsinline disablepictureinpicture style="position:absolute;width:820px;height:461px"></video>
+    </div>
+    <script>
+    const ad = document.getElementById('ad');
+    window.heard = 0;
+    ad.addEventListener('webkitpresentationmodechanged', () => { heard++; ad.webkitSetPresentationMode('inline'); });
+    window.adBreak = () => { ad.src = '\(fixture("silent-video-audio.mp4"))'; ad.loop = true; return ad.play(); };
+    window.adEnd = () => { ad.pause(); ad.src = ''; ad.removeAttribute('src'); return 1; };
+    </script>
+    """ }
+
+    // Stands in for WebKit's picture in picture in Elio's world: one element floats, and the page hears it as it would.
+    // With dropsDeadVideo, WebKit ends picture in picture once the floating video is emptied.
+    private func fakeWebKitPiP(_ webView: WKWebView, dropsDeadVideo: Bool) async throws {
+        _ = try await webView.evaluateJavaScript("""
+            (() => {
+              const fake = window.fake = { element: null, entries: [] };
+              const tell = (v, name) => { v.dispatchEvent(new Event(name, { bubbles: true })); v.dispatchEvent(new Event('webkitpresentationmodechanged', { bubbles: true })); };
+              fake.set = (v) => {
+                const old = fake.element;
+                if (old === v) return;
+                fake.element = v;
+                if (old) tell(old, 'leavepictureinpicture');
+                if (v) { fake.entries.push(v.id); tell(v, 'enterpictureinpicture'); }
+              };
+              Object.defineProperty(document, 'pictureInPictureElement', { configurable: true, get: () => fake.element });
+              document.exitPictureInPicture = () => { fake.set(null); return Promise.resolve(); };
+              for (const v of document.querySelectorAll('video')) {
+                Object.defineProperty(v, 'webkitPresentationMode', { configurable: true, get: () => fake.element === v ? 'picture-in-picture' : 'inline' });
+                v.requestPictureInPicture = () => { fake.set(v); return Promise.resolve(); };
+                v.webkitSetPresentationMode = (m) => fake.set(m === 'picture-in-picture' ? v : fake.element === v ? null : fake.element);
+                if (\(dropsDeadVideo)) v.addEventListener('emptied', () => { if (fake.element === v) fake.set(null); });
+              }
+              return 1;
+            })()
+            """, in: nil, contentWorld: PictureInPicture.world)
+    }
+
+    private func floatingVideo(_ webView: WKWebView) async throws -> String? {
+        try await webView.evaluateJavaScript("fake.element ? fake.element.id : 'none'", in: nil, contentWorld: PictureInPicture.world) as? String
+    }
+
+    private func livePage() async throws -> (Store, Fil, PictureInPicture, WKWebView, NSWindow, () -> Int) {
+        let (store, video, _) = storeWithFilInOtherSpace()
+        let (pip, webView, window, forward) = pipFor(store, video)
+        let delegate = PageLoad()
+        webView.navigationDelegate = delegate
+        webView.loadHTMLString(Self.livePlayer, baseURL: URL(string: "https://elio.test/"))
+        await delegate.wait()
+        _ = try await webView.callAsyncJavaScript("await document.getElementById('content').play()", contentWorld: .page)
+        await settle { pip.playsSound(webView) }
+        return (store, video, pip, webView, window, forward)
+    }
+
+    private func waitForFloating(_ webView: WKWebView, _ id: String) async throws -> String? {
+        var floating: String?
+        for _ in 0..<40 {
+            floating = try await floatingVideo(webView)
+            if floating == id { break }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        return floating
+    }
+
+    @Test func whenThePageEmptiesTheFloatingVideoTheOneStillPlayingFloats() async throws {
+        for drops in [false, true] {
+            let (store, video, pip, webView, window, forward) = try await livePage()
+            let before = store.activeID
+            try await fakeWebKitPiP(webView, dropsDeadVideo: drops)
+            // The ad floats when it is the only video playing, here with the stream paused.
+            _ = try await webView.evaluateJavaScript("document.getElementById('content').pause(); 1")
+            _ = try await webView.callAsyncJavaScript("await adBreak()", contentWorld: .page)
+            try? await Task.sleep(for: .milliseconds(400))
+            pip.enter(webView, automatically: true)
+            await settle { pip.isActive(webView) }
+            #expect(try await floatingVideo(webView) == "ad")
+            #expect(try await webView.evaluateJavaScript("heard") as? Int == 0)
+            _ = try await webView.callAsyncJavaScript("await document.getElementById('content').play(); adEnd()", contentWorld: .page)
+            #expect(try await waitForFloating(webView, "content") == "content", "drops: \(drops)")
+            await settle { pip.isActive(webView) }
+            #expect(pip.isActive(webView))
+            #expect(store.activeID == before && forward() == 0)
+            store.activate(video.id)
+            pip.activeChanged(from: nil, to: store.sessions[video.id], partner: nil)
+            #expect(try await waitForFloating(webView, "none") == "none", "drops: \(drops)")
+            #expect(try await webView.evaluateJavaScript("heard") as? Int == 0)
+            _ = window
+        }
+    }
+
+    // WebKit may keep an emptied video in picture in picture: its window shows nothing and the page a placeholder.
+    @Test func anEmptiedVideoYouFloatedIsPutBack() async throws {
+        let (store, _, pip, webView, window, forward) = try await livePage()
+        let before = store.activeID
+        try await fakeWebKitPiP(webView, dropsDeadVideo: false)
+        _ = try await webView.evaluateJavaScript("document.getElementById('content').pause(); 1")
+        _ = try await webView.callAsyncJavaScript("await adBreak()", contentWorld: .page)
+        try? await Task.sleep(for: .milliseconds(400))
+        pip.toggle(webView)
+        await settle { pip.isActive(webView) }
+        #expect(try await floatingVideo(webView) == "ad")
+        _ = try await webView.callAsyncJavaScript("await document.getElementById('content').play(); adEnd()", contentWorld: .page)
+        #expect(try await waitForFloating(webView, "none") == "none")
+        #expect(!pip.isActive(webView))
+        #expect(store.activeID == before && forward() == 0)
+        _ = window
+    }
+
     private func pipPanel() throws -> NSPanel {
         _ = dlopen("/System/Library/PrivateFrameworks/PIP.framework/PIP", RTLD_NOW)
         let type = try #require(NSClassFromString("PIPPanel") as? NSPanel.Type)
