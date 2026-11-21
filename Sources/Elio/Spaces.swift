@@ -372,6 +372,15 @@ extension Store {
         if inside { hoveredFilID = id } else if hoveredFilID == id { hoveredFilID = nil }
     }
 
+    // The wheel button over a row: closes it, and a pin already closed leaves the sidebar, as its button does.
+    func middleClick(_ id: UUID) {
+        if let fil = fils.first(where: { $0.id == id }), fil.kind == .pin, !fil.isFavorite, !awake.contains(id) {
+            unpin(id)
+        } else {
+            archive(id)
+        }
+    }
+
     func archive(_ id: UUID) {
         if let window = library.windows(including: self).first(where: { $0.activeID == id }) {
             window.closeActive()

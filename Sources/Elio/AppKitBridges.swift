@@ -474,14 +474,14 @@ final class EventMonitor {
             tokens.append(pointer)
         }
         // The side buttons of a mouse: 3 goes back, 4 goes forward, like in every browser.
-        // The wheel button (2) closes the fil under the pointer; over a page it stays the page's own.
+        // The wheel button (2) closes the fil under the pointer, or unpins a closed pin; over a page it stays the page's own.
         if let sideButtons = NSEvent.addLocalMonitorForEvents(matching: .otherMouseDown, handler: { [weak store] event in
             let button = event.buttonNumber
             if button == 2 {
                 let closed = MainActor.assumeIsolated {
                     guard let store, Self.handles(event.window, own: store.window), let id = store.hoveredFilID else { return false }
                     store.hoveredFilID = nil
-                    store.archive(id)
+                    store.middleClick(id)
                     return true
                 }
                 return closed ? nil : event
