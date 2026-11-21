@@ -76,4 +76,49 @@ struct PageTranslationTests {
         #expect(sentence.lowercased().contains("maintenant") && !sentence.contains("Read"))
         #expect(!(try await text("h1", in: webView)).contains("Hello"))
     }
+
+    @Test func theSourceIsThePagesDeclaredLanguageUnlessItsWordsPlainlySayOther() {
+        let english = String(repeating: "The quick brown fox jumps over the lazy dog while the children watch from the garden. ", count: 4)
+        let french = String(repeating: "Le renard brun saute par-dessus le chien paresseux pendant que les enfants regardent depuis le jardin. ", count: 4)
+        #expect(PageTranslation.source(declared: "de-DE", text: "Hallo")?.languageCode == "de")
+        #expect(PageTranslation.source(declared: "", text: french)?.languageCode == "fr")
+        #expect(PageTranslation.source(declared: "en", text: french)?.languageCode == "fr")
+        #expect(PageTranslation.source(declared: " en-US ", text: english)?.languageCode == "en")
+        #expect(PageTranslation.source(declared: "", text: "ok") == nil)
+    }
+
+    @Test func aFailureSaysOneThingInFrench() {
+        #expect(PageTranslation.message(for: TranslationError.unableToIdentifyLanguage) == "Elio ne reconnaît pas la langue de cette page.")
+        #expect(PageTranslation.message(for: URLError(.timedOut)) == "La traduction de la page a échoué.")
+        #expect(!PageTranslation.message(for: TranslationError.internalError).contains(":"))
+    }
+
+    // Runs only where macOS already holds English and French: no sheet, no download, and the session serves twice.
+    @Test func anInstalledPairTranslatesWithoutAskingAndKeepsItsSession() async throws {
+        let english = Locale.Language(identifier: "en"), french = Locale.Language(identifier: "fr")
+        guard await LanguageAvailability().status(from: english, to: french) == .installed else { return }
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        let webView = PageWebView(frame: .zero, configuration: configuration)
+        let delegate = PageLoad()
+        webView.navigationDelegate = delegate
+        webView.loadHTMLString("<!doctype html><html lang=en><body><p id=p>Read this now, please.</p>", baseURL: URL(string: "https://elio.test/"))
+        await delegate.wait()
+        let translation = PageTranslation()
+        var toasts: [String] = []
+        translation.toast = { text, _, _ in toasts.append(text) }
+        translation.translate(webView, to: "fr")
+        await translation.job?.value
+        #expect(translation.configuration == nil)
+        #expect(toasts.last == "Page traduite.")
+        #expect(!(try await text("#p", in: webView)).contains("Read"))
+        webView.showOriginal()
+        translation.translate(webView, to: "fr")
+        await translation.job?.value
+        #expect(translation.sessions.count == 1 && translation.configuration == nil)
+        #expect(toasts.filter { $0 == "Page traduite." }.count == 2)
+        translation.translate(webView, to: "en")
+        await translation.job?.value
+        #expect(toasts.last == "La page est déjà en \(PageTranslation.name(of: english)).")
+    }
 }

@@ -1,3 +1,4 @@
+import NaturalLanguage
 import SwiftUI
 import Translation
 import WebKit
@@ -26,24 +27,66 @@ final class PageTranslation {
 
     private(set) var configuration: TranslationSession.Configuration?
     @ObservationIgnored private weak var page: PageWebView?
+    @ObservationIgnored private(set) var job: Task<Void, Never>?
+    @ObservationIgnored private(set) var sessions: [String: TranslationBox] = [:]
     @ObservationIgnored var toast: (String, String?, (@MainActor () -> Void)?) -> Void = { _, _, _ in }
 
+    // The source is always given: without it the framework asks the reader for each block it cannot place.
     func translate(_ webView: PageWebView, to language: String) {
-        page = webView
         let target = Locale.Language(identifier: language)
-        if configuration?.target == target { configuration?.invalidate() } else { configuration = .init(target: target) }
+        let previous = job
+        job = Task {
+            previous?.cancel()
+            await previous?.value
+            guard !Task.isCancelled else { return }
+            let declared = (try? await webView.evaluateJavaScript("document.documentElement.lang") as? String) ?? ""
+            let text = ((try? await Self.collect(in: webView)) ?? []).joined().map(\.text).joined()
+            guard text.contains(where: \.isLetter) else { return toast("Rien à traduire sur cette page.", nil, nil) }
+            guard let source = Self.source(declared: declared, text: text) else {
+                return toast("Elio ne reconnaît pas la langue de cette page.", nil, nil)
+            }
+            if source.languageCode == target.languageCode { return toast("La page est déjà en \(Self.name(of: target)).", nil, nil) }
+            switch await LanguageAvailability().status(from: source, to: target) {
+            case .installed:
+                let key = Self.key(source, target)
+                let box = sessions[key] ?? TranslationBox(session: TranslationSession(installedSource: source, target: target))
+                sessions[key] = box
+                await translatePage(webView, with: box)
+            case .supported:
+                page = webView
+                let wanted = TranslationSession.Configuration(source: source, target: target)
+                if configuration?.source == source, configuration?.target == target { configuration?.invalidate() } else { configuration = wanted }
+            default:
+                toast("Elio ne sait pas traduire du \(Self.name(of: source)) en \(Self.name(of: target)).", nil, nil)
+            }
+        }
     }
 
-    // SwiftUI hands over a session each time a page asks; the system offers to download a language it misses.
-    // The engine takes about half a second a sentence: what is on screen goes first, and each block shows as it comes.
+    // SwiftUI hands over a session only when a language is missing: the system sheet downloads it once, then the page follows.
     func run(_ session: TranslationSession) async {
-        guard let webView = page, let url = webView.url else { return }
+        guard let webView = page, let source = configuration?.source, let target = configuration?.target else { return }
         let box = TranslationBox(session: session)
+        do {
+            try await Self.prepare(box)
+        } catch is CancellationError {
+            return
+        } catch {
+            return toast(Self.message(for: error), nil, nil)
+        }
+        configuration = nil
+        sessions[Self.key(source, target)] = box
+        await translatePage(webView, with: box)
+    }
+
+    // The engine takes about half a second a sentence: what is on screen goes first, and each block shows as it comes.
+    private func translatePage(_ webView: PageWebView, with box: TranslationBox) async {
+        guard let url = webView.url else { return }
         do {
             let blocks = try await Self.collect(in: webView)
             guard !blocks.isEmpty else { return toast("Rien à traduire sur cette page.", nil, nil) }
             toast("Traduction de la page…", nil, nil)
             for (number, block) in blocks.enumerated() {
+                try Task.checkCancellation()
                 let pieces = try await Self.translate(block, with: box)
                 // The page left, or the original was asked back.
                 guard webView.url == url, number == 0 || webView.translatedURL == url else { return }
@@ -53,8 +96,45 @@ final class PageTranslation {
             toast("Page traduite.", "Voir l’original") { [weak webView] in webView?.showOriginal() }
         } catch is CancellationError {
         } catch {
-            toast("Traduction impossible : \(error.localizedDescription)", nil, nil)
+            toast(Self.message(for: error), nil, nil)
         }
+    }
+
+    // The declared language, unless the words plainly say another: many pages keep their template's lang.
+    nonisolated static func source(declared: String, text: String) -> Locale.Language? {
+        let recognizer = NLLanguageRecognizer()
+        recognizer.processString(String(text.prefix(4000)))
+        let guess = recognizer.languageHypotheses(withMaximum: 1).first.map { (Locale.Language(identifier: $0.key.rawValue), $0.value) }
+        let trimmed = declared.trimmingCharacters(in: .whitespaces)
+        if !trimmed.isEmpty, Locale.Language(identifier: trimmed).languageCode != nil {
+            let stated = Locale.Language(identifier: trimmed)
+            if let (language, confidence) = guess, confidence > 0.9, text.count > 200, language.languageCode != stated.languageCode { return language }
+            return stated
+        }
+        guard let (language, confidence) = guess, confidence > 0.5 else { return nil }
+        return language
+    }
+
+    nonisolated static func prepare(_ box: TranslationBox) async throws {
+        try await box.session.prepareTranslation()
+    }
+
+    nonisolated static func message(for error: Error) -> String {
+        switch error {
+        case TranslationError.unableToIdentifyLanguage: "Elio ne reconnaît pas la langue de cette page."
+        case TranslationError.unsupportedSourceLanguage, TranslationError.unsupportedTargetLanguage, TranslationError.unsupportedLanguagePairing:
+            "Le Mac ne sait pas traduire entre ces deux langues."
+        case TranslationError.notInstalled: "La langue n’a pas été téléchargée : la traduction n’a pas pu commencer."
+        default: "La traduction de la page a échoué."
+        }
+    }
+
+    nonisolated static func name(of language: Locale.Language) -> String {
+        language.languageCode.flatMap { Locale.current.localizedString(forLanguageCode: $0.identifier) } ?? language.minimalIdentifier
+    }
+
+    private static func key(_ source: Locale.Language, _ target: Locale.Language) -> String {
+        source.minimalIdentifier + ">" + target.minimalIdentifier
     }
 
     // A block is translated whole, each text node a run of it: the sentence keeps its sense,
