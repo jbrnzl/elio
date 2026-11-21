@@ -44,7 +44,7 @@ struct DockView: View {
     }
 }
 
-// The bar runs across the top of the page, or sits above the focused side in split view.
+// The bar runs across the top of the page; in split view it spans both sides and acts on the focused one.
 struct TopDock: View {
     @Environment(Store.self) private var store
     @Environment(\.colorScheme) private var systemScheme
@@ -61,11 +61,8 @@ struct TopDock: View {
                                topTrailingRadius: leadingOnly ? 0 : radius, style: .continuous)
     }
 
-    static func lane(pageWidth: CGFloat, split: Split?, sideMargin: CGFloat) -> (midX: CGFloat, maxWidth: CGFloat) {
-        guard let split else { return (pageWidth / 2, max(pageWidth - 2 * sideMargin, 0)) }
-        let pane = split.focusedPane(in: pageWidth)
-        let margin = pane.minX == 0 ? max(44, sideMargin) : 44
-        return (pane.minX + pane.width / 2, max(pane.width - 2 * margin, 0))
+    static func lane(pageWidth: CGFloat, sideMargin: CGFloat) -> (midX: CGFloat, maxWidth: CGFloat) {
+        (pageWidth / 2, max(pageWidth - 2 * sideMargin, 0))
     }
 
     var body: some View {
@@ -74,9 +71,8 @@ struct TopDock: View {
         let session = store.activeSession
         let scheme: ColorScheme = split == nil ? ((session?.pageColor ?? .windowBackgroundColor).isDark ? .dark : .light) : docked ? .dark : systemScheme
         GeometryReader { proxy in
-            let pane = split?.focusedPane(in: proxy.size.width) ?? (minX: 0, width: proxy.size.width)
-            let lane = Self.lane(pageWidth: proxy.size.width, split: split, sideMargin: docked ? 0 : store.windowButtons.trailing + 4)
-            let laneInset = lane.midX - lane.maxWidth / 2 - pane.minX
+            let lane = Self.lane(pageWidth: proxy.size.width, sideMargin: docked ? 0 : store.windowButtons.trailing + 4)
+            let laneInset = lane.midX - lane.maxWidth / 2
             ZStack {
                 if split == nil {
                     ZStack {
@@ -111,8 +107,7 @@ struct TopDock: View {
                 .offset(y: expanded ? 0 : -Self.height)
                 .allowsHitTesting(expanded)
             }
-            .frame(width: pane.width, height: expanded ? Self.height : Self.compactHeight)
-            .offset(x: pane.minX)
+            .frame(width: proxy.size.width, height: expanded ? Self.height : Self.compactHeight)
         }
         .padding(insets)
         .animation(.spring(duration: 0.35, bounce: 0.1), value: expanded)

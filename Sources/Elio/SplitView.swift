@@ -10,11 +10,6 @@ struct Split: Codable, Equatable {
     static let fractions: ClosedRange<Double> = 0.25...0.75
     static let gap: CGFloat = 8
 
-    func focusedPane(in width: CGFloat) -> (minX: CGFloat, width: CGFloat) {
-        let available = max(width - Self.gap, 0)
-        let leftWidth = (available * fraction).rounded()
-        return otherOnLeft ? (leftWidth + Self.gap, available - leftWidth) : (0, leftWidth)
-    }
     private static let key = "splits"
 
     static func saved() -> [UUID: Split] {
