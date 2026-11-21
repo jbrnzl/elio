@@ -219,6 +219,26 @@ struct YouTubeAdsTests {
         #expect(try await run("return window.asks.length", in: webView) == "0")
     }
 
+    @Test func aVideoThatStallsIsWrittenDownAndLeftToThePlayer() async throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: "ElioTests-wall-\(UUID().uuidString)/youtube-wall.log")
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        let webView = await page(Self.player, walls: YouTubeTrace(file: file.path))
+        _ = try await run("""
+            const player = document.getElementById('movie_player');
+            player.getPlayerStateObject = () => ({ isBuffering: true });
+            player.getStatsForNerds = () => ({ debug_info: 'x', buffer_health_seconds: '0.40 s', resolution: '1920x1080' });
+            return 0
+            """, in: webView)
+        var report = ""
+        for _ in 0..<130 where report.isEmpty {
+            _ = try await run("return 0", in: webView)
+            try await Task.sleep(for: .milliseconds(100))
+            report = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+        }
+        #expect(report.contains(#""report":"stalls""#) && report.contains("1920x1080"))
+        #expect(try await run("return window.asks.length", in: webView) == "0")
+    }
+
     @Test func aFrameMadeOnThePageSharesItsFetch() async throws {
         let webView = await page("<body></body>")
         let script = "const frame = document.createElement('iframe'); document.body.appendChild(frame); return frame.contentWindow.fetch === window.fetch"

@@ -188,17 +188,19 @@ extension ContentBlocker {
       let lastAsk = 0;
       let starvedSince = 0;
       let drawnSince = 0;
+      let bufferingSince = 0;
+      let skipped = 0;
       // A shape that got a video past the wall is kept for the next ones; one tried on a slow start is not.
       let kept = false;
       const reported = {};
       // Elio's own world writes down what led to a wall, with what the page itself holds about the video.
-      const report = (why, id) => {
+      const report = (why, id, more) => {
         const videos = reported[why] || (reported[why] = []);
         if (videos.length >= 2 || videos.includes(id)) return;
         videos.push(id);
         const page = document.querySelector('ytd-watch-flexy, ytd-watch-grid');
         const data = (page && page.playerData) || {};
-        note({ report: why, video: id, page: JSON.stringify([data.playabilityStatus, data.auxiliaryUi]).slice(0, 3000) });
+        note({ report: why, video: id, ...more, page: JSON.stringify([data.playabilityStatus, data.auxiliaryUi]).slice(0, 3000) });
         document.dispatchEvent(new CustomEvent('elio-youtube-wall', { detail: recent.join('\n') }));
       };
       const check = () => {
@@ -218,12 +220,18 @@ extension ContentBlocker {
           tries = 0;
           starvedSince = 0;
           drawnSince = 0;
+          bufferingSince = 0;
+          skipped = 0;
         }
         const stats = player && player.getStatsForNerds ? player.getStatsForNerds() : null;
         if (stats && typeof stats.debug_info === 'string' && stats.debug_info.startsWith('SSAP, AD')) {
           // An ad stitched into the stream itself: jump to its end.
           const progress = player.getProgressState && player.getProgressState();
-          if (progress && progress.duration > 0) player.seekTo(progress.duration);
+          if (progress && progress.duration > 0) {
+            skipped += 1;
+            note({ skip: id, to: progress.duration, at: progress.current });
+            player.seekTo(progress.duration);
+          }
           return;
         }
         // The player may still hold the video before this one: only an answer about this one counts.
@@ -251,6 +259,14 @@ extension ContentBlocker {
         const state = player && player.getPlayerStateObject && player.getPlayerStateObject();
         const starved = !!(state && state.isBuffering && stats && stats.buffer_health_seconds === '0.00 s' && stats.resolution === '0x0');
         if (!starved) starvedSince = 0; else if (!starvedSince) starvedSince = Date.now();
+        // A video that waits on its stream this long is what YouTube asks about with « La lecture de votre vidéo se bloque ? ».
+        const buffering = !!(state && state.isBuffering) && status.status === 'OK';
+        if (!buffering) bufferingSince = 0; else if (!bufferingSince) bufferingSince = Date.now();
+        if (buffering && navigator.onLine && Date.now() - bufferingSince > 8000) {
+          report('stalls', id, { shape, kept, tries, skipped, stats: stats && {
+            debug: String(stats.debug_info || '').slice(0, 200), health: stats.buffer_health_seconds, resolution: stats.resolution,
+            codecs: stats.codecs, bandwidth: stats.bandwidth_kbps, dropped: stats.dropped_frames } });
+        }
         // A player left without a single frame is YouTube's other answer to a blocker.
         const stuck = starved && navigator.onLine && Date.now() - starvedSince > 8000;
         note({ video: id, status: status.status, reason: status.reason, screen: JSON.stringify(status.errorScreen || null).slice(0, 900),
