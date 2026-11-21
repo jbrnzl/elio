@@ -76,7 +76,7 @@ The app icon (« Orbite », a holographic planet and its ring) is drawn by `scri
 
 Data lives in `~/Library/Application Support/Elio` (threads, snapshots, and the text of visited pages). On first launch Elio copies the data left by Trame, its former name, if any.
 
-The local AI needs Apple Intelligence enabled. To try offline mode without cutting the network, launch with `open --env ELIO_FORCE_OFFLINE=1 "build/Elio Bêta.app"` and open an unreachable address such as `duckduckgo.invalid/?q=test`. To see what YouTube answers when it walls a video, launch with `open --env ELIO_YOUTUBE_TRACE=/path/to/file.log "build/Elio Bêta.app"`: Elio appends there each answer of the player and each new ask; the file names the videos opened meanwhile. A wall that stays whatever Elio asks is written by itself, with the last answers before it, to `~/Library/Logs/Elio/youtube-wall.log`.
+The local AI needs Apple Intelligence enabled. To try offline mode without cutting the network, launch with `open --env ELIO_FORCE_OFFLINE=1 "build/Elio Bêta.app"` and open an unreachable address such as `duckduckgo.invalid/?q=test`. To see what YouTube answers when it walls a video, launch with `open --env ELIO_YOUTUBE_TRACE=/path/to/file.log "build/Elio Bêta.app"`: Elio appends there each answer of the player and each new ask; the file names the videos opened meanwhile. A wall that stays whatever Elio asks, and a video YouTube refuses that Elio leaves alone, are written by themselves, with the last answers before them, to `~/Library/Logs/Elio/youtube-wall.log`.
 
 The first download asks macOS for access to your Downloads folder; Elio waits until you answer.
 

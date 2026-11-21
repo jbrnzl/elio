@@ -10,6 +10,9 @@ struct ReleaseNotes: Identifiable {
 // What changed, newest first. Add the next version's entry before running release.sh.
 enum WhatsNew {
     static let releases = [
+        ReleaseNotes(version: "0.31", items: [
+            "YouTube : l’écran « Les bloqueurs de publicité ne respectent pas les conditions d’utilisation » est reconnu ; Elio redemande la vidéo et elle repart.",
+        ]),
         ReleaseNotes(version: "0.30", items: [
             "La barre du haut se replie en douceur : ses boutons ne clignotent plus, et elle attend que la page ait vraiment défilé.",
             "Clic droit › Traduire la page : le texte est traduit sur place par macOS, sans quitter le site ni perdre ta connexion.",

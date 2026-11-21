@@ -59,6 +59,12 @@ extension ContentBlocker {
       };
       const shown = () => Array.from(document.querySelectorAll(
         'ytd-enforcement-message-view-model, yt-playability-error-supported-renderers:not([hidden]), [player-unavailable]'), (e) => e.localName);
+      // YouTube's answer to a blocker comes in several shapes: these are what they carry, and the screen the page draws for them.
+      const marks = ['support.google.com/youtube/answer/3037019', 'support.google.com/youtube/answer/14129599',
+                     'enforcementMessageViewModel', 'EnforcementMessageViewModel'];
+      const marked = (text) => marks.some((mark) => text.includes(mark));
+      const drawnWall = () => Array.from(document.querySelectorAll('ytd-enforcement-message-view-model'))
+        .find((e) => !e.closest('[hidden]') && (!e.checkVisibility || e.checkVisibility()));
 
       const adKeys = ['adPlacements', 'adSlots', 'playerAds'];
       const isAd = (entry) => {
@@ -105,7 +111,7 @@ extension ContentBlocker {
         if (listener) answer.catch(() => note({ failed: url.slice(0, 120) }));
         if (!playerURL.test(url)) return answer;
         return answer.then((response) => response.clone().text().then((text) => {
-          note({ answer: url.split('?')[0].slice(-40), http: response.status, walled: text.includes(wall),
+          note({ answer: url.split('?')[0].slice(-40), http: response.status, walled: marked(text),
                  status: (text.match(/"playabilityStatus":\{"status":"([A-Z_]+)"/) || [])[1], ads: text !== strip(text), shape });
           const clean = strip(text);
           if (clean === text) return response;
@@ -177,40 +183,54 @@ extension ContentBlocker {
         return Reflect.apply(stringify, self, args);
       });
 
-      const wall = 'support.google.com/youtube/answer/3037019';
       let video = null;
       let tries = 0;
       let lastAsk = 0;
       let starvedSince = 0;
+      let drawnSince = 0;
       // A shape that got a video past the wall is kept for the next ones; one tried on a slow start is not.
       let kept = false;
-      let reported = null;
+      const reported = {};
+      // Elio's own world writes down what led to a wall, with what the page itself holds about the video.
+      const report = (why, id) => {
+        const videos = reported[why] || (reported[why] = []);
+        if (videos.length >= 2 || videos.includes(id)) return;
+        videos.push(id);
+        const page = document.querySelector('ytd-watch-flexy, ytd-watch-grid');
+        const data = (page && page.playerData) || {};
+        note({ report: why, video: id, page: JSON.stringify([data.playabilityStatus, data.auxiliaryUi]).slice(0, 3000) });
+        document.dispatchEvent(new CustomEvent('elio-youtube-wall', { detail: recent.join('\n') }));
+      };
       const check = () => {
         if (!/^\/(watch|embed\/)/.test(location.pathname)) return;
         const player = document.getElementById('movie_player');
         const response = player && player.getPlayerResponse && player.getPlayerResponse();
-        if (!response) {
+        if (!response && !drawnWall()) {
           note({ page: location.pathname, player: !!player, first: initial && initial.playabilityStatus && initial.playabilityStatus.status, shown: shown() });
           return;
         }
         const query = new URLSearchParams(location.search);
-        const id = (response.videoDetails && response.videoDetails.videoId) || query.get('v');
+        const details = (response && response.videoDetails) || {};
+        const id = (location.pathname === '/watch' && query.get('v')) || details.videoId;
         if (!id) return;
         if (id !== video) {
           video = id;
           tries = 0;
           starvedSince = 0;
+          drawnSince = 0;
         }
-        const stats = player.getStatsForNerds ? player.getStatsForNerds() : null;
+        const stats = player && player.getStatsForNerds ? player.getStatsForNerds() : null;
         if (stats && typeof stats.debug_info === 'string' && stats.debug_info.startsWith('SSAP, AD')) {
           // An ad stitched into the stream itself: jump to its end.
           const progress = player.getProgressState && player.getProgressState();
           if (progress && progress.duration > 0) player.seekTo(progress.duration);
           return;
         }
-        const status = response.playabilityStatus || {};
-        // The page drew the wall before the video came back: it does not take it down by itself.
-        if (tries > 0 && status.status === 'OK') {
+        // The player may still hold the video before this one: only an answer about this one counts.
+        const status = (response && (!details.videoId || details.videoId === id) && response.playabilityStatus) || {};
+        // The page drew the wall over a video that plays: it does not take it down by itself.
+        if (status.status === 'OK' && (tries > 0 || drawnWall())) {
+          if (tries === 0) report('drawn over a video that plays', id);
           const page = document.querySelector('ytd-watch-flexy[player-unavailable], ytd-watch-grid[player-unavailable]');
           if (page) {
             page.playerUnavailable = false;
@@ -218,26 +238,29 @@ extension ContentBlocker {
           }
           const screen = document.querySelector('yt-playability-error-supported-renderers:not([hidden])');
           if (screen) screen.hidden = true;
+          const left = drawnWall();
+          if (left) left.hidden = true;
           if (!kept) shape = -1;
         }
         // The last ask gets time to be answered.
         if (Date.now() - lastAsk < 2500) return;
+        const drawn = !!drawnWall();
+        if (!drawn) drawnSince = 0; else if (!drawnSince) drawnSince = Date.now();
         const unplayable = status.status === 'UNPLAYABLE';
-        const walled = unplayable && JSON.stringify(status.errorScreen || {}).includes(wall);
-        const state = player.getPlayerStateObject && player.getPlayerStateObject();
+        const walled = drawn || (!!status.status && status.status !== 'OK' && marked(JSON.stringify([status, response.auxiliaryUi])));
+        const state = player && player.getPlayerStateObject && player.getPlayerStateObject();
         const starved = !!(state && state.isBuffering && stats && stats.buffer_health_seconds === '0.00 s' && stats.resolution === '0x0');
         if (!starved) starvedSince = 0; else if (!starvedSince) starvedSince = Date.now();
         // A player left without a single frame is YouTube's other answer to a blocker.
         const stuck = starved && navigator.onLine && Date.now() - starvedSince > 8000;
         note({ video: id, status: status.status, reason: status.reason, screen: JSON.stringify(status.errorScreen || null).slice(0, 900),
-               walled, stuck, starved, tries, shape, shown: shown() });
+               walled, drawn, stuck, starved, tries, shape, shown: shown() });
+        // A refusal Elio leaves alone is written down too: a wall in a shape it does not know would look like this.
+        if (unplayable && !walled && tries === 0) report('unplayable, left alone', id);
         if (!walled && !stuck && !(unplayable && tries > 0)) return;
-        if (tries > shapes.length) {
-          // The wall stays whatever the ask: Elio's own world writes down what led to it.
-          if (walled && reported !== id) {
-            reported = id;
-            document.dispatchEvent(new CustomEvent('elio-youtube-wall', { detail: recent.join('\n') }));
-          }
+        const asks = !!(player && player.loadVideoById);
+        if (tries > shapes.length || !asks) {
+          if (walled && (asks || Date.now() - drawnSince > 8000)) report(asks ? 'stays whatever the ask' : 'no player to ask', id);
           return;
         }
         // Once every shape has been asked, the page's own request goes last: what shows then is YouTube's own answer.
@@ -245,7 +268,7 @@ extension ContentBlocker {
         tries += 1;
         lastAsk = Date.now();
         starvedSince = 0;
-        const start = (response.playerConfig && response.playerConfig.playbackStartConfig
+        const start = (response && response.playerConfig && response.playerConfig.playbackStartConfig
           && response.playerConfig.playbackStartConfig.startSeconds) || parseInt(query.get('t'), 10) || 0;
         kept = walled;
         note({ ask: id, start, tries, shape });

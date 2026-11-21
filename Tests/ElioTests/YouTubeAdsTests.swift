@@ -156,10 +156,66 @@ struct YouTubeAdsTests {
         #expect(try await run("return window.request().params === undefined", in: webView) == "true")
     }
 
-    @Test func aVideoYouTubeWillNotPlayIsLeftAlone() async throws {
+    static let drawWall = """
+    document.querySelector('yt-playability-error-supported-renderers').innerHTML = '<ytd-enforcement-message-view-model>wall</ytd-enforcement-message-view-model>';
+    """
+
+    @Test func aWallThePageDrawsIsAskedAgainWhateverTheAnswerLooksLike() async throws {
         let webView = await page(Self.player)
+        _ = try await run("window.answer = { playabilityStatus: { status: 'UNPLAYABLE', errorScreen: { somethingNew: {} } } }; \(Self.drawWall) return 0", in: webView)
+        try await wait(for: "window.asks.length === 1", in: webView)
+        #expect(try await run("return [window.asks[0].id, window.asks[0].request.params]", in: webView) == #"["abc","oAEBogYBLg"]"#)
+    }
+
+    @Test func theVideoAskedAgainIsTheOneOfThePage() async throws {
+        let webView = await page(Self.player)
+        _ = try await run("window.answer = { playabilityStatus: { status: 'OK' }, videoDetails: { videoId: 'before' } }; \(Self.drawWall) return 0", in: webView)
+        try await wait(for: "window.asks.length === 1", in: webView)
+        #expect(try await run("return window.asks[0].id", in: webView) == #""abc""#)
+    }
+
+    // The shapes of YouTube's refusal that are not its player error with the troubleshooting link.
+    @Test(arguments: [
+        "{ playabilityStatus: { status: 'UNPLAYABLE', errorScreen: { button: { url: 'https://support.google.com/youtube/answer/14129599' } } } }",
+        "{ playabilityStatus: { status: 'UNPLAYABLE', errorScreen: { enforcementMessageViewModel: { title: { content: 'x' } } } } }",
+        "{ playabilityStatus: { status: 'UNPLAYABLE' }, auxiliaryUi: { messageRenderers: { enforcementMessageViewModel: {} } } }",
+    ])
+    func theOtherShapesOfAWallAreAskedAgainToo(answer: String) async throws {
+        let webView = await page(Self.player)
+        _ = try await run("window.answer = \(answer); return 0", in: webView)
+        try await wait(for: "window.asks.length === 1", in: webView)
+        #expect(try await run("return window.asks.length", in: webView) == "1")
+    }
+
+    @Test func aWallDrawnOverAVideoThatPlaysIsTakenDownAndWrittenDown() async throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: "ElioTests-wall-\(UUID().uuidString)/youtube-wall.log")
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        let webView = await page(Self.player, walls: YouTubeTrace(file: file.path))
+        _ = try await run("\(Self.drawWall) return 0", in: webView)
+        try await wait(for: "document.querySelector('yt-playability-error-supported-renderers').hidden", in: webView)
+        #expect(try await run("return document.querySelector('ytd-watch-flexy').hasAttribute('player-unavailable')", in: webView) == "false")
+        var report = ""
+        for _ in 0..<40 where report.isEmpty {
+            _ = try await run("return 0", in: webView)
+            try await Task.sleep(for: .milliseconds(100))
+            report = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+        }
+        #expect(report.contains("drawn over a video that plays"))
+        #expect(try await run("return window.asks.length", in: webView) == "0")
+    }
+
+    @Test func aVideoYouTubeWillNotPlayIsLeftAloneAndWrittenDown() async throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: "ElioTests-wall-\(UUID().uuidString)/youtube-wall.log")
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        let webView = await page(Self.player, walls: YouTubeTrace(file: file.path))
         _ = try await run("window.answer = { playabilityStatus: { status: 'UNPLAYABLE', reason: 'Private video' } }; return 0", in: webView)
-        try await Task.sleep(for: .seconds(1.5))
+        var report = ""
+        for _ in 0..<40 where report.isEmpty {
+            _ = try await run("return 0", in: webView)
+            try await Task.sleep(for: .milliseconds(100))
+            report = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+        }
+        #expect(report.contains("unplayable, left alone") && report.contains("Private video"))
         #expect(try await run("return window.asks.length", in: webView) == "0")
     }
 
