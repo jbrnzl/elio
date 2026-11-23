@@ -187,13 +187,13 @@ struct PictureInPictureTests {
         return (store, video, there)
     }
 
-    private func pipFor(_ store: Store, _ fil: Fil) -> (PictureInPicture, WKWebView, NSWindow, () -> Int) {
+    private func pipFor(_ store: Store, _ fil: Fil, raised: ((NSWindow?) -> Void)? = nil) -> (PictureInPicture, WKWebView, NSWindow, () -> Int) {
         let pip = PictureInPicture()
         let (webView, window) = makeWebView(pip)
         store.library.register(store)
         pip.libraries.add(store.library)
         var forward = 0
-        pip.bringForward = { forward += 1 }
+        pip.bringForward = { forward += 1; raised?($0) }
         let configuration = webView.configuration
         let session = FilSession(filID: fil.id, configuration: configuration)
         session.webView.frame = webView.frame
@@ -204,11 +204,14 @@ struct PictureInPictureTests {
 
     @Test func returningToThePageSelectsTheFilInItsSpace() {
         let (store, video, there) = storeWithFilInOtherSpace()
-        let (pip, webView, window, forward) = pipFor(store, video)
+        var raised: NSWindow?
+        let (pip, webView, window, forward) = pipFor(store, video) { raised = $0 }
+        store.window = window
         pip.returnToPage(of: webView)
         #expect(store.activeID == video.id)
         #expect(store.activeSpaceID == there.id)
         #expect(forward() == 1)
+        #expect(raised === window)
         _ = window
     }
 
@@ -231,18 +234,34 @@ struct PictureInPictureTests {
         _ = window
     }
 
+    private static let pauseAll = "document.querySelectorAll('video').forEach(v => v.pause()); document.getElementById('frame').contentDocument.getElementById('inner').pause(); 1"
+
     @Test func theCloseButtonPausesSoTheFilStaysPut() async throws {
         let (store, video, _) = storeWithFilInOtherSpace()
         let before = store.activeID
         let (pip, webView, window, forward) = pipFor(store, video)
-        let delegate = PageLoad()
-        webView.navigationDelegate = delegate
-        webView.loadHTMLString(Self.page, baseURL: URL(string: "https://elio.test/"))
-        await delegate.wait()
+        await load(webView)
+        await settle { pip.isPlaying(webView) }
+        _ = try await webView.evaluateJavaScript(Self.pauseAll)
         pip.mayReturnToInline(webView)
         try? await Task.sleep(for: .milliseconds(500))
         #expect(store.activeID == before)
         #expect(forward() == 0)
+        _ = window
+    }
+
+    // A video you paused in its floating window still goes back to its page: WebKit waits for the page to show.
+    @Test func backToThePageWorksForAVideoPausedBefore() async throws {
+        let (store, video, there) = storeWithFilInOtherSpace()
+        let (pip, webView, window, forward) = pipFor(store, video)
+        await load(webView)
+        await settle { pip.isPlaying(webView) }
+        _ = try await webView.evaluateJavaScript(Self.pauseAll)
+        await settle { !pip.isPlaying(webView) }
+        pip.mayReturnToInline(webView)
+        await settle { store.activeID == video.id }
+        #expect(store.activeID == video.id && store.activeSpaceID == there.id)
+        #expect(forward() == 1)
         _ = window
     }
 
@@ -357,6 +376,97 @@ struct PictureInPictureTests {
         pip.appChanged(active: true)
         try? await Task.sleep(for: .milliseconds(300))
         #expect(try await asks() == "[[true,true],[false,false]]")
+        _ = window
+    }
+
+    // On another display, or beside the app you went to, the page is still in sight: its video stays in it.
+    @Test func leavingElioLeavesTheVideoInAWindowStillInSight() async throws {
+        let (store, video, _) = storeWithFilInOtherSpace()
+        let (pip, webView, window, _) = pipFor(store, video)
+        store.activate(video.id)
+        await load(webView, html: """
+        <!doctype html><body style="margin:0">
+        <video id="large" loop playsinline width="640" height="360" src="\(Self.fixture("silent-video-audio.mp4"))"></video>
+        """)
+        await settle { pip.playsSound(webView) }
+        _ = try await webView.evaluateJavaScript("window.elioAsks = []; window.elioPiP = (enter, sound) => { window.elioAsks.push([enter, !!sound]); }; 1",
+                                                 in: nil, contentWorld: PictureInPicture.world)
+        let asks = { try await webView.evaluateJavaScript("JSON.stringify(window.elioAsks)", in: nil, contentWorld: PictureInPicture.world) as? String }
+        var inSight = true
+        pip.windowShows = { _ in inSight }
+        pip.appChanged(active: false)
+        try? await Task.sleep(for: .milliseconds(300))
+        #expect(try await asks() == "[]")
+        inSight = false
+        pip.appChanged(active: false)
+        try? await Task.sleep(for: .milliseconds(300))
+        #expect(try await asks() == "[[true,true]]")
+        _ = window
+    }
+
+    // Some players pause as their page goes out of sight, a moment before or as the video floats.
+    @Test func theVideoYouLeftPlaysOnWhenItsPlayerPausesIt() async throws {
+        for early in [false, true] {
+            let (store, video, _) = storeWithFilInOtherSpace()
+            let (pip, webView, window, _) = pipFor(store, video)
+            let delegate = PageLoad()
+            webView.navigationDelegate = delegate
+            webView.loadHTMLString("""
+            <!doctype html><body style="margin:0">
+            <video id="large" loop playsinline width="640" height="360" src="\(Self.fixture("silent-video-audio.mp4"))"></video>
+            <script>
+            window.pauses = 0;
+            const v = document.getElementById('large');
+            v.addEventListener('pause', () => pauses++);
+            document.addEventListener('enterpictureinpicture', () => v.pause());
+            </script>
+            """, baseURL: URL(string: "https://elio.test/"))
+            await delegate.wait()
+            _ = try await webView.callAsyncJavaScript("await document.getElementById('large').play()", contentWorld: .page)
+            await settle { pip.playsSound(webView) }
+            try await fakeWebKitPiP(webView, dropsDeadVideo: false)
+            if early { _ = try await webView.evaluateJavaScript("document.getElementById('large').pause(); 1") }
+            pip.enter(webView, automatically: true)
+            await settle { pip.isActive(webView) }
+            try? await Task.sleep(for: .milliseconds(400))
+            #expect(try await floatingVideo(webView) == "large", "early: \(early)")
+            #expect(try await webView.evaluateJavaScript("pauses") as? Int ?? 0 >= 1, "early: \(early)")
+            #expect(try await webView.evaluateJavaScript("document.getElementById('large').paused") as? Bool == false, "early: \(early)")
+            _ = window
+        }
+    }
+
+    @Test func aVideoPausedLongBeforeFloatsPaused() async throws {
+        let (store, video, _) = storeWithFilInOtherSpace()
+        let (pip, webView, window, _) = pipFor(store, video)
+        await load(webView, html: """
+        <!doctype html><body style="margin:0">
+        <video id="large" loop playsinline width="640" height="360" src="\(Self.fixture("silent-video-audio.mp4"))"></video>
+        """)
+        await settle { pip.playsSound(webView) }
+        try await fakeWebKitPiP(webView, dropsDeadVideo: false)
+        _ = try await webView.evaluateJavaScript("document.getElementById('large').pause(); 1")
+        try? await Task.sleep(for: .milliseconds(1200))
+        pip.enter(webView, automatically: true)
+        await settle { pip.isActive(webView) }
+        try? await Task.sleep(for: .milliseconds(300))
+        #expect(try await floatingVideo(webView) == "large")
+        #expect(try await webView.evaluateJavaScript("document.getElementById('large').paused") as? Bool == true)
+        _ = window
+    }
+
+    @Test func aSecondRequestWhileTheVideoIsOnItsWayIsNotSent() async throws {
+        let pip = PictureInPicture()
+        let (webView, window) = makeWebView(pip)
+        await load(webView)
+        await settle { pip.isPlaying(webView) }
+        let inElio = { (script: String) in try await webView.evaluateJavaScript(script, in: nil, contentWorld: PictureInPicture.world) as? String }
+        _ = try await inElio("window.requests = 0; document.getElementById('large').requestPictureInPicture = () => { requests++; return new Promise(() => {}); }; ''")
+        #expect(try await inElio("elioPiP(true, false)") == "enter")
+        #expect(try await inElio("elioPiP(true, false)") == "already")
+        _ = try await inElio("elioPiP(false); ''")
+        #expect(try await inElio("elioPiP(true, false)") == "enter")
+        #expect(try await inElio("String(requests)") == "2")
         _ = window
     }
 

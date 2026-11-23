@@ -59,7 +59,13 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
                 MainActor.assumeIsolated { self?.appChanged(active: active) }
             }
         }
+        // Another app's window may cover Elio's only after Elio has resigned.
+        NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { if !NSApp.isActive { self?.appChanged(active: false) } }
+        }
     }
+
+    @ObservationIgnored var windowShows: (WKWebView) -> Bool = { $0.window?.occlusionState.contains(.visible) == true }
 
     // The floating video is drawn by PIPAgent, not by Elio, so its clicks only reach a global monitor.
     nonisolated static let agent = "com.apple.PIPAgent"
@@ -163,7 +169,8 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
                                inPiP: isActive(session.webView), automatic: false, shown: false) == .enter
     }
 
-    // Leaving Elio for another app leaves its pages too: the video of the window in front floats on, and comes back with Elio.
+    // Leaving Elio for another app leaves its pages too once their window is out of sight, on another display it is still watched:
+    // the video of the window in front floats on, and comes back with Elio.
     func appChanged(active: Bool) {
         let shown = libraries.allObjects
             .flatMap { library in
@@ -174,7 +181,7 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
         if active {
             for session in shown where isActive(session.webView) && automatic.contains(ObjectIdentifier(session.webView)) { exit(session.webView) }
         // A video in full screen stays there: on a second display it is still being watched.
-        } else if let session = shown.first(where: { $0.webView.fullscreenState == .notInFullscreen && floatsOn($0) }) {
+        } else if let session = shown.first(where: { $0.webView.fullscreenState == .notInFullscreen && !windowShows($0.webView) && floatsOn($0) }) {
             enter(session.webView, automatically: true)
         }
     }
@@ -221,26 +228,28 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
         return (top.key, top.value)
     }
 
-    // WebKit asks before the video flies back into a page that is not on screen.
+    // WebKit asks before the video flies back into a page that is not on screen, and only lets it fly once the page shows.
+    // « Back to the page » leaves the video as it was; the close button pauses it first, so it leaves the fil alone.
+    // That pause is too recent to have been reported yet: a video Elio last heard paused was paused before the click.
     func mayReturnToInline(_ webView: WKWebView) {
+        let pausedBefore = !isPlaying(webView)
         webView.evaluateJavaScript("elioPiPPlaying()", in: nil, in: Self.world) { [weak self] result in
-            if case .success(let playing) = result, playing as? Bool == true { self?.returnToPage(of: webView) }
+            if case .success(let playing) = result, playing as? Bool == true || pausedBefore { self?.returnToPage(of: webView) }
         }
     }
 
-    // « Back to the page » keeps the video playing; the close button pauses it first, so it leaves the fil alone.
     func returnToPage(of webView: WKWebView) {
         guard let library = libraries.allObjects.first(where: { $0.sessions.values.contains { $0.webView === webView } }),
               let fil = library.sessions.first(where: { $0.value.webView === webView })?.key else { return }
         if library.window(showing: fil) == nil { library.frontWindow?.activate(fil) }
-        bringForward()
+        bringForward(library.window(showing: fil)?.window)
     }
 
-    @ObservationIgnored var bringForward: () -> Void = { PictureInPicture.bringElioForward() }
+    @ObservationIgnored var bringForward: (NSWindow?) -> Void = { PictureInPicture.bringElioForward($0) }
 
     // The click landed in the PiP window, another process, so NSApp.activate() is refused; LaunchServices acts like a Dock click.
-    static func bringElioForward() {
-        if let window = NSApp.windows.first(where: { $0.canBecomeMain }) {
+    static func bringElioForward(_ shown: NSWindow?) {
+        if let window = shown ?? NSApp.windows.first(where: { $0.canBecomeMain }) {
             if window.isMiniaturized { window.deminiaturize(nil) }
             let behavior = window.collectionBehavior
             if !window.isOnActiveSpace { window.collectionBehavior.insert(.moveToActiveSpace) }
@@ -287,7 +296,7 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
         const inPiP = !!now;
         const died = !inPiP && !!shown && dead(shown);
         shown = now;
-        if (!inPiP) entered = 0; else if (!entered) entered = Date.now();
+        if (!inPiP) entered = 0; else if (!entered) { entered = Date.now(); asked = 0; }
         const m = { type: 'state', score, playing: !!(v && !v.paused), sound: !!best(true)[0], inPiP, entered, died };
         const key = JSON.stringify(m);
         if (key === last) return;
@@ -296,6 +305,19 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
       };
       let pending = 0;
       const soon = () => { clearTimeout(pending); pending = setTimeout(report, 150); };
+      const lastPlayed = new WeakMap();
+      for (const e of ['timeupdate', 'pause'])
+        document.addEventListener(e, (event) => { if (event.target instanceof HTMLVideoElement) lastPlayed.set(event.target, Date.now()); }, true);
+      const playedLately = v => Date.now() - (lastPlayed.get(v) || 0) < 1000;
+      // A player may pause as its page goes out of sight, just before or as the video floats: the one you were watching plays on.
+      const playOn = (v) => {
+        const until = Date.now() + 1000;
+        const resume = () => { if (Date.now() < until && v.paused && !v.ended) v.play().catch(() => {}); };
+        resume();
+        v.addEventListener('pause', resume);
+        setTimeout(() => v.removeEventListener('pause', resume), 1000);
+      };
+      let asked = 0;
       for (const e of ['play', 'playing', 'pause', 'ended', 'emptied', 'loadedmetadata', 'resize',
                        'volumechange', 'enterpictureinpicture', 'leavepictureinpicture', 'webkitpresentationmodechanged'])
         document.addEventListener(e, soon, true);
@@ -312,14 +334,18 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
       window.elioPiP = (enter, sound) => {
         const now = current();
         if (!enter) {
+          asked = 0;
           const element = document.pictureInPictureElement;
           if (element) document.exitPictureInPicture().catch(() => {});
           for (const v of videos()) if (v !== element && v.webkitPresentationMode === 'picture-in-picture') v.webkitSetPresentationMode('inline');
           return 'exit';
         }
-        if (now) return 'already';
+        // Until the video is floating it does not say so: a second request meanwhile would ask WebKit again.
+        if (now || Date.now() - asked < 1500) return 'already';
         const v = (sound && best(true)[0]) || best()[0];
         if (!v) return 'none';
+        asked = Date.now();
+        if (sound && (!v.paused || playedLately(v))) playOn(v);
         if (v.disablePictureInPicture) {
           v.disablePictureInPicture = false;
           taken.add(v);
