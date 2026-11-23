@@ -8,6 +8,22 @@ private enum PieceIndex: AttributedStringKey {
     static let name = "elio.piece"
 }
 
+private final class SourceItem: NSMenuItem {
+    private let pick: @MainActor (Locale.Language) -> Void
+    private let language: Locale.Language
+
+    init(_ language: Locale.Language, _ pick: @escaping @MainActor (Locale.Language) -> Void) {
+        self.language = language
+        self.pick = pick
+        super.init(title: PageTranslation.name(of: language), action: #selector(chosen), keyEquivalent: "")
+        target = self
+    }
+
+    required init(coder: NSCoder) { fatalError() }
+
+    @MainActor @objc private func chosen() { pick(language) }
+}
+
 // A session is not Sendable, and its calls leave the main actor: one block at a time, never two at once.
 struct TranslationBox: @unchecked Sendable {
     let session: TranslationSession
@@ -32,7 +48,7 @@ final class PageTranslation {
     @ObservationIgnored var toast: (String, String?, (@MainActor () -> Void)?) -> Void = { _, _, _ in }
 
     // The source is always given: without it the framework asks the reader for each block it cannot place.
-    func translate(_ webView: PageWebView, to language: String) {
+    func translate(_ webView: PageWebView, to language: String, from chosen: Locale.Language? = nil) {
         let target = Locale.Language(identifier: language)
         let previous = job
         job = Task {
@@ -40,12 +56,16 @@ final class PageTranslation {
             await previous?.value
             guard !Task.isCancelled else { return }
             let declared = (try? await webView.evaluateJavaScript("document.documentElement.lang") as? String) ?? ""
-            let text = ((try? await Self.collect(in: webView)) ?? []).joined().map(\.text).joined()
-            guard text.contains(where: \.isLetter) else { return toast("Rien à traduire sur cette page.", nil, nil) }
-            guard let source = Self.source(declared: declared, text: text) else {
-                return toast("Elio ne reconnaît pas la langue de cette page.", nil, nil)
+            let blocks = ((try? await Self.collect(in: webView)) ?? []).map { $0.map(\.text).joined() }
+            guard blocks.contains(where: { $0.contains(where: \.isLetter) }) else { return toast("Rien à traduire sur cette page.", nil, nil) }
+            let found = Self.languages(in: blocks)
+            let others = found.map(\.language).filter { $0.languageCode != target.languageCode }
+            guard let source = chosen ?? Self.source(declared: declared, found: found) else {
+                return offerChoice("Elio ne reconnaît pas la langue de cette page.", webView, language, others)
             }
-            if source.languageCode == target.languageCode { return toast("La page est déjà en \(Self.name(of: target)).", nil, nil) }
+            if source.languageCode == target.languageCode {
+                return offerChoice("La page semble déjà en \(Self.name(of: target)).", webView, language, others)
+            }
             switch await LanguageAvailability().status(from: source, to: target) {
             case .installed:
                 let key = Self.key(source, target)
@@ -57,9 +77,39 @@ final class PageTranslation {
                 let wanted = TranslationSession.Configuration(source: source, target: target)
                 if configuration?.source == source, configuration?.target == target { configuration?.invalidate() } else { configuration = wanted }
             default:
-                toast("Elio ne sait pas traduire du \(Self.name(of: source)) en \(Self.name(of: target)).", nil, nil)
+                offerChoice("Elio ne sait pas traduire du \(Self.name(of: source)) en \(Self.name(of: target)).", webView, language,
+                            others.filter { $0.languageCode != source.languageCode })
             }
         }
+    }
+
+    // A guess never ends the request: the reader can still say which language the page is in.
+    private func offerChoice(_ text: String, _ webView: PageWebView, _ target: String, _ likely: [Locale.Language]) {
+        toast(text, "Choisir la langue") { [weak self, weak webView] in
+            guard let self, let webView else { return }
+            Task {
+                let all = await Self.supportedLanguages()
+                let menu = Self.sourceMenu(likely: likely, all: all, target: Locale.Language(identifier: target)) { source in
+                    self.translate(webView, to: target, from: source)
+                }
+                let point = webView.window.map { webView.convert($0.mouseLocationOutsideOfEventStream, from: nil) } ?? .zero
+                menu.popUp(positioning: nil, at: point, in: webView)
+            }
+        }
+    }
+
+    // The likely languages first, then every one the Mac can translate from, by name.
+    static func sourceMenu(likely: [Locale.Language], all: [Locale.Language], target: Locale.Language,
+                           pick: @escaping @MainActor (Locale.Language) -> Void) -> NSMenu {
+        let menu = NSMenu(title: "Langue de la page")
+        var seen: Set<String> = [target.languageCode?.identifier ?? ""]
+        let unique = { (languages: [Locale.Language]) in languages.filter { seen.insert($0.languageCode?.identifier ?? $0.minimalIdentifier).inserted } }
+        let first = unique(likely)
+        let rest = unique(all).sorted { name(of: $0).localizedCompare(name(of: $1)) == .orderedAscending }
+        for language in first { menu.addItem(SourceItem(language, pick)) }
+        if !first.isEmpty, !rest.isEmpty { menu.addItem(.separator()) }
+        for language in rest { menu.addItem(SourceItem(language, pick)) }
+        return menu
     }
 
     // SwiftUI hands over a session only when a language is missing: the system sheet downloads it once, then the page follows.
@@ -100,19 +150,39 @@ final class PageTranslation {
         }
     }
 
-    // The declared language, unless the words plainly say another: many pages keep their template's lang.
-    nonisolated static func source(declared: String, text: String) -> Locale.Language? {
+    // The words decide, block by block and weighed by their letters: the recognizer judges a whole text by its start,
+    // and a page starts with its menus and its cookie banner, often in the reader's language.
+    nonisolated static func languages(in blocks: [String]) -> [(language: Locale.Language, letters: Int)] {
         let recognizer = NLLanguageRecognizer()
-        recognizer.processString(String(text.prefix(4000)))
-        let guess = recognizer.languageHypotheses(withMaximum: 1).first.map { (Locale.Language(identifier: $0.key.rawValue), $0.value) }
-        let trimmed = declared.trimmingCharacters(in: .whitespaces)
-        if !trimmed.isEmpty, Locale.Language(identifier: trimmed).languageCode != nil {
-            let stated = Locale.Language(identifier: trimmed)
-            if let (language, confidence) = guess, confidence > 0.9, text.count > 200, language.languageCode != stated.languageCode { return language }
-            return stated
+        var letters: [String: Int] = [:]
+        var budget = 20000
+        for block in blocks.sorted(by: { $0.count > $1.count }) where budget > 0 {
+            let sample = String(block.prefix(2000))
+            let count = sample.count(where: \.isLetter)
+            guard count >= 4 else { continue }
+            recognizer.reset()
+            recognizer.processString(sample)
+            guard let (language, confidence) = recognizer.languageHypotheses(withMaximum: 1).first, confidence >= 0.5 else { continue }
+            letters[language.rawValue, default: 0] += count
+            budget -= count
         }
-        guard let (language, confidence) = guess, confidence > 0.5 else { return nil }
-        return language
+        return letters.sorted { $0.value > $1.value }.map { (Locale.Language(identifier: $0.key), $0.value) }
+    }
+
+    // The declared language serves only when the words are too few to tell: many pages keep their template's lang.
+    nonisolated static func source(declared: String, found: [(language: Locale.Language, letters: Int)]) -> Locale.Language? {
+        if let top = found.first, top.letters >= 40 { return top.language }
+        let trimmed = declared.trimmingCharacters(in: .whitespaces)
+        if !trimmed.isEmpty, Locale.Language(identifier: trimmed).languageCode != nil { return Locale.Language(identifier: trimmed) }
+        return found.first?.language
+    }
+
+    nonisolated static func source(declared: String, blocks: [String]) -> Locale.Language? {
+        source(declared: declared, found: languages(in: blocks))
+    }
+
+    nonisolated static func supportedLanguages() async -> [Locale.Language] {
+        await LanguageAvailability().supportedLanguages
     }
 
     nonisolated static func prepare(_ box: TranslationBox) async throws {

@@ -77,14 +77,75 @@ struct PageTranslationTests {
         #expect(!(try await text("h1", in: webView)).contains("Hello"))
     }
 
-    @Test func theSourceIsThePagesDeclaredLanguageUnlessItsWordsPlainlySayOther() {
+    private static let article = """
+    <article><p>The city council voted on Tuesday to expand the bike lane network across the downtown area, a decision that followed \
+    months of public hearings.</p><p>Supporters said the plan would reduce traffic and improve safety, while opponents worried about \
+    the loss of parking spaces for local businesses.</p></article>
+    """
+
+    private static let frenchChrome = """
+    <nav><a href="/">Accueil</a> <a href="/a">Actualités</a> <a href="/c">Se connecter</a> <a href="/s">Rechercher</a></nav>
+    <div id="cookies"><p>Nous utilisons des cookies pour améliorer votre expérience et mesurer l’audience.</p>\
+    <button>Tout accepter</button><button>Tout refuser</button></div>
+    """
+
+    @Test func theWordsDecideTheSourceAndTheDeclaredLanguageOnlyFillsIn() {
         let english = String(repeating: "The quick brown fox jumps over the lazy dog while the children watch from the garden. ", count: 4)
         let french = String(repeating: "Le renard brun saute par-dessus le chien paresseux pendant que les enfants regardent depuis le jardin. ", count: 4)
-        #expect(PageTranslation.source(declared: "de-DE", text: "Hallo")?.languageCode == "de")
-        #expect(PageTranslation.source(declared: "", text: french)?.languageCode == "fr")
-        #expect(PageTranslation.source(declared: "en", text: french)?.languageCode == "fr")
-        #expect(PageTranslation.source(declared: " en-US ", text: english)?.languageCode == "en")
-        #expect(PageTranslation.source(declared: "", text: "ok") == nil)
+        #expect(PageTranslation.source(declared: "de-DE", blocks: ["Hallo"])?.languageCode == "de")
+        #expect(PageTranslation.source(declared: "", blocks: [french])?.languageCode == "fr")
+        #expect(PageTranslation.source(declared: "en", blocks: [french])?.languageCode == "fr")
+        #expect(PageTranslation.source(declared: "fr", blocks: [english])?.languageCode == "en")
+        #expect(PageTranslation.source(declared: " en-US ", blocks: [english])?.languageCode == "en")
+        #expect(PageTranslation.source(declared: "", blocks: ["ok"]) == nil)
+        // The recognizer alone calls this whole text French: it judges by the start.
+        let banner = "Nous utilisons des cookies pour améliorer votre expérience et mesurer l’audience. Tout accepter"
+        #expect(PageTranslation.source(declared: "", blocks: [banner, "Accueil", "Se connecter", english])?.languageCode == "en")
+    }
+
+    @Test func aPageDeclaredFrenchButWrittenInEnglishIsEnglish() async throws {
+        let webView = await page("<!doctype html><html lang=\"fr\"><body>" + Self.article)
+        let blocks = try await PageTranslation.collect(in: webView).map { $0.map(\.text).joined() }
+        #expect(PageTranslation.source(declared: "fr", blocks: blocks)?.languageCode == "en")
+    }
+
+    @Test func frenchMenusAndBannerOnScreenDoNotMakeAnEnglishArticleFrench() async throws {
+        let webView = await page("<!doctype html><html lang=\"fr\"><body>" + Self.frenchChrome + Self.article)
+        webView.frame = NSRect(x: 0, y: 0, width: 800, height: 600)
+        let blocks = try await PageTranslation.collect(in: webView).map { $0.map(\.text).joined() }
+        #expect(blocks.first?.contains("Accueil") == true)
+        #expect(PageTranslation.source(declared: "fr", blocks: blocks)?.languageCode == "en")
+        #expect(PageTranslation.source(declared: "", blocks: blocks)?.languageCode == "en")
+    }
+
+    @Test func aPageThatSeemsAlreadyInTheTargetStillOffersToPickItsLanguage() async throws {
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        let webView = PageWebView(frame: .zero, configuration: configuration)
+        let delegate = PageLoad()
+        webView.navigationDelegate = delegate
+        webView.loadHTMLString("<!doctype html><html lang=fr><body>" + Self.frenchChrome, baseURL: URL(string: "https://elio.test/"))
+        await delegate.wait()
+        let translation = PageTranslation()
+        var toasts: [(String, String?)] = []
+        translation.toast = { text, title, _ in toasts.append((text, title)) }
+        translation.translate(webView, to: "fr")
+        await translation.job?.value
+        #expect(toasts.map(\.0) == ["La page semble déjà en \(PageTranslation.name(of: Locale.Language(identifier: "fr")))."])
+        #expect(toasts.first?.1 == "Choisir la langue")
+    }
+
+    @Test func theLanguageMenuPutsTheLikelyFirstAndLeavesTheTargetOut() {
+        let languages = ["fr", "en", "de", "es"].map(Locale.Language.init(identifier:))
+        var picked: [String] = []
+        let menu = PageTranslation.sourceMenu(likely: [Locale.Language(identifier: "es"), Locale.Language(identifier: "fr")], all: languages,
+                                              target: Locale.Language(identifier: "fr")) { picked.append($0.minimalIdentifier) }
+        let names = ["es", "de", "en"].map { PageTranslation.name(of: Locale.Language(identifier: $0)) }
+        let rest = names.dropFirst().sorted { $0.localizedCompare($1) == .orderedAscending }
+        #expect(menu.items.map { $0.isSeparatorItem ? "—" : $0.title } == [names[0], "—"] + rest)
+        let item = menu.items[0]
+        _ = (item.target as? NSObject)?.perform(item.action, with: item)
+        #expect(picked == ["es"])
     }
 
     @Test func aFailureSaysOneThingInFrench() {
@@ -119,6 +180,6 @@ struct PageTranslationTests {
         #expect(toasts.filter { $0 == "Page traduite." }.count == 2)
         translation.translate(webView, to: "en")
         await translation.job?.value
-        #expect(toasts.last == "La page est déjà en \(PageTranslation.name(of: english)).")
+        #expect(toasts.last == "La page semble déjà en \(PageTranslation.name(of: english)).")
     }
 }
