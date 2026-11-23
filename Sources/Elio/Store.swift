@@ -419,6 +419,7 @@ final class Store {
         LoginAssistant.shared.install(in: configuration.userContentController, saving: !isPrivate)
         MediaWatch.shared.install(in: configuration.userContentController)
         ContentBlocker.shared.install(in: configuration.userContentController)
+        LinkPolicy.install(in: configuration.userContentController)
         PictureInPicture.shared.install(in: configuration, store: self)
         configurations[profile] = configuration
         guard !isPrivate else { return configuration }

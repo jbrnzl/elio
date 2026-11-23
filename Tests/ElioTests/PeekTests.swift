@@ -48,12 +48,22 @@ struct LinkPolicyTests {
     @Test func aWindowThePageOpensByItselfToAnotherSiteIsUnasked() {
         let page = URL(string: "https://films.example.com/watch")
         let ad = URL(string: "https://ads.example.net/pop")
-        #expect(LinkPolicy.opensUnasked(link: false, button: 0, from: page, to: ad))
-        #expect(LinkPolicy.opensUnasked(link: true, button: 0, from: page, to: ad))
-        #expect(!LinkPolicy.opensUnasked(link: true, button: 1, from: page, to: ad))
-        #expect(!LinkPolicy.opensUnasked(link: false, button: 0, from: page, to: URL(string: "https://www.example.com/help")))
-        #expect(LinkPolicy.opensUnasked(link: false, button: 0, from: page, to: URL(string: "about:blank")))
-        #expect(LinkPolicy.opensUnasked(link: false, button: 0, from: page, to: nil))
+        #expect(LinkPolicy.opensUnasked(type: .other, button: 0, from: page, to: ad))
+        #expect(LinkPolicy.opensUnasked(type: .linkActivated, button: 0, from: page, to: ad))
+        #expect(!LinkPolicy.opensUnasked(type: .linkActivated, button: 1, from: page, to: ad))
+        #expect(!LinkPolicy.opensUnasked(type: .other, button: 0, from: page, to: URL(string: "https://www.example.com/help")))
+        #expect(LinkPolicy.opensUnasked(type: .other, button: 0, from: page, to: URL(string: "about:blank")))
+        #expect(LinkPolicy.opensUnasked(type: .other, button: 0, from: page, to: nil))
+        #expect(!LinkPolicy.opensUnasked(type: .formSubmitted, button: 1, from: page, to: ad))
+        #expect(LinkPolicy.opensUnasked(type: .formSubmitted, button: 0, from: page, to: ad))
+    }
+
+    @Test func aWindowGoingWhereTheClickedLinkSaidIsAsked() {
+        let link = URL(string: "https://www.other.example/article")
+        #expect(LinkPolicy.isClicked(URL(string: "https://other.example/article?ref=x"), clicked: link))
+        #expect(!LinkPolicy.isClicked(URL(string: "https://ads.example.net/pop"), clicked: link))
+        #expect(!LinkPolicy.isClicked(URL(string: "https://other.example/"), clicked: nil))
+        #expect(!LinkPolicy.isClicked(nil, clicked: link))
     }
 
     @Test func registrableDomains() {

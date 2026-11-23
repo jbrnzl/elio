@@ -207,8 +207,17 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
         }
         let blocker = ContentBlocker.shared
         if blocker.enabled, !blocker.isAllowed(webView.url),
-           LinkPolicy.opensUnasked(link: navigationAction.navigationType == .linkActivated, button: navigationAction.buttonNumber, from: webView.url, to: request.url) {
-            if let url = request.url, LinkPolicy.site(of: url) != nil { onUnaskedWindow?(url, open) }
+           LinkPolicy.opensUnasked(type: navigationAction.navigationType, button: navigationAction.buttonNumber, from: webView.url, to: request.url) {
+            let frame = navigationAction.sourceFrame
+            Task { [weak self, weak webView] in
+                guard let webView else { return }
+                let clicked = await LinkPolicy.clickedLink(in: webView, frame: frame)
+                if LinkPolicy.isClicked(request.url, clicked: clicked) {
+                    open()
+                } else if let url = request.url, LinkPolicy.site(of: url) != nil {
+                    self?.onUnaskedWindow?(url, open)
+                }
+            }
             return nil
         }
         open()
@@ -481,12 +490,42 @@ enum LinkPolicy {
     }
 
     // A window the page opens by itself, or with a click it made up, to another site: what ad scripts do on every click.
-    // A link the user really clicked carries its mouse button.
-    static func opensUnasked(link: Bool, button: Int, from page: URL?, to url: URL?) -> Bool {
-        if link && button != 0 { return false }
+    // A link or a form the user really clicked carries its mouse button.
+    static func opensUnasked(type: WKNavigationType, button: Int, from page: URL?, to url: URL?) -> Bool {
+        if [.linkActivated, .formSubmitted].contains(type) && button != 0 { return false }
         guard let url, ["http", "https"].contains(url.scheme?.lowercased()), let target = site(of: url) else { return true }
         return page.flatMap(site(of:)) != target
     }
+
+    // A link the page opens itself from the user's click on it, like `window.open(this.href)`, still goes where the link said.
+    static func isClicked(_ url: URL?, clicked: URL?) -> Bool {
+        guard let url, let clicked, let target = site(of: url) else { return false }
+        return site(of: clicked) == target
+    }
+
+    @MainActor static let world = WKContentWorld.world(name: "elio-links")
+
+    @MainActor static func install(in controller: WKUserContentController) {
+        controller.addUserScript(WKUserScript(source: clickScript, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: world))
+    }
+
+    @MainActor static func clickedLink(in webView: WKWebView, frame: WKFrameInfo) async -> URL? {
+        let href = try? await webView.callAsyncJavaScript(
+            "const c = window.elioClickedLink; return c && Date.now() - c.at < 1000 ? c.href : null", in: frame, contentWorld: world)
+        return (href as? String).flatMap(URL.init(string:))
+    }
+
+    // In its own world, so the page cannot pretend the user clicked a link.
+    private static let clickScript = """
+    (() => {
+      const note = e => {
+        if (!e.isTrusted || (e.type === 'keydown' && e.key !== 'Enter')) return;
+        const link = e.composedPath().find(n => n instanceof HTMLAnchorElement || n instanceof HTMLAreaElement);
+        window.elioClickedLink = link && link.href ? { href: link.href, at: Date.now() } : null;
+      };
+      for (const type of ['click', 'auxclick', 'keydown']) addEventListener(type, note, true);
+    })();
+    """
 
     // The registrable domain, close enough without the public suffix list: mail.google.com → google.com, news.bbc.co.uk → bbc.co.uk.
     static func site(of url: URL) -> String? {
