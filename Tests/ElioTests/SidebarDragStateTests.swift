@@ -80,4 +80,52 @@ struct SidebarDragStateTests {
         #expect(stale.dragged == nil)
         stale.ended(store: store)
     }
+
+    // The favorites grid sits above the scrolling list: before the fix a tile could neither be picked up nor aimed at.
+    @Test func aFavoriteTileAboveTheListIsPickedUp() {
+        let favorite = Fil(title: "Fav", currentURL: nil, kind: .pin, isFavorite: true)
+        store.fils.insert(favorite, at: 0)
+        let tile = CGRect(x: 8, y: 40, width: 120, height: 44)
+        drag.report(.fil(favorite.id), frame: tile, from: UUID())
+        drag.listFrame = CGRect(x: 0, y: 96, width: 264, height: 400)
+        press(tile)
+        #expect(drag.dragged == .fil(favorite.id))
+        drag.ended(store: store)
+    }
+
+    @Test func aThreadCarriedOntoAFavoriteBecomesOne() {
+        let favorite = Fil(title: "Fav", currentURL: nil, kind: .pin, isFavorite: true)
+        store.fils.insert(favorite, at: 0)
+        let tile = CGRect(x: 8, y: 40, width: 120, height: 44)
+        drag.report(.fil(favorite.id), frame: tile, from: UUID())
+        drag.listFrame = CGRect(x: 0, y: 96, width: 264, height: 400)
+        drag.changed(start: CGPoint(x: rowA.midX, y: rowA.midY), location: CGPoint(x: tile.midX, y: tile.midY), store: store)
+        #expect(drag.hovered == .fil(favorite.id))
+        drag.ended(store: store)
+        #expect(store.fils.first { $0.id == a.id }?.isFavorite == true)
+    }
+
+    // A row scrolled up out of the list lies under the favorites: it is not the one picked up there.
+    @Test func aRowScrolledOutUnderTheFavoritesIsNotPickedUp() {
+        drag.report(.fil(a.id), frame: CGRect(x: 8, y: 40, width: 248, height: 36), from: UUID())
+        drag.listFrame = CGRect(x: 0, y: 96, width: 264, height: 400)
+        press(CGRect(x: 8, y: 40, width: 248, height: 36))
+        #expect(drag.dragged == nil)
+        drag.ended(store: store)
+    }
+
+    // A rename whose field went away (row of another space, sidebar hidden) left renamingFilID set: no row could be picked up any more.
+    @Test func aRenameElsewhereDoesNotBlockTheDrag() {
+        store.renamingFilID = elsewhere.id
+        press(rowA)
+        #expect(drag.dragged == .fil(a.id))
+        drag.ended(store: store)
+    }
+
+    @Test func theRowBeingRenamedIsNotPickedUp() {
+        store.renamingFilID = a.id
+        press(rowA)
+        #expect(drag.dragged == nil)
+        drag.ended(store: store)
+    }
 }

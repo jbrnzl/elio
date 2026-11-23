@@ -84,10 +84,11 @@ final class SidebarDrag {
             start = startLocation
         }
         if dragged == nil {
-            guard !ignoring, store.renamingFilID == nil else { return }
+            guard !ignoring else { return }
             let picked = targets(store).first { entry in
                 switch entry.key {
-                case .fil, .folder: entry.value.contains(startLocation) && listFrame.contains(startLocation)
+                case .fil(let id) where id == store.renamingFilID: false
+                case .fil, .folder: entry.value.contains(startLocation) && reachable(entry.key, at: startLocation, store: store)
                 default: false
                 }
             }
@@ -119,7 +120,7 @@ final class SidebarDrag {
         }
         let under = targets(store).filter { $0.key != item && $0.value.contains(location) }.map(\.key)
         let target = under.first { if case .space = $0 { true } else { false } }
-            ?? (listFrame.contains(location) ? under.first : nil)
+            ?? under.first { reachable($0, at: location, store: store) }
             ?? landing(of: item, store: store)
         hovered = target
         springIfHeld(over: target, store: store)
@@ -150,6 +151,12 @@ final class SidebarDrag {
             return .pins
         case .end: return isPin ? .pins : .threadsEnd
         }
+    }
+
+    // The favorites sit above the scrolling list; any other row outside it is scrolled out of sight.
+    private func reachable(_ item: Item, at point: CGPoint, store: Store) -> Bool {
+        if case .fil(let id) = item, store.fils.first(where: { $0.id == id })?.isFavorite == true { return true }
+        return listFrame.contains(point)
     }
 
     // Right after a space change the old space's rows still report frames while they fade out: only the shown space counts.
