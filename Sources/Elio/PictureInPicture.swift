@@ -230,11 +230,10 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
 
     // WebKit asks before the video flies back into a page that is not on screen, and only lets it fly once the page shows.
     // « Back to the page » leaves the video as it was; the close button pauses it first, so it leaves the fil alone.
-    // That pause is too recent to have been reported yet: a video Elio last heard paused was paused before the click.
+    // A video paused more than a second ago was paused before the click.
     func mayReturnToInline(_ webView: WKWebView) {
-        let pausedBefore = !isPlaying(webView)
-        webView.evaluateJavaScript("elioPiPPlaying()", in: nil, in: Self.world) { [weak self] result in
-            if case .success(let playing) = result, playing as? Bool == true || pausedBefore { self?.returnToPage(of: webView) }
+        webView.evaluateJavaScript("elioPiPGoesBack()", in: nil, in: Self.world) { [weak self] result in
+            if case .success(let back) = result, back as? Bool == true { self?.returnToPage(of: webView) }
         }
     }
 
@@ -355,7 +354,7 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
         return 'enter';
       };
       window.elioPiPBest = (sound) => { const [v] = best(sound); return v ? (v.id || 'video') : null; };
-      window.elioPiPPlaying = () => { const v = current() || best()[0]; return !!(v && !v.paused); };
+      window.elioPiPGoesBack = () => { const v = current() || best()[0]; return !!(v && (!v.paused || !playedLately(v))); };
       report();
     })();
     """

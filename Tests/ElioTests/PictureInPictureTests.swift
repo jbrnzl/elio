@@ -258,6 +258,7 @@ struct PictureInPictureTests {
         await settle { pip.isPlaying(webView) }
         _ = try await webView.evaluateJavaScript(Self.pauseAll)
         await settle { !pip.isPlaying(webView) }
+        try? await Task.sleep(for: .milliseconds(1200))
         pip.mayReturnToInline(webView)
         await settle { store.activeID == video.id }
         #expect(store.activeID == video.id && store.activeSpaceID == there.id)
