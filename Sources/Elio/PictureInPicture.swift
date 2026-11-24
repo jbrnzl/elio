@@ -32,6 +32,7 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
     @ObservationIgnored private var automatic: Set<ObjectIdentifier> = []
     @ObservationIgnored private var doubleClicks: Any?
     @ObservationIgnored private var restoring: Set<ObjectIdentifier> = []
+    @ObservationIgnored private(set) var refloat: Set<ObjectIdentifier> = []
     @ObservationIgnored private var latestEntry = 0.0
 
     static func enable(on preferences: WKPreferences) {
@@ -67,6 +68,14 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
     }
 
     @ObservationIgnored var windowShows: (WKWebView) -> Bool = { $0.window?.occlusionState.contains(.visible) == true }
+    @ObservationIgnored var appActive: () -> Bool = { NSApp?.isActive ?? false }
+
+    // Out of every window, or in one out of sight while you are in another app.
+    func isAway(_ webView: WKWebView) -> Bool {
+        let shown = libraries.allObjects.flatMap(\.windows).flatMap { [$0.activeSession, $0.splitPartner].compactMap { $0 } }
+        guard shown.contains(where: { $0.webView === webView }) else { return true }
+        return !appActive() && !windowShows(webView)
+    }
 
     // The floating video is drawn by PIPAgent, not by Elio, so its clicks only reach a global monitor.
     nonisolated static let agent = "com.apple.PIPAgent"
@@ -145,6 +154,7 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
         active.remove(id)
         automatic.remove(id)
         restoring.remove(id)
+        refloat.remove(id)
     }
 
     // A video playing with sound in a fil you leave floats on; it comes back into the page when you return.
@@ -208,7 +218,9 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
         let floating: ObjectIdentifier?
         (floating, latestEntry) = Self.floating(entries, latest: latestEntry)
         let now: Set<ObjectIdentifier> = floating.map { [$0] } ?? []
+        if refloat.contains(id), !now.contains(id) { refloatIfAway(webView) }
         guard now != active else { return }
+        refloat.subtract(now)
         let left = active.subtracting(now)
         active = now
         let wasAutomatic = automatic.contains(id)
@@ -216,6 +228,13 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
         let wasRestoring = restoring.contains(id)
         restoring.subtract(left)
         guard left.contains(id), floating == nil, !wasRestoring else { return }
+        // A player that pauses, or moves on to the next episode, takes its video out of picture in picture:
+        // while you are still away, the video floats again as soon as it plays with sound.
+        if wasAutomatic, isAway(webView) {
+            refloat.insert(id)
+            refloatIfAway(webView)
+            return
+        }
         // The page dropped the floating video, not you: the one it plays now floats in its place, or nothing is left floating.
         if body["died"] as? Bool == true {
             if wasAutomatic { enter(webView, automatically: true) } else { exit(webView) }
@@ -223,6 +242,15 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
         }
         guard isPlaying(webView) else { return }
         returnToPage(of: webView)
+    }
+
+    private func refloatIfAway(_ webView: WKWebView) {
+        let id = ObjectIdentifier(webView)
+        if !isAway(webView) {
+            refloat.remove(id)
+        } else if active.isEmpty, playsSound(webView) {
+            enter(webView, automatically: true)
+        }
     }
 
     // One video floats at a time, and a hidden page may never hear that another one took its place,

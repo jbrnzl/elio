@@ -591,6 +591,57 @@ struct PictureInPictureTests {
         }
     }
 
+    // A player that pauses on its own, or loads the next episode in the same video, takes it out of picture in picture.
+    @Test func whileYouAreAwayTheVideoFloatsAgainWhenItPlaysOn() async throws {
+        let (store, video, _) = storeWithFilInOtherSpace()
+        let before = store.activeID
+        let (pip, webView, window, forward) = pipFor(store, video)
+        let delegate = PageLoad()
+        webView.navigationDelegate = delegate
+        webView.loadHTMLString("""
+        <!doctype html><body style="margin:0">
+        <video id="v" loop playsinline width="640" height="360" src="\(Self.fixture("silent-video-audio.mp4"))"></video>
+        <script>
+        const v = document.getElementById('v');
+        window.nextEpisode = () => { v.src = v.src; return v.play(); };
+        </script>
+        """, baseURL: URL(string: "https://elio.test/"))
+        await delegate.wait()
+        _ = try await webView.callAsyncJavaScript("await document.getElementById('v').play()", contentWorld: .page)
+        await settle { pip.playsSound(webView) }
+        try await fakeWebKitPiP(webView, dropsDeadVideo: true)
+        pip.enter(webView, automatically: true)
+        #expect(try await waitForFloating(webView, "v") == "v")
+        await settle { pip.isActive(webView) }
+        // Past the second in which Elio keeps the video it floated playing.
+        try? await Task.sleep(for: .milliseconds(1200))
+
+        _ = try await webView.evaluateJavaScript("document.getElementById('v').pause(); 1")
+        _ = try await webView.evaluateJavaScript("fake.set(null); 1", in: nil, contentWorld: PictureInPicture.world)
+        await settle { !pip.isActive(webView) }
+        try? await Task.sleep(for: .milliseconds(400))
+        #expect(try await floatingVideo(webView) == "none")
+        _ = try await webView.callAsyncJavaScript("await document.getElementById('v').play()", contentWorld: .page)
+        #expect(try await waitForFloating(webView, "v") == "v")
+        await settle { pip.isActive(webView) }
+
+        _ = try await webView.callAsyncJavaScript("await nextEpisode()", contentWorld: .page)
+        await settle { !pip.isActive(webView) }
+        #expect(try await waitForFloating(webView, "v") == "v")
+        await settle { pip.isActive(webView) }
+        #expect(store.activeID == before && forward() == 0)
+
+        // Back on the page, a pause that takes the video out leaves it there.
+        pip.windowShows = { _ in true }
+        store.activate(video.id)
+        pip.activeChanged(from: nil, to: store.sessions[video.id], partner: nil)
+        #expect(try await waitForFloating(webView, "none") == "none")
+        _ = try await webView.callAsyncJavaScript("await document.getElementById('v').play()", contentWorld: .page)
+        try? await Task.sleep(for: .milliseconds(500))
+        #expect(try await floatingVideo(webView) == "none")
+        _ = window
+    }
+
     // WebKit may keep an emptied video in picture in picture: its window shows nothing and the page a placeholder.
     @Test func anEmptiedVideoYouFloatedIsPutBack() async throws {
         let (store, _, pip, webView, window, forward) = try await livePage()
