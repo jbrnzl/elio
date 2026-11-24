@@ -2,14 +2,15 @@ import AppKit
 import ApplicationServices
 
 // The floating window is PIPAgent's: two fingers over it reach Elio only through a global monitor,
-// and only the Accessibility API can move another app's window. A swipe sends it to a corner of its screen.
+// and only the Accessibility API can move another app's window. It follows the fingers on a rubber band, then snaps to a corner.
 @MainActor
 final class PiPMover {
     static let shared = PiPMover()
     static let promptedKey = "pipMovePrompted"
-    nonisolated static let threshold: CGFloat = 40
     nonisolated static let defaultMargin: CGFloat = 16
     nonisolated static let cornerSlack: CGFloat = 64
+    nonisolated static let stretch: CGFloat = 90
+    nonisolated static let flickSpeed: CGFloat = 600
 
     struct Access {
         var trusted: () -> Bool
@@ -19,14 +20,26 @@ final class PiPMover {
         var bounds: (CGRect) -> CGRect?
     }
 
+    private struct Gesture {
+        let window: AnyObject
+        let start: CGRect
+        let bounds: CGRect
+        var travel = CGVector.zero
+        var samples: [(time: TimeInterval, travel: CGVector)] = []
+        var shown: CGPoint
+    }
+
     var access = Access.system
     // macOS shows its own prompt above every app: while a video floats, Elio is usually out of sight.
     var prompt: () -> Void = { PiPMover.askForPermission() }
-    var run: ([CGPoint], @escaping (CGPoint) -> Void) -> Task<Void, Never>? = { PiPMover.animate($0, $1) }
+    var nextFrame: (@escaping @MainActor () -> Void) -> Void = { step in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0 / 60) { MainActor.assumeIsolated(step) }
+    }
     var defaults = UserDefaults.standard
-    private var start: CGPoint?
-    private var total = CGVector.zero
-    private var animation: Task<Void, Never>?
+    private var gesture: Gesture?
+    private var queue: [CGPoint] = []
+    private var queueWindow: AnyObject?
+    private var ticking = false
     private var monitor: Any?
 
     // Only while a video floats: Elio has no business with your scrolls otherwise.
@@ -34,17 +47,17 @@ final class PiPMover {
         if !on, let monitor {
             NSEvent.removeMonitor(monitor)
             self.monitor = nil
-            start = nil
+            gesture = nil
         }
         guard on, monitor == nil else { return }
         monitor = NSEvent.addGlobalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
             guard event.hasPreciseScrollingDeltas else { return }
             let point = NSEvent.mouseLocation
-            let phase = event.phase, momentum = event.momentumPhase
+            let phase = event.phase, momentum = event.momentumPhase, time = event.timestamp
             let delta = CGVector(dx: event.scrollingDeltaX, dy: event.scrollingDeltaY)
             let inverted = event.isDirectionInvertedFromDevice
             MainActor.assumeIsolated {
-                self?.scroll(phase: phase, momentum: momentum, delta: delta, inverted: inverted, at: Self.topLeft(point),
+                self?.scroll(phase: phase, momentum: momentum, delta: delta, inverted: inverted, at: Self.topLeft(point), time: time,
                              overPiP: { PictureInPicture.owner(under: point) == PictureInPicture.agent })
             }
         }
@@ -64,57 +77,97 @@ final class PiPMover {
         inverted ? delta : CGVector(dx: -delta.dx, dy: -delta.dy)
     }
 
-    // The corner a swipe sends the window to: each axis the swipe clearly goes along picks its side, the other keeps the current one.
-    // A window already in a corner keeps its distance to the edges; elsewhere it takes the default margin.
-    nonisolated static func corner(of frame: CGRect, in bounds: CGRect, swipe: CGVector) -> CGPoint? {
-        let ax = abs(swipe.dx), ay = abs(swipe.dy)
-        let horizontal = ax >= threshold && ax * 2 >= ay
-        let vertical = ay >= threshold && ay * 2 >= ax
-        guard horizontal || vertical else { return nil }
-        let left = horizontal ? swipe.dx < 0 : frame.midX < bounds.midX
-        let top = vertical ? swipe.dy < 0 : frame.midY < bounds.midY
-        let insetX = frame.midX < bounds.midX ? frame.minX - bounds.minX : bounds.maxX - frame.maxX
-        let insetY = frame.midY < bounds.midY ? frame.minY - bounds.minY : bounds.maxY - frame.maxY
+    // About half the finger distance at first, never more than `limit`.
+    nonisolated static func rubber(_ distance: CGFloat, limit: CGFloat = stretch) -> CGFloat {
+        let pulled = limit * (1 - 1 / (abs(distance) * 0.55 / limit + 1))
+        return distance < 0 ? -pulled : pulled
+    }
+
+    nonisolated static func clamp(_ origin: CGPoint, size: CGSize, in bounds: CGRect) -> CGPoint {
+        CGPoint(x: max(bounds.minX, min(origin.x, bounds.maxX - size.width)),
+                y: max(bounds.minY, min(origin.y, bounds.maxY - size.height)))
+    }
+
+    nonisolated static func followed(_ start: CGRect, travel: CGVector, in bounds: CGRect) -> CGPoint {
+        clamp(CGPoint(x: start.minX + rubber(travel.dx), y: start.minY + rubber(travel.dy)), size: start.size, in: bounds)
+    }
+
+    // A flick along an axis throws the window to that side; otherwise it lands on the side the fingers took it to,
+    // so a small slow drag falls back. A window that was in a corner keeps its distance to the edges.
+    nonisolated static func corner(start: CGRect, in bounds: CGRect, travel: CGVector, velocity: CGVector) -> CGPoint {
+        let vx = abs(velocity.dx), vy = abs(velocity.dy)
+        let left = vx >= flickSpeed && vx * 2 >= vy ? velocity.dx < 0 : start.midX + travel.dx < bounds.midX
+        let top = vy >= flickSpeed && vy * 2 >= vx ? velocity.dy < 0 : start.midY + travel.dy < bounds.midY
+        let insetX = start.midX < bounds.midX ? start.minX - bounds.minX : bounds.maxX - start.maxX
+        let insetY = start.midY < bounds.midY ? start.minY - bounds.minY : bounds.maxY - start.maxY
         let inCorner = (0...cornerSlack).contains(insetX) && (0...cornerSlack).contains(insetY)
         let marginX = inCorner ? insetX : defaultMargin, marginY = inCorner ? insetY : defaultMargin
-        let x = left ? bounds.minX + marginX : bounds.maxX - frame.width - marginX
-        let y = top ? bounds.minY + marginY : bounds.maxY - frame.height - marginY
-        let target = CGPoint(x: max(bounds.minX, x), y: max(bounds.minY, y))
-        return target == frame.origin ? nil : target
+        let x = left ? bounds.minX + marginX : bounds.maxX - start.width - marginX
+        let y = top ? bounds.minY + marginY : bounds.maxY - start.height - marginY
+        return clamp(CGPoint(x: x, y: y), size: start.size, in: bounds)
     }
 
-    // Eases out, like the window settling into its corner.
-    nonisolated static func path(from: CGPoint, to: CGPoint, steps: Int = 12) -> [CGPoint] {
-        (1...steps).map { i in
-            guard i < steps else { return to }
-            let t = Double(i) / Double(steps), e = 1 - pow(1 - t, 3)
-            return CGPoint(x: (from.x + (to.x - from.x) * e).rounded(), y: (from.y + (to.y - from.y) * e).rounded())
+    // The finger speed over the last tenth of a second, in points per second.
+    nonisolated static func velocity(_ samples: [(time: TimeInterval, travel: CGVector)], at end: TimeInterval) -> CGVector {
+        let recent = samples.filter { end - $0.time <= 0.1 }
+        guard let first = recent.first, let last = recent.last, last.time - first.time > 0.008 else { return .zero }
+        let dt = end - first.time
+        return CGVector(dx: (last.travel.dx - first.travel.dx) / dt, dy: (last.travel.dy - first.travel.dy) / dt)
+    }
+
+    // A snap: fast out, a short overshoot kept on screen, then the corner. One point per display frame.
+    nonisolated static func snap(from: CGPoint, to: CGPoint, size: CGSize, in bounds: CGRect, frames: Int = 16) -> [CGPoint] {
+        (1...frames).map { i in
+            guard i < frames else { return to }
+            let t = Double(i) / Double(frames) - 1, e = 1 + 2.2 * t * t * t + 1.2 * t * t
+            let point = CGPoint(x: (from.x + (to.x - from.x) * e).rounded(), y: (from.y + (to.y - from.y) * e).rounded())
+            return clamp(point, size: size, in: bounds)
         }
     }
 
-    func scroll(phase: NSEvent.Phase, momentum: NSEvent.Phase, delta: CGVector, inverted: Bool, at point: CGPoint, overPiP isOver: () -> Bool) {
+    func scroll(phase: NSEvent.Phase, momentum: NSEvent.Phase, delta: CGVector, inverted: Bool, at point: CGPoint,
+                time: TimeInterval, overPiP isOver: () -> Bool) {
         guard momentum.isEmpty, !phase.isEmpty else { return }
         if phase.contains(.began) {
-            start = nil
-            total = .zero
+            gesture = nil
             guard isOver() else { return }
             guard access.trusted() else { return promptOnce() }
-            start = point
+            queue = []
+            guard let window = access.window(point), let frame = access.frame(window), let bounds = access.bounds(frame) else { return }
+            gesture = Gesture(window: window, start: frame, bounds: bounds, samples: [(time, .zero)], shown: frame.origin)
             return
         }
-        guard let start else { return }
+        guard var gesture else { return }
         if phase.contains(.changed) {
             let move = Self.fingerMove(delta, inverted: inverted)
-            total.dx += move.dx
-            total.dy += move.dy
+            gesture.travel.dx += move.dx
+            gesture.travel.dy += move.dy
+            gesture.samples = gesture.samples.filter { time - $0.time <= 0.2 } + [(time, gesture.travel)]
+            gesture.shown = Self.followed(gesture.start, travel: gesture.travel, in: gesture.bounds)
+            self.gesture = gesture
+            play([gesture.shown], on: gesture.window)
             return
         }
-        self.start = nil
-        guard phase.contains(.ended), let window = access.window(start), let frame = access.frame(window),
-              let bounds = access.bounds(frame), let target = Self.corner(of: frame, in: bounds, swipe: total) else { return }
-        animation?.cancel()
-        let setOrigin = access.setOrigin
-        animation = run(Self.path(from: frame.origin, to: target)) { setOrigin(window, $0) }
+        self.gesture = nil
+        let target = phase.contains(.ended)
+            ? Self.corner(start: gesture.start, in: gesture.bounds, travel: gesture.travel, velocity: Self.velocity(gesture.samples, at: time))
+            : gesture.start.origin
+        play(Self.snap(from: gesture.shown, to: target, size: gesture.start.size, in: gesture.bounds), on: gesture.window)
+    }
+
+    // Moves wait for the next display frame, and only the latest wish counts: a new gesture drops the rest of a snap.
+    private func play(_ points: [CGPoint], on window: AnyObject) {
+        queue = points
+        queueWindow = window
+        guard !ticking else { return }
+        ticking = true
+        nextFrame { [weak self] in self?.tick() }
+    }
+
+    private func tick() {
+        guard !queue.isEmpty, let window = queueWindow else { ticking = false; return }
+        access.setOrigin(window, queue.removeFirst())
+        nextFrame { [weak self] in self?.tick() }
     }
 
     private func promptOnce() {
@@ -125,16 +178,6 @@ final class PiPMover {
 
     static func askForPermission() {
         _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
-    }
-
-    static func animate(_ points: [CGPoint], _ step: @escaping (CGPoint) -> Void) -> Task<Void, Never>? {
-        Task { @MainActor in
-            for point in points {
-                guard !Task.isCancelled else { return }
-                step(point)
-                try? await Task.sleep(for: .milliseconds(16))
-            }
-        }
     }
 }
 
