@@ -45,6 +45,7 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
         if let library = store?.library { libraries.add(library) }
         Self.enable(on: configuration.preferences)
         let controller = configuration.userContentController
+        controller.addUserScript(WKUserScript(source: Self.newPage, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: Self.world))
         controller.addUserScript(WKUserScript(source: Self.script, injectionTime: .atDocumentEnd, forMainFrameOnly: false, in: Self.world))
         controller.add(self, contentWorld: Self.world, name: "elioPiP")
         guard doubleClicks == nil else { return }
@@ -193,7 +194,10 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
     private func handle(_ message: WKScriptMessage) {
         guard let webView = message.webView, let body = message.body as? [String: Any], let token = body["token"] as? String else { return }
         let id = ObjectIdentifier(webView)
-        if body["type"] as? String == "gone" || (body["score"] as? Double ?? 0) <= 0 && body["inPiP"] as? Bool != true {
+        // A web process that dies never says its frames are gone; a new page in the main frame replaces them all.
+        if body["type"] as? String == "page" {
+            frames[id] = nil
+        } else if body["type"] as? String == "gone" || (body["score"] as? Double ?? 0) <= 0 && body["inPiP"] as? Bool != true {
             frames[id]?[token] = nil
         } else {
             frames[id, default: [:]][token] = Frame(info: message.frameInfo, score: body["score"] as? Double ?? 0,
@@ -261,6 +265,8 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
             if error != nil { DispatchQueue.main.async { NSApp.activate() } }
         }
     }
+
+    static let newPage = "try { webkit.messageHandlers.elioPiP.postMessage({ type: 'page', token: '' }); } catch (e) {}"
 
     static let script = """
     (() => {

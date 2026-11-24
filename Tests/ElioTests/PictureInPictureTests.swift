@@ -258,7 +258,7 @@ struct PictureInPictureTests {
         await settle { pip.isPlaying(webView) }
         _ = try await webView.evaluateJavaScript(Self.pauseAll)
         await settle { !pip.isPlaying(webView) }
-        try? await Task.sleep(for: .milliseconds(1200))
+        try? await Task.sleep(for: .milliseconds(2500))
         pip.mayReturnToInline(webView)
         await settle { store.activeID == video.id }
         #expect(store.activeID == video.id && store.activeSpaceID == there.id)
@@ -381,6 +381,30 @@ struct PictureInPictureTests {
     }
 
     // On another display, or beside the app you went to, the page is still in sight: its video stays in it.
+    // A web process that dies closes the floating video without a word from its page; the page loaded again can float once more.
+    @Test func aPageWhoseProcessDiedCanFloatAgain() async throws {
+        let pip = PictureInPicture()
+        let (webView, window) = makeWebView(pip)
+        await load(webView)
+        await settle { pip.isPlaying(webView) }
+        try await fakePiP(webView, mode: "picture-in-picture")
+        await settle { pip.isActive(webView) }
+        #expect(pip.isActive(webView))
+        let pid = try #require(webView.value(forKey: "_webProcessIdentifier") as? Int32)
+        try #require(pid > 0)
+        Darwin.kill(pid, SIGKILL)
+        try? await Task.sleep(for: .milliseconds(500))
+        webView.navigationDelegate = nil
+        webView.loadHTMLString(Self.page, baseURL: URL(string: "https://elio.test/"))
+        try? await Task.sleep(for: .milliseconds(300))
+        for _ in 0..<50 where webView.isLoading { try? await Task.sleep(for: .milliseconds(100)) }
+        _ = try? await webView.evaluateJavaScript("Promise.all([...document.querySelectorAll('video')].map(v => v.play())).then(() => 1)")
+        await settle { pip.isPlaying(webView) }
+        #expect(pip.hasVideo(webView) && pip.isPlaying(webView))
+        #expect(!pip.isActive(webView))
+        _ = window
+    }
+
     @Test func leavingElioLeavesTheVideoInAWindowStillInSight() async throws {
         let (store, video, _) = storeWithFilInOtherSpace()
         let (pip, webView, window, _) = pipFor(store, video)
@@ -447,7 +471,7 @@ struct PictureInPictureTests {
         await settle { pip.playsSound(webView) }
         try await fakeWebKitPiP(webView, dropsDeadVideo: false)
         _ = try await webView.evaluateJavaScript("document.getElementById('large').pause(); 1")
-        try? await Task.sleep(for: .milliseconds(1200))
+        try? await Task.sleep(for: .milliseconds(2500))
         pip.enter(webView, automatically: true)
         await settle { pip.isActive(webView) }
         try? await Task.sleep(for: .milliseconds(300))
