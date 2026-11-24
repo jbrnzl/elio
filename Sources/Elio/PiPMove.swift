@@ -9,7 +9,13 @@ final class PiPMover {
     static let shared = PiPMover()
     static let promptedKey = "pipMovePrompted"
     static let insetsKey = "pipCornerInsets"
-    nonisolated static let defaultMargin: CGFloat = 16
+    // The PiP window's frame has a transparent border: macOS puts it 4 points past the side edges.
+    nonisolated static let border: CGFloat = 12
+    // What macOS used on Johann's Mac before Elio measures it here (inset from the screen's visible frame).
+    nonisolated static let macOSInsets: [String: CGSize] = [
+        "topLeft": CGSize(width: -4, height: 17), "topRight": CGSize(width: -4, height: 17),
+        "bottomLeft": CGSize(width: -4, height: 16), "bottomRight": CGSize(width: -4, height: 16),
+    ]
     nonisolated static let cornerSlack: CGFloat = 64
     nonisolated static let stretch: CGFloat = 90
     nonisolated static let flickSpeed: CGFloat = 600
@@ -116,9 +122,12 @@ final class PiPMover {
         return distance < 0 ? -pulled : pulled
     }
 
+    nonisolated static func reach(_ bounds: CGRect) -> CGRect { bounds.insetBy(dx: -border, dy: -border) }
+
     nonisolated static func clamp(_ origin: CGPoint, size: CGSize, in bounds: CGRect) -> CGPoint {
-        CGPoint(x: max(bounds.minX, min(origin.x, bounds.maxX - size.width)),
-                y: max(bounds.minY, min(origin.y, bounds.maxY - size.height)))
+        let bounds = reach(bounds)
+        return CGPoint(x: max(bounds.minX, min(origin.x, bounds.maxX - size.width)),
+                       y: max(bounds.minY, min(origin.y, bounds.maxY - size.height)))
     }
 
     nonisolated static func followed(_ start: CGRect, travel: CGVector, in bounds: CGRect) -> CGPoint {
@@ -130,7 +139,7 @@ final class PiPMover {
         let left = frame.midX < bounds.midX, top = frame.midY < bounds.midY
         let x = left ? frame.minX - bounds.minX : bounds.maxX - frame.maxX
         let y = top ? frame.minY - bounds.minY : bounds.maxY - frame.maxY
-        guard (0...cornerSlack).contains(x), (0...cornerSlack).contains(y) else { return nil }
+        guard (-border...cornerSlack).contains(x), (-border...cornerSlack).contains(y) else { return nil }
         return (corner(left: left, top: top), CGSize(width: x, height: y))
     }
 
@@ -142,7 +151,8 @@ final class PiPMover {
         let vx = abs(velocity.dx), vy = abs(velocity.dy)
         let left = vx >= flickSpeed && vx * 2 >= vy ? velocity.dx < 0 : start.midX + travel.dx < bounds.midX
         let top = vy >= flickSpeed && vy * 2 >= vx ? velocity.dy < 0 : start.midY + travel.dy < bounds.midY
-        let inset = insets[corner(left: left, top: top)] ?? insets.values.first ?? CGSize(width: defaultMargin, height: defaultMargin)
+        let key = corner(left: left, top: top)
+        let inset = insets[key] ?? macOSInsets[key] ?? .zero
         let x = left ? bounds.minX + inset.width : bounds.maxX - start.width - inset.width
         let y = top ? bounds.minY + inset.height : bounds.maxY - start.height - inset.height
         return clamp(CGPoint(x: x, y: y), size: start.size, in: bounds)
@@ -160,8 +170,9 @@ final class PiPMover {
     nonisolated static func snapPoint(from: CGPoint, to: CGPoint, progress: Double, size: CGSize, in bounds: CGRect) -> CGPoint {
         guard progress < 1 else { return to }
         let t = max(0, progress) - 1, e = 1 + 2.2 * t * t * t + 1.2 * t * t
-        let x = settle(from.x, to.x, e, low: bounds.minX, high: bounds.maxX - size.width)
-        let y = settle(from.y, to.y, e, low: bounds.minY, high: bounds.maxY - size.height)
+        let reach = reach(bounds)
+        let x = settle(from.x, to.x, e, low: reach.minX, high: reach.maxX - size.width)
+        let y = settle(from.y, to.y, e, low: reach.minY, high: reach.maxY - size.height)
         return clamp(CGPoint(x: x.rounded(), y: y.rounded()), size: size, in: bounds)
     }
 
@@ -172,6 +183,8 @@ final class PiPMover {
         let past = (value - to) * direction
         guard past > 0 else { return value }
         let room = max(0, direction < 0 ? to - low : high - to) / 2
+        // A few points of bounce would only show as the window hesitating.
+        guard room >= 6 else { return to }
         let peak = abs(to - from) * 0.053
         return to + direction * past * min(1, room / max(peak, 1))
     }
