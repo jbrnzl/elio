@@ -48,6 +48,7 @@ final class PiPMover {
     var send: (AnyObject, CGPoint) -> Void = { PiPMover.positions.send($0, $1) }
     var nextFrame: (@escaping @MainActor () -> Void) -> Void = { FrameClock.shared.next($0) }
     var now: () -> TimeInterval = { CACurrentMediaTime() }
+    var buttonDown: () -> Bool = { NSEvent.pressedMouseButtons & 1 != 0 }
     var later: (TimeInterval, @escaping @MainActor () -> Void) -> Void = { delay, work in
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { MainActor.assumeIsolated(work) }
     }
@@ -55,8 +56,8 @@ final class PiPMover {
     private var gesture: Gesture?
     private var snap: Snap?
     private var waiting = false
-    private var dragging = false
     private var monitors: [Any] = []
+    private var settling = 0
 
     nonisolated static let positions = LatestPosition(perform: PiPMover.setPosition)
 
@@ -71,7 +72,7 @@ final class PiPMover {
         }
         guard monitors.isEmpty else { return }
         // macOS has just put the new floating window in a corner of its own choosing.
-        later(1) { [weak self] in self?.measure() }
+        later(1) { [weak self] in self?.measure("of a new PiP") }
         let scrolls = NSEvent.addGlobalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
             guard event.hasPreciseScrollingDeltas else { return }
             let point = NSEvent.mouseLocation
@@ -84,15 +85,12 @@ final class PiPMover {
             }
         }
         // A mouse drag ends with macOS snapping the window to a corner: that is where a swipe should land too.
-        let clicks = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp]) { [weak self] event in
-            let down = event.type == .leftMouseDown
+        let clicks = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDown) { [weak self] _ in
             let point = NSEvent.mouseLocation
             MainActor.assumeIsolated {
-                guard let self else { return }
-                if down { self.dragging = PictureInPicture.owner(under: point) == PictureInPicture.agent; return }
-                guard self.dragging else { return }
-                self.dragging = false
-                self.later(0.8) { [weak self] in self?.measure() }
+                guard let self, PictureInPicture.owner(under: point) == PictureInPicture.agent else { return }
+                Self.note("mouse down on the PiP")
+                self.measureWhenSettled()
             }
         }
         monitors = [scrolls, clicks].compactMap { $0 }
@@ -162,19 +160,54 @@ final class PiPMover {
     nonisolated static func snapPoint(from: CGPoint, to: CGPoint, progress: Double, size: CGSize, in bounds: CGRect) -> CGPoint {
         guard progress < 1 else { return to }
         let t = max(0, progress) - 1, e = 1 + 2.2 * t * t * t + 1.2 * t * t
-        return clamp(CGPoint(x: (from.x + (to.x - from.x) * e).rounded(), y: (from.y + (to.y - from.y) * e).rounded()), size: size, in: bounds)
+        let x = settle(from.x, to.x, e, low: bounds.minX, high: bounds.maxX - size.width)
+        let y = settle(from.y, to.y, e, low: bounds.minY, high: bounds.maxY - size.height)
+        return clamp(CGPoint(x: x.rounded(), y: y.rounded()), size: size, in: bounds)
+    }
+
+    // Past the target the overshoot is scaled down to fit half the room left before the edge: it keeps its shape and never parks there.
+    nonisolated static func settle(_ from: CGFloat, _ to: CGFloat, _ e: Double, low: CGFloat, high: CGFloat) -> CGFloat {
+        let value = from + (to - from) * e
+        let direction: CGFloat = to < from ? -1 : 1
+        let past = (value - to) * direction
+        guard past > 0 else { return value }
+        let room = max(0, direction < 0 ? to - low : high - to) / 2
+        let peak = abs(to - from) * 0.053
+        return to + direction * past * min(1, room / max(peak, 1))
     }
 
     var insets: [String: CGSize] {
         (defaults.dictionary(forKey: Self.insetsKey) as? [String: [Double]] ?? [:]).compactMapValues { $0.count == 2 ? CGSize(width: $0[0], height: $0[1]) : nil }
     }
 
-    func measure() {
-        guard access.trusted(), let window = access.pipWindow(), let frame = access.frame(window), let bounds = access.bounds(frame),
-              let found = Self.cornerInsets(frame, in: bounds) else { return }
+    func measure(_ why: String = "") {
+        guard access.trusted() else { return Self.note("measure \(why): skipped, no Accessibility permission") }
+        guard let window = access.pipWindow(), let frame = access.frame(window) else { return Self.note("measure \(why): skipped, no PiP window") }
+        guard let bounds = access.bounds(frame) else { return Self.note("measure \(why): skipped, no screen for \(frame)") }
+        guard let found = Self.cornerInsets(frame, in: bounds) else { return Self.note("measure \(why): skipped, \(frame) is in no corner of \(bounds)") }
         var stored = defaults.dictionary(forKey: Self.insetsKey) as? [String: [Double]] ?? [:]
         stored[found.corner] = [found.inset.width, found.inset.height]
         defaults.set(stored, forKey: Self.insetsKey)
+        Self.note("measure \(why): \(found.corner) \(found.inset.width) x \(found.inset.height) from \(frame) in \(bounds)")
+    }
+
+    // A window drag is the window server's: Elio sees the mouse go down on the PiP but often not come up.
+    // It waits for the button to be up and the window to stay put, then measures where macOS left it.
+    func measureWhenSettled() {
+        settling += 1
+        waitForSettle(settling, checks: 60, last: nil, still: 0)
+    }
+
+    private func waitForSettle(_ run: Int, checks: Int, last: CGRect?, still: Int) {
+        guard checks > 0 else { return Self.note("measure after a mouse drag: gave up waiting for the window to settle") }
+        later(0.15) { [weak self] in
+            guard let self, run == self.settling else { return }
+            if self.buttonDown() { return self.waitForSettle(run, checks: checks - 1, last: nil, still: 0) }
+            let frame = self.access.pipWindow().flatMap(self.access.frame)
+            let stillNow = frame != nil && frame == last ? still + 1 : 0
+            if stillNow >= 2 { return self.measure("after a mouse drag") }
+            self.waitForSettle(run, checks: checks - 1, last: frame, still: stillNow)
+        }
     }
 
     func scroll(phase: NSEvent.Phase, momentum: NSEvent.Phase, delta: CGVector, inverted: Bool, at point: CGPoint,
@@ -244,8 +277,25 @@ final class PiPMover {
         guard let value = AXValueCreate(.cgPoint, &point) else { return }
         let start = CACurrentMediaTime()
         let result = AXUIElementSetAttributeValue(window as! AXUIElement, kAXPositionAttribute as CFString, value)
+        guard trace != nil else { return }
+        positions.log(start: start, end: CACurrentMediaTime(), origin: origin, result: result.rawValue)
+    }
+
+    nonisolated static let traceQueue = DispatchQueue(label: "elio.pip-trace")
+
+    nonisolated static func note(_ text: String) {
         guard let trace else { return }
-        positions.log(trace, start: start, end: CACurrentMediaTime(), origin: origin, result: result.rawValue)
+        let line = String(format: "%.3f ", CACurrentMediaTime()) + text + "\n"
+        traceQueue.async {
+            try? FileManager.default.createDirectory(at: trace.deletingLastPathComponent(), withIntermediateDirectories: true)
+            if let handle = try? FileHandle(forWritingTo: trace) {
+                handle.seekToEndOfFile()
+                handle.write(Data(line.utf8))
+                try? handle.close()
+            } else {
+                try? Data(line.utf8).write(to: trace)
+            }
+        }
     }
 }
 
@@ -282,19 +332,11 @@ final class LatestPosition: @unchecked Sendable {
         }
     }
 
-    func log(_ file: URL, start: CFTimeInterval, end: CFTimeInterval, origin: CGPoint, result: Int32) {
+    func log(start: CFTimeInterval, end: CFTimeInterval, origin: CGPoint, result: Int32) {
         let gap = lastStart > 0 ? (start - lastStart) * 1000 : 0
         lastStart = start
-        let line = String(format: "%.3f set %.1f ms, %.1f ms since the previous one, to %.0f,%.0f%@\n",
-                          start, (end - start) * 1000, gap, origin.x, origin.y, result == 0 ? "" : " error \(result)")
-        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if let handle = try? FileHandle(forWritingTo: file) {
-            handle.seekToEndOfFile()
-            handle.write(Data(line.utf8))
-            try? handle.close()
-        } else {
-            try? Data(line.utf8).write(to: file)
-        }
+        PiPMover.note(String(format: "set %.1f ms, %.1f ms since the previous one, to %.0f,%.0f%@",
+                             (end - start) * 1000, gap, origin.x, origin.y, result == 0 ? "" : " error \(result)"))
     }
 }
 

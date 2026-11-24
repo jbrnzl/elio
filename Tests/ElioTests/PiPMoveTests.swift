@@ -183,6 +183,55 @@ struct PiPMoveTests {
         #expect(fake.moves.count - before <= 9 && fake.frame.origin == CGPoint(x: 16, y: 704))
     }
 
+    @Test func theOvershootNeverReachesTheEdge() {
+        let s = Self.screen, size = Self.bottomRight.size
+        let at = { (from: CGPoint, to: CGPoint) in (1...40).map { PiPMover.snapPoint(from: from, to: to, progress: Double($0) / 40, size: size, in: s) } }
+        // Johann's trace: to 16 from the right, the window sat against x = 0 for a while.
+        let left = at(CGPoint(x: 1104, y: 704), CGPoint(x: 16, y: 704)).map(\.x)
+        #expect(left.min()! < 16 && left.min()! > s.minX)
+        let bottom = left.firstIndex(of: left.min()!)!
+        #expect(left[bottom...].count(where: { $0 == left.min()! }) <= 5)
+        #expect(zip(left[bottom...], left[bottom...].dropFirst()).allSatisfy { $0 <= $1 })
+        // A target on the edge itself leaves no room: no overshoot at all.
+        let flush = at(CGPoint(x: 600, y: 300), CGPoint(x: 0, y: 25))
+        #expect(flush.allSatisfy { $0.x >= 0 && $0.y >= 25 })
+        #expect(zip(flush, flush.dropFirst()).allSatisfy { $0.x >= $1.x && $0.y >= $1.y })
+        // The other way, towards the right and the bottom edge.
+        let right = at(CGPoint(x: 16, y: 41), CGPoint(x: 1104, y: 704))
+        #expect(right.last == CGPoint(x: 1104, y: 704))
+        #expect(right.dropLast().allSatisfy { $0.x < s.maxX - 320 && $0.y < s.maxY - 180 })
+        #expect(right.contains { $0.x > 1104 })
+    }
+
+    @Test func aMouseDragIsMeasuredOnceTheWindowSettlesWithoutAMouseUp() {
+        let s = Self.screen
+        let fake = Fake()
+        let mover = mover(fake)
+        var pending: [@MainActor () -> Void] = []
+        mover.later = { _, work in pending.append(work) }
+        var down = true
+        mover.buttonDown = { down }
+        let step = { (count: Int) in for _ in 0..<count where !pending.isEmpty { pending.removeFirst()() } }
+        mover.measureWhenSettled()
+        fake.frame.origin = CGPoint(x: 700, y: 400)
+        step(3)
+        #expect(mover.insets.isEmpty)
+        down = false
+        // macOS still moves it into the corner after the button is up.
+        step(1)
+        fake.frame.origin = CGPoint(x: 18, y: s.maxY - 180 - 22)
+        step(1)
+        #expect(mover.insets.isEmpty)
+        step(3)
+        #expect(mover.insets == ["bottomLeft": CGSize(width: 18, height: 22)])
+        #expect(pending.isEmpty)
+        // A second click starts over: the first wait stops.
+        mover.measureWhenSettled()
+        mover.measureWhenSettled()
+        step(20)
+        #expect(pending.isEmpty)
+    }
+
     @Test func aSwipeLandsWhereMacOSPutsTheWindowInThatCorner() {
         let s = Self.screen
         let fake = Fake()
