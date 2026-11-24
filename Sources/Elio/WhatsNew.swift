@@ -10,6 +10,14 @@ struct ReleaseNotes: Identifiable {
 // What changed, newest first. Add the next version's entry before running release.sh.
 enum WhatsNew {
     static let releases = [
+        ReleaseNotes(version: "0.35", items: [
+            "Un lien qu’un site ouvre dans une nouvelle fenêtre quand tu cliques s’ouvre directement, sans « Onglet bloqué ».",
+            "Traduire la page : la langue est reconnue d’après le texte, et tu peux la choisir quand Elio croit la page déjà en français.",
+            "Le bouton de fermeture de l’image dans l’image répond au premier clic.",
+            "Passer en image dans l’image ne met plus la vidéo en pause.",
+            "Cliquer sur un autre écran ne lance plus l’image dans l’image tant que la page de la vidéo reste visible.",
+            "Les favoris se déplacent de nouveau dans la barre latérale, même après un renommage resté ouvert.",
+        ]),
         ReleaseNotes(version: "0.34", items: [
             "YouTube : une vidéo qui se bloque est notée dans le journal d’Elio, pour trouver d’où vient « La lecture de votre vidéo se bloque ? ».",
         ]),
