@@ -69,6 +69,7 @@ struct GeneralSettings: View {
     @AppStorage(PictureInPicture.autoKey) private var autoPiP = true
     @AppStorage(Store.autoArchiveKey) private var autoArchive: TimeInterval = 12 * 3600
     @AppStorage(Store.reopenKey) private var reopen = ReopenMode.fresh.rawValue
+    @State private var moveAllowed = AXIsProcessTrusted()
 
     var body: some View {
         Form {
@@ -113,11 +114,24 @@ struct GeneralSettings: View {
                     Text("Une vidéo qui joue continue dans une petite fenêtre quand tu changes de fil ou d’app, et revient dans la page à ton retour.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                    if moveAllowed {
+                        Text("Glisse deux doigts sur la vidéo flottante pour la déplacer.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        LabeledContent {
+                            Button("Autoriser…") { PiPMover.askForPermission() }
+                        } label: {
+                            Text("Déplacer la vidéo flottante à deux doigts")
+                            Text("Il faut pour cela l’accès Accessibilité dans les Réglages Système.")
+                        }
+                    }
                 }
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in moveAllowed = AXIsProcessTrusted() }
             }
         }
         .formStyle(.grouped)
         .scrollDisabled(true)
-        .frame(width: 460, height: (engineID == SearchEngine.customID ? 316 : 212) + 122 + (PictureInPicture.isSupported ? 92 : 0))
+        .frame(width: 460, height: (engineID == SearchEngine.customID ? 316 : 212) + 122 + (PictureInPicture.isSupported ? (moveAllowed ? 124 : 164) : 0))
     }
 }

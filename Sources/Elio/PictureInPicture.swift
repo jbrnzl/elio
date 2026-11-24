@@ -28,7 +28,9 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
     // Each window's library, private ones included: a video goes back to the window its page belongs to.
     @ObservationIgnored let libraries = NSHashTable<Library>.weakObjects()
     @ObservationIgnored private(set) var frames: [ObjectIdentifier: [String: Frame]] = [:]
-    private(set) var active: Set<ObjectIdentifier> = []
+    private(set) var active: Set<ObjectIdentifier> = [] {
+        didSet { if self === Self.shared, active.isEmpty != oldValue.isEmpty { PiPMover.shared.watch(!active.isEmpty) } }
+    }
     @ObservationIgnored private var automatic: Set<ObjectIdentifier> = []
     @ObservationIgnored private var doubleClicks: Any?
     @ObservationIgnored private var restoring: Set<ObjectIdentifier> = []
