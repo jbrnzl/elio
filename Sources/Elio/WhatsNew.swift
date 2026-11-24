@@ -10,6 +10,10 @@ struct ReleaseNotes: Identifiable {
 // What changed, newest first. Add the next version's entry before running release.sh.
 enum WhatsNew {
     static let releases = [
+        ReleaseNotes(version: "0.37", items: [
+            "Glisse deux doigts sur l’image dans l’image pour la déplacer (Elio demande l’accès Accessibilité au premier geste).",
+            "Quand le site met la vidéo en pause ou passe à l’épisode suivant, elle revient flotter toute seule.",
+        ]),
         ReleaseNotes(version: "0.36", items: [
             "L’image dans l’image revient après qu’une page a planté : il suffit de la recharger.",
         ]),
