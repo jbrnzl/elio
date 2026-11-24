@@ -10,6 +10,9 @@ struct ReleaseNotes: Identifiable {
 // What changed, newest first. Add the next version's entry before running release.sh.
 enum WhatsNew {
     static let releases = [
+        ReleaseNotes(version: "0.36", items: [
+            "L’image dans l’image revient après qu’une page a planté : il suffit de la recharger.",
+        ]),
         ReleaseNotes(version: "0.35", items: [
             "Un lien qu’un site ouvre dans une nouvelle fenêtre quand tu cliques s’ouvre directement, sans « Onglet bloqué ».",
             "Traduire la page : la langue est reconnue d’après le texte, et tu peux la choisir quand Elio croit la page déjà en français.",
