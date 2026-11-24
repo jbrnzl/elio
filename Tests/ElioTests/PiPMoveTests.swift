@@ -19,9 +19,14 @@ struct PiPMoveTests {
         var lookups = 0
         var frames: [@MainActor () -> Void] = []
         var mover: PiPMover?
+        var now: TimeInterval = 0
 
+        // One refresh of the display: time moves on by a sixtieth of a second.
         @MainActor func frame(_ count: Int = 1) {
-            for _ in 0..<count where !frames.isEmpty { frames.removeFirst()() }
+            for _ in 0..<count where !frames.isEmpty {
+                now += 1.0 / 60
+                frames.removeFirst()()
+            }
         }
 
         @MainActor func settle() { frame(100) }
@@ -34,11 +39,13 @@ struct PiPMoveTests {
         mover.access = PiPMover.Access(
             trusted: { fake.trusted },
             window: { point in fake.lookups += 1; return fake.frame.contains(point) ? window : nil },
+            pipWindow: { fake.lookups += 1; return window },
             frame: { _ in fake.frame },
-            setOrigin: { _, origin in fake.moves.append(origin); fake.frame.origin = origin },
             bounds: { _ in fake.bounds })
+        mover.send = { _, origin in fake.moves.append(origin); fake.frame.origin = origin }
         mover.prompt = { fake.prompts += 1 }
         mover.nextFrame = { fake.frames.append($0) }
+        mover.now = { fake.now }
         fake.mover = mover
         return mover
     }
@@ -85,19 +92,44 @@ struct PiPMoveTests {
         #expect(PiPMover.followed(Self.bottomRight, travel: CGVector(dx: 5000, dy: 5000), in: Self.screen) == CGPoint(x: 1120, y: 720))
     }
 
-    @Test func movesWaitForTheNextDisplayFrameAndOnlyTheLatestCounts() {
+    @Test func whileOneMoveIsSetOnlyTheLatestWaits() async {
+        final class Log: @unchecked Sendable {
+            let lock = NSLock()
+            var points: [CGPoint] = []
+            var entered = false
+            func add(_ p: CGPoint) { lock.lock(); points.append(p); lock.unlock() }
+            var all: [CGPoint] { lock.withLock { points } }
+            var hasEntered: Bool { lock.withLock { entered } }
+        }
+        let log = Log()
+        let release = DispatchSemaphore(value: 0)
+        let sender = LatestPosition(queue: DispatchQueue(label: "PiPMoveTests")) { @Sendable _, origin in
+            if log.all.isEmpty { log.lock.withLock { log.entered = true }; release.wait() }
+            log.add(origin)
+        }
+        let window = NSObject()
+        sender.send(window, CGPoint(x: 1, y: 0))
+        for _ in 0..<100 where !log.hasEntered { try? await Task.sleep(for: .milliseconds(10)) }
+        for x in 2...5 { sender.send(window, CGPoint(x: CGFloat(x), y: 0)) }
+        release.signal()
+        for _ in 0..<100 where log.all.count < 2 { try? await Task.sleep(for: .milliseconds(10)) }
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(log.all == [CGPoint(x: 1, y: 0), CGPoint(x: 5, y: 0)])
+        sender.send(window, CGPoint(x: 6, y: 0))
+        for _ in 0..<100 where log.all.count < 3 { try? await Task.sleep(for: .milliseconds(10)) }
+        #expect(log.all.last == CGPoint(x: 6, y: 0))
+    }
+
+    @Test func fingerMovesGoOutAtOnce() {
         let fake = Fake()
         let mover = mover(fake)
         let point = CGPoint(x: fake.frame.midX, y: fake.frame.midY)
         mover.scroll(phase: .began, momentum: [], delta: .zero, inverted: true, at: point, time: 0, overPiP: { true })
-        for i in 1...5 {
-            mover.scroll(phase: .changed, momentum: [], delta: CGVector(dx: -10, dy: 0), inverted: true, at: point, time: Double(i) * 0.004, overPiP: { true })
+        for i in 1...3 {
+            mover.scroll(phase: .changed, momentum: [], delta: CGVector(dx: -10, dy: 0), inverted: true, at: point, time: Double(i) * 0.008, overPiP: { true })
         }
-        #expect(fake.moves.isEmpty)
-        fake.frame()
-        #expect(fake.moves == [PiPMover.followed(Self.bottomRight, travel: CGVector(dx: -50, dy: 0), in: Self.screen)])
-        fake.frame()
-        #expect(fake.moves.count == 1 && fake.frames.isEmpty)
+        #expect(fake.moves.count == 3 && fake.frames.isEmpty)
+        #expect(fake.moves.last == PiPMover.followed(Self.bottomRight, travel: CGVector(dx: -30, dy: 0), in: Self.screen))
     }
 
     @Test func aFlickThrowsTheWindowEvenFromAShortDistance() {
@@ -132,23 +164,66 @@ struct PiPMoveTests {
         #expect(fake.frame.origin == CGPoint(x: 16, y: 704))
     }
 
-    @Test func theSnapOvershootsALittleWithoutLeavingTheScreen() {
-        let s = Self.screen
-        let path = PiPMover.snap(from: CGPoint(x: 1050, y: 704), to: CGPoint(x: 16, y: 704), size: Self.bottomRight.size, in: s)
+    @Test func theSnapOvershootsALittleWithoutLeavingTheScreenAndGoesByTime() {
+        let s = Self.screen, size = Self.bottomRight.size
+        let at = { (from: CGPoint, to: CGPoint) in (0...40).map { PiPMover.snapPoint(from: from, to: to, progress: Double($0) / 40, size: size, in: s) } }
+        let path = at(CGPoint(x: 1050, y: 704), CGPoint(x: 16, y: 704))
         #expect(path.last == CGPoint(x: 16, y: 704))
         #expect(path.contains { $0.x < 16 })
         #expect(path.allSatisfy { $0.x >= s.minX && $0.x + 320 <= s.maxX && $0.y >= s.minY && $0.y + 180 <= s.maxY })
-        let toEdge = PiPMover.snap(from: CGPoint(x: 600, y: 300), to: CGPoint(x: 0, y: 25), size: Self.bottomRight.size, in: s)
+        let toEdge = at(CGPoint(x: 600, y: 300), CGPoint(x: 0, y: 25))
         #expect(toEdge.allSatisfy { $0.x >= 0 && $0.y >= 25 } && toEdge.last == CGPoint(x: 0, y: 25))
+        // Frames that come late do not stretch the move: it ends on time.
+        let fake = Fake()
+        let mover = mover(fake)
+        mover.nextFrame = { work in fake.frames.append { fake.now += 0.05; work() } }
+        swipe(mover, fake, Self.repeated(CGVector(dx: -20, dy: 0), 3))
+        let before = fake.moves.count
+        fake.settle()
+        #expect(fake.moves.count - before <= 9 && fake.frame.origin == CGPoint(x: 16, y: 704))
     }
 
-    @Test func aWindowInACornerKeepsItsDistanceToTheEdgesOnItsOwnScreen() {
+    @Test func aSwipeLandsWhereMacOSPutsTheWindowInThatCorner() {
         let s = Self.screen
-        let snug = CGRect(x: s.maxX - 320 - 24, y: s.maxY - 180 - 30, width: 320, height: 180)
-        #expect(PiPMover.corner(start: snug, in: s, travel: CGVector(dx: -20, dy: 0), velocity: CGVector(dx: -900, dy: 0))
-                == CGPoint(x: 24, y: s.maxY - 180 - 30))
-        let loose = CGRect(x: 500, y: 300, width: 320, height: 180)
-        #expect(PiPMover.corner(start: loose, in: s, travel: .zero, velocity: .zero) == CGPoint(x: 16, y: 41))
+        let fake = Fake()
+        let mover = mover(fake)
+        // Before macOS has placed a window anywhere, the default margin.
+        #expect(PiPMover.corner(start: Self.bottomRight, in: s, travel: .zero, velocity: CGVector(dx: -900, dy: 0), insets: mover.insets)
+                == CGPoint(x: 16, y: 704))
+        // macOS placed it bottom right, 20 and 30 points from the edges: every corner takes that until measured itself.
+        fake.frame = CGRect(x: s.maxX - 320 - 20, y: s.maxY - 180 - 30, width: 320, height: 180)
+        mover.measure()
+        #expect(mover.insets == ["bottomRight": CGSize(width: 20, height: 30)])
+        swipe(mover, fake, Self.repeated(CGVector(dx: -20, dy: 0), 3))
+        fake.settle()
+        #expect(fake.frame.origin == CGPoint(x: 20, y: s.maxY - 180 - 30))
+        // After a mouse drag macOS left it bottom left 12 by 12: that corner keeps its own measure.
+        fake.frame.origin = CGPoint(x: 12, y: s.maxY - 180 - 12)
+        mover.measure()
+        #expect(mover.insets["bottomLeft"] == CGSize(width: 12, height: 12) && mover.insets["bottomRight"] == CGSize(width: 20, height: 30))
+        swipe(mover, fake, Self.repeated(CGVector(dx: 20, dy: 0), 3))
+        fake.settle()
+        #expect(fake.frame.origin == CGPoint(x: s.maxX - 320 - 20, y: s.maxY - 180 - 30))
+        swipe(mover, fake, Self.repeated(CGVector(dx: -20, dy: 0), 3))
+        fake.settle()
+        #expect(fake.frame.origin == CGPoint(x: 12, y: s.maxY - 180 - 12))
+    }
+
+    @Test func onlyAWindowInACornerIsMeasuredAndOnlyWithThePermission() {
+        let fake = Fake()
+        let mover = mover(fake)
+        fake.frame = CGRect(x: 500, y: 300, width: 320, height: 180)
+        mover.measure()
+        #expect(mover.insets.isEmpty)
+        fake.trusted = false
+        fake.frame = Self.bottomRight
+        let lookups = fake.lookups
+        mover.measure()
+        #expect(mover.insets.isEmpty && fake.lookups == lookups && fake.prompts == 0)
+        #expect(PiPMover.cornerInsets(CGRect(x: 30, y: 45, width: 320, height: 180), in: Self.screen)?.corner == "topLeft")
+    }
+
+    @Test func theCornerIsOnTheWindowsOwnScreen() {
         // A second display to the left of the main one and lower down, in the top-left space.
         let second = CGRect(x: -1920, y: 200, width: 1920, height: 1055)
         let fake = Fake()

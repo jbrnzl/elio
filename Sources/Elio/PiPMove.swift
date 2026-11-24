@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import QuartzCore
 
 // The floating window is PIPAgent's: two fingers over it reach Elio only through a global monitor,
 // and only the Accessibility API can move another app's window. It follows the fingers on a rubber band, then snaps to a corner.
@@ -7,16 +8,18 @@ import ApplicationServices
 final class PiPMover {
     static let shared = PiPMover()
     static let promptedKey = "pipMovePrompted"
+    static let insetsKey = "pipCornerInsets"
     nonisolated static let defaultMargin: CGFloat = 16
     nonisolated static let cornerSlack: CGFloat = 64
     nonisolated static let stretch: CGFloat = 90
     nonisolated static let flickSpeed: CGFloat = 600
+    nonisolated static let snapDuration: TimeInterval = 0.32
 
     struct Access {
         var trusted: () -> Bool
         var window: (CGPoint) -> AnyObject?
+        var pipWindow: () -> AnyObject?
         var frame: (AnyObject) -> CGRect?
-        var setOrigin: (AnyObject, CGPoint) -> Void
         var bounds: (CGRect) -> CGRect?
     }
 
@@ -29,28 +32,47 @@ final class PiPMover {
         var shown: CGPoint
     }
 
+    private struct Snap {
+        let window: AnyObject
+        let from: CGPoint
+        let to: CGPoint
+        let size: CGSize
+        let bounds: CGRect
+        let start: TimeInterval
+    }
+
     var access = Access.system
     // macOS shows its own prompt above every app: while a video floats, Elio is usually out of sight.
     var prompt: () -> Void = { PiPMover.askForPermission() }
-    var nextFrame: (@escaping @MainActor () -> Void) -> Void = { step in
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0 / 60) { MainActor.assumeIsolated(step) }
+    // Off the main thread, and only the latest position: a slow Accessibility call never holds the next one back.
+    var send: (AnyObject, CGPoint) -> Void = { PiPMover.positions.send($0, $1) }
+    var nextFrame: (@escaping @MainActor () -> Void) -> Void = { FrameClock.shared.next($0) }
+    var now: () -> TimeInterval = { CACurrentMediaTime() }
+    var later: (TimeInterval, @escaping @MainActor () -> Void) -> Void = { delay, work in
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { MainActor.assumeIsolated(work) }
     }
     var defaults = UserDefaults.standard
     private var gesture: Gesture?
-    private var queue: [CGPoint] = []
-    private var queueWindow: AnyObject?
-    private var ticking = false
-    private var monitor: Any?
+    private var snap: Snap?
+    private var waiting = false
+    private var dragging = false
+    private var monitors: [Any] = []
 
-    // Only while a video floats: Elio has no business with your scrolls otherwise.
+    nonisolated static let positions = LatestPosition(perform: PiPMover.setPosition)
+
+    // Only while a video floats: Elio has no business with your scrolls and clicks otherwise.
     func watch(_ on: Bool) {
-        if !on, let monitor {
-            NSEvent.removeMonitor(monitor)
-            self.monitor = nil
+        if !on {
+            monitors.forEach(NSEvent.removeMonitor)
+            monitors = []
             gesture = nil
+            snap = nil
+            return
         }
-        guard on, monitor == nil else { return }
-        monitor = NSEvent.addGlobalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+        guard monitors.isEmpty else { return }
+        // macOS has just put the new floating window in a corner of its own choosing.
+        later(1) { [weak self] in self?.measure() }
+        let scrolls = NSEvent.addGlobalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
             guard event.hasPreciseScrollingDeltas else { return }
             let point = NSEvent.mouseLocation
             let phase = event.phase, momentum = event.momentumPhase, time = event.timestamp
@@ -61,6 +83,19 @@ final class PiPMover {
                              overPiP: { PictureInPicture.owner(under: point) == PictureInPicture.agent })
             }
         }
+        // A mouse drag ends with macOS snapping the window to a corner: that is where a swipe should land too.
+        let clicks = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp]) { [weak self] event in
+            let down = event.type == .leftMouseDown
+            let point = NSEvent.mouseLocation
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if down { self.dragging = PictureInPicture.owner(under: point) == PictureInPicture.agent; return }
+                guard self.dragging else { return }
+                self.dragging = false
+                self.later(0.8) { [weak self] in self?.measure() }
+            }
+        }
+        monitors = [scrolls, clicks].compactMap { $0 }
     }
 
     // Points in the Accessibility API's space: from the top left of the main display, y going down.
@@ -92,18 +127,26 @@ final class PiPMover {
         clamp(CGPoint(x: start.minX + rubber(travel.dx), y: start.minY + rubber(travel.dy)), size: start.size, in: bounds)
     }
 
+    // The corner a window sits in, and its distance to the two edges there.
+    nonisolated static func cornerInsets(_ frame: CGRect, in bounds: CGRect) -> (corner: String, inset: CGSize)? {
+        let left = frame.midX < bounds.midX, top = frame.midY < bounds.midY
+        let x = left ? frame.minX - bounds.minX : bounds.maxX - frame.maxX
+        let y = top ? frame.minY - bounds.minY : bounds.maxY - frame.maxY
+        guard (0...cornerSlack).contains(x), (0...cornerSlack).contains(y) else { return nil }
+        return (corner(left: left, top: top), CGSize(width: x, height: y))
+    }
+
+    nonisolated static func corner(left: Bool, top: Bool) -> String { (top ? "top" : "bottom") + (left ? "Left" : "Right") }
+
     // A flick along an axis throws the window to that side; otherwise it lands on the side the fingers took it to,
-    // so a small slow drag falls back. A window that was in a corner keeps its distance to the edges.
-    nonisolated static func corner(start: CGRect, in bounds: CGRect, travel: CGVector, velocity: CGVector) -> CGPoint {
+    // so a small slow drag falls back. It lands where macOS itself puts the window in that corner.
+    nonisolated static func corner(start: CGRect, in bounds: CGRect, travel: CGVector, velocity: CGVector, insets: [String: CGSize]) -> CGPoint {
         let vx = abs(velocity.dx), vy = abs(velocity.dy)
         let left = vx >= flickSpeed && vx * 2 >= vy ? velocity.dx < 0 : start.midX + travel.dx < bounds.midX
         let top = vy >= flickSpeed && vy * 2 >= vx ? velocity.dy < 0 : start.midY + travel.dy < bounds.midY
-        let insetX = start.midX < bounds.midX ? start.minX - bounds.minX : bounds.maxX - start.maxX
-        let insetY = start.midY < bounds.midY ? start.minY - bounds.minY : bounds.maxY - start.maxY
-        let inCorner = (0...cornerSlack).contains(insetX) && (0...cornerSlack).contains(insetY)
-        let marginX = inCorner ? insetX : defaultMargin, marginY = inCorner ? insetY : defaultMargin
-        let x = left ? bounds.minX + marginX : bounds.maxX - start.width - marginX
-        let y = top ? bounds.minY + marginY : bounds.maxY - start.height - marginY
+        let inset = insets[corner(left: left, top: top)] ?? insets.values.first ?? CGSize(width: defaultMargin, height: defaultMargin)
+        let x = left ? bounds.minX + inset.width : bounds.maxX - start.width - inset.width
+        let y = top ? bounds.minY + inset.height : bounds.maxY - start.height - inset.height
         return clamp(CGPoint(x: x, y: y), size: start.size, in: bounds)
     }
 
@@ -115,14 +158,23 @@ final class PiPMover {
         return CGVector(dx: (last.travel.dx - first.travel.dx) / dt, dy: (last.travel.dy - first.travel.dy) / dt)
     }
 
-    // A snap: fast out, a short overshoot kept on screen, then the corner. One point per display frame.
-    nonisolated static func snap(from: CGPoint, to: CGPoint, size: CGSize, in bounds: CGRect, frames: Int = 16) -> [CGPoint] {
-        (1...frames).map { i in
-            guard i < frames else { return to }
-            let t = Double(i) / Double(frames) - 1, e = 1 + 2.2 * t * t * t + 1.2 * t * t
-            let point = CGPoint(x: (from.x + (to.x - from.x) * e).rounded(), y: (from.y + (to.y - from.y) * e).rounded())
-            return clamp(point, size: size, in: bounds)
-        }
+    // Fast out, a short overshoot, then rest: by elapsed time, so a late frame catches up instead of stretching the move.
+    nonisolated static func snapPoint(from: CGPoint, to: CGPoint, progress: Double, size: CGSize, in bounds: CGRect) -> CGPoint {
+        guard progress < 1 else { return to }
+        let t = max(0, progress) - 1, e = 1 + 2.2 * t * t * t + 1.2 * t * t
+        return clamp(CGPoint(x: (from.x + (to.x - from.x) * e).rounded(), y: (from.y + (to.y - from.y) * e).rounded()), size: size, in: bounds)
+    }
+
+    var insets: [String: CGSize] {
+        (defaults.dictionary(forKey: Self.insetsKey) as? [String: [Double]] ?? [:]).compactMapValues { $0.count == 2 ? CGSize(width: $0[0], height: $0[1]) : nil }
+    }
+
+    func measure() {
+        guard access.trusted(), let window = access.pipWindow(), let frame = access.frame(window), let bounds = access.bounds(frame),
+              let found = Self.cornerInsets(frame, in: bounds) else { return }
+        var stored = defaults.dictionary(forKey: Self.insetsKey) as? [String: [Double]] ?? [:]
+        stored[found.corner] = [found.inset.width, found.inset.height]
+        defaults.set(stored, forKey: Self.insetsKey)
     }
 
     func scroll(phase: NSEvent.Phase, momentum: NSEvent.Phase, delta: CGVector, inverted: Bool, at point: CGPoint,
@@ -132,8 +184,10 @@ final class PiPMover {
             gesture = nil
             guard isOver() else { return }
             guard access.trusted() else { return promptOnce() }
-            queue = []
-            guard let window = access.window(point), let frame = access.frame(window), let bounds = access.bounds(frame) else { return }
+            let caught = snap.map { Self.snapPoint(from: $0.from, to: $0.to, progress: (now() - $0.start) / Self.snapDuration, size: $0.size, in: $0.bounds) }
+            snap = nil
+            guard let window = access.window(point), var frame = access.frame(window), let bounds = access.bounds(frame) else { return }
+            if let caught { frame.origin = caught }
             gesture = Gesture(window: window, start: frame, bounds: bounds, samples: [(time, .zero)], shown: frame.origin)
             return
         }
@@ -143,31 +197,32 @@ final class PiPMover {
             gesture.travel.dx += move.dx
             gesture.travel.dy += move.dy
             gesture.samples = gesture.samples.filter { time - $0.time <= 0.2 } + [(time, gesture.travel)]
-            gesture.shown = Self.followed(gesture.start, travel: gesture.travel, in: gesture.bounds)
+            let shown = Self.followed(gesture.start, travel: gesture.travel, in: gesture.bounds)
+            if shown != gesture.shown { send(gesture.window, shown) }
+            gesture.shown = shown
             self.gesture = gesture
-            play([gesture.shown], on: gesture.window)
             return
         }
         self.gesture = nil
         let target = phase.contains(.ended)
-            ? Self.corner(start: gesture.start, in: gesture.bounds, travel: gesture.travel, velocity: Self.velocity(gesture.samples, at: time))
+            ? Self.corner(start: gesture.start, in: gesture.bounds, travel: gesture.travel,
+                          velocity: Self.velocity(gesture.samples, at: time), insets: insets)
             : gesture.start.origin
-        play(Self.snap(from: gesture.shown, to: target, size: gesture.start.size, in: gesture.bounds), on: gesture.window)
+        snap = Snap(window: gesture.window, from: gesture.shown, to: target, size: gesture.start.size, bounds: gesture.bounds, start: now())
+        frame()
     }
 
-    // Moves wait for the next display frame, and only the latest wish counts: a new gesture drops the rest of a snap.
-    private func play(_ points: [CGPoint], on window: AnyObject) {
-        queue = points
-        queueWindow = window
-        guard !ticking else { return }
-        ticking = true
-        nextFrame { [weak self] in self?.tick() }
-    }
-
-    private func tick() {
-        guard !queue.isEmpty, let window = queueWindow else { ticking = false; return }
-        access.setOrigin(window, queue.removeFirst())
-        nextFrame { [weak self] in self?.tick() }
+    private func frame() {
+        guard !waiting, snap != nil else { return }
+        waiting = true
+        nextFrame { [weak self] in
+            guard let self else { return }
+            self.waiting = false
+            guard let snap = self.snap else { return }
+            let progress = (self.now() - snap.start) / Self.snapDuration
+            self.send(snap.window, Self.snapPoint(from: snap.from, to: snap.to, progress: progress, size: snap.size, in: snap.bounds))
+            if progress >= 1 { self.snap = nil } else { self.frame() }
+        }
     }
 
     private func promptOnce() {
@@ -178,6 +233,96 @@ final class PiPMover {
 
     static func askForPermission() {
         _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
+    }
+
+    // Started with ELIO_PIP_TRACE=1, Elio writes how long each move takes and how far apart they are to pip-move.log.
+    nonisolated static let trace = ProcessInfo.processInfo.environment["ELIO_PIP_TRACE"] == "1"
+        ? URL.libraryDirectory.appending(path: "Logs/\(AppFolder.url.lastPathComponent)/pip-move.log") : nil
+
+    nonisolated static func setPosition(_ window: AnyObject, _ origin: CGPoint) {
+        var point = origin
+        guard let value = AXValueCreate(.cgPoint, &point) else { return }
+        let start = CACurrentMediaTime()
+        let result = AXUIElementSetAttributeValue(window as! AXUIElement, kAXPositionAttribute as CFString, value)
+        guard let trace else { return }
+        positions.log(trace, start: start, end: CACurrentMediaTime(), origin: origin, result: result.rawValue)
+    }
+}
+
+// Keeps the latest position for a serial queue: positions asked while one is being set replace each other.
+final class LatestPosition: @unchecked Sendable {
+    private let lock = NSLock()
+    private var pending: (window: AnyObject, origin: CGPoint)?
+    private var busy = false
+    private var lastStart: CFTimeInterval = 0
+    private let queue: DispatchQueue
+    private let perform: @Sendable (AnyObject, CGPoint) -> Void
+
+    init(queue: DispatchQueue = DispatchQueue(label: "elio.pip-move", qos: .userInteractive), perform: @escaping @Sendable (AnyObject, CGPoint) -> Void) {
+        self.queue = queue
+        self.perform = perform
+    }
+
+    func send(_ window: AnyObject, _ origin: CGPoint) {
+        lock.lock()
+        pending = (window, origin)
+        let start = !busy
+        busy = true
+        lock.unlock()
+        if start { queue.async { self.drain() } }
+    }
+
+    private func drain() {
+        while true {
+            lock.lock()
+            guard let job = pending else { busy = false; lock.unlock(); return }
+            pending = nil
+            lock.unlock()
+            perform(job.window, job.origin)
+        }
+    }
+
+    func log(_ file: URL, start: CFTimeInterval, end: CFTimeInterval, origin: CGPoint, result: Int32) {
+        let gap = lastStart > 0 ? (start - lastStart) * 1000 : 0
+        lastStart = start
+        let line = String(format: "%.3f set %.1f ms, %.1f ms since the previous one, to %.0f,%.0f%@\n",
+                          start, (end - start) * 1000, gap, origin.x, origin.y, result == 0 ? "" : " error \(result)")
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if let handle = try? FileHandle(forWritingTo: file) {
+            handle.seekToEndOfFile()
+            handle.write(Data(line.utf8))
+            try? handle.close()
+        } else {
+            try? Data(line.utf8).write(to: file)
+        }
+    }
+}
+
+// One callback per refresh of the main display, paused when nothing waits.
+@MainActor
+final class FrameClock: NSObject {
+    static let shared = FrameClock()
+    private var waiting: [@MainActor () -> Void] = []
+    private var link: CADisplayLink?
+
+    func next(_ work: @escaping @MainActor () -> Void) {
+        waiting.append(work)
+        if link == nil, let screen = NSScreen.main ?? NSScreen.screens.first {
+            link = screen.displayLink(target: self, selector: #selector(step))
+            link?.add(to: .main, forMode: .common)
+        }
+        guard let link else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0 / 60) { MainActor.assumeIsolated { self.step() } }
+            return
+        }
+        link.isPaused = false
+    }
+
+    @objc private func step() {
+        let work = waiting
+        waiting = []
+        if waiting.isEmpty { link?.isPaused = true }
+        work.forEach { $0() }
     }
 }
 
@@ -191,12 +336,13 @@ extension PiPMover.Access {
                   let list = windows as? [AXUIElement] else { return nil }
             return list.first { axFrame($0)?.contains(point) == true }
         },
-        frame: { axFrame($0 as! AXUIElement) },
-        setOrigin: { window, origin in
-            var point = origin
-            guard let value = AXValueCreate(.cgPoint, &point) else { return }
-            AXUIElementSetAttributeValue(window as! AXUIElement, kAXPositionAttribute as CFString, value)
+        pipWindow: {
+            guard let pid = NSRunningApplication.runningApplications(withBundleIdentifier: PictureInPicture.agent).first?.processIdentifier else { return nil }
+            var windows: CFTypeRef?
+            guard AXUIElementCopyAttributeValue(AXUIElementCreateApplication(pid), kAXWindowsAttribute as CFString, &windows) == .success else { return nil }
+            return (windows as? [AXUIElement])?.first
         },
+        frame: { axFrame($0 as! AXUIElement) },
         bounds: { frame in
             let mainHeight = NSScreen.screens.first?.frame.height ?? 0
             let center = CGPoint(x: frame.midX, y: frame.midY)
