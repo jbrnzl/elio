@@ -115,7 +115,7 @@ struct GeneralSettings: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     if moveAllowed {
-                        Text("Glisse deux doigts sur la vidéo flottante pour la déplacer.")
+                        Text("Balaie deux doigts sur la vidéo flottante pour l’envoyer dans un coin.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     } else {

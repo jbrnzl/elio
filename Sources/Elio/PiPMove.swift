@@ -2,12 +2,14 @@ import AppKit
 import ApplicationServices
 
 // The floating window is PIPAgent's: two fingers over it reach Elio only through a global monitor,
-// and only the Accessibility API can move another app's window.
+// and only the Accessibility API can move another app's window. A swipe sends it to a corner of its screen.
 @MainActor
 final class PiPMover {
     static let shared = PiPMover()
-    static let offeredKey = "pipMoveOffered"
-    static let reason = "Pour déplacer la vidéo flottante à deux doigts, Elio a besoin de l’accès Accessibilité dans les Réglages Système."
+    static let promptedKey = "pipMovePrompted"
+    nonisolated static let threshold: CGFloat = 40
+    nonisolated static let defaultMargin: CGFloat = 16
+    nonisolated static let cornerSlack: CGFloat = 64
 
     struct Access {
         var trusted: () -> Bool
@@ -18,10 +20,13 @@ final class PiPMover {
     }
 
     var access = Access.system
-    var offer: () -> Void = { PiPMover.offerInFrontWindow() }
+    // macOS shows its own prompt above every app: while a video floats, Elio is usually out of sight.
+    var prompt: () -> Void = { PiPMover.askForPermission() }
+    var run: ([CGPoint], @escaping (CGPoint) -> Void) -> Task<Void, Never>? = { PiPMover.animate($0, $1) }
     var defaults = UserDefaults.standard
-    private var target: (window: AnyObject, frame: CGRect)?
-    private var overPiP = false
+    private var start: CGPoint?
+    private var total = CGVector.zero
+    private var animation: Task<Void, Never>?
     private var monitor: Any?
 
     // Only while a video floats: Elio has no business with your scrolls otherwise.
@@ -29,8 +34,7 @@ final class PiPMover {
         if !on, let monitor {
             NSEvent.removeMonitor(monitor)
             self.monitor = nil
-            target = nil
-            overPiP = false
+            start = nil
         }
         guard on, monitor == nil else { return }
         monitor = NSEvent.addGlobalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
@@ -60,49 +64,77 @@ final class PiPMover {
         inverted ? delta : CGVector(dx: -delta.dx, dy: -delta.dy)
     }
 
-    nonisolated static func moved(_ frame: CGRect, by move: CGVector, within bounds: CGRect?) -> CGRect {
-        var next = frame.offsetBy(dx: move.dx, dy: move.dy)
-        guard let bounds else { return next }
-        next.origin.x = max(bounds.minX, min(next.minX, bounds.maxX - next.width))
-        next.origin.y = max(bounds.minY, min(next.minY, bounds.maxY - next.height))
-        return next
+    // The corner a swipe sends the window to: each axis the swipe clearly goes along picks its side, the other keeps the current one.
+    // A window already in a corner keeps its distance to the edges; elsewhere it takes the default margin.
+    nonisolated static func corner(of frame: CGRect, in bounds: CGRect, swipe: CGVector) -> CGPoint? {
+        let ax = abs(swipe.dx), ay = abs(swipe.dy)
+        let horizontal = ax >= threshold && ax * 2 >= ay
+        let vertical = ay >= threshold && ay * 2 >= ax
+        guard horizontal || vertical else { return nil }
+        let left = horizontal ? swipe.dx < 0 : frame.midX < bounds.midX
+        let top = vertical ? swipe.dy < 0 : frame.midY < bounds.midY
+        let insetX = frame.midX < bounds.midX ? frame.minX - bounds.minX : bounds.maxX - frame.maxX
+        let insetY = frame.midY < bounds.midY ? frame.minY - bounds.minY : bounds.maxY - frame.maxY
+        let inCorner = (0...cornerSlack).contains(insetX) && (0...cornerSlack).contains(insetY)
+        let marginX = inCorner ? insetX : defaultMargin, marginY = inCorner ? insetY : defaultMargin
+        let x = left ? bounds.minX + marginX : bounds.maxX - frame.width - marginX
+        let y = top ? bounds.minY + marginY : bounds.maxY - frame.height - marginY
+        let target = CGPoint(x: max(bounds.minX, x), y: max(bounds.minY, y))
+        return target == frame.origin ? nil : target
+    }
+
+    // Eases out, like the window settling into its corner.
+    nonisolated static func path(from: CGPoint, to: CGPoint, steps: Int = 12) -> [CGPoint] {
+        (1...steps).map { i in
+            guard i < steps else { return to }
+            let t = Double(i) / Double(steps), e = 1 - pow(1 - t, 3)
+            return CGPoint(x: (from.x + (to.x - from.x) * e).rounded(), y: (from.y + (to.y - from.y) * e).rounded())
+        }
     }
 
     func scroll(phase: NSEvent.Phase, momentum: NSEvent.Phase, delta: CGVector, inverted: Bool, at point: CGPoint, overPiP isOver: () -> Bool) {
         guard momentum.isEmpty, !phase.isEmpty else { return }
         if phase.contains(.began) {
-            target = nil
-            overPiP = isOver()
-            guard overPiP else { return }
-            guard access.trusted() else { return offerOnce() }
-            if let window = access.window(point), let frame = access.frame(window) { target = (window, frame) }
+            start = nil
+            total = .zero
+            guard isOver() else { return }
+            guard access.trusted() else { return promptOnce() }
+            start = point
             return
         }
-        if phase.contains(.ended) || phase.contains(.cancelled) {
-            target = nil
-            overPiP = false
+        guard let start else { return }
+        if phase.contains(.changed) {
+            let move = Self.fingerMove(delta, inverted: inverted)
+            total.dx += move.dx
+            total.dy += move.dy
             return
         }
-        guard phase.contains(.changed), overPiP, let target else { return }
-        let next = Self.moved(target.frame, by: Self.fingerMove(delta, inverted: inverted), within: access.bounds(target.frame))
-        guard next.origin != target.frame.origin else { return }
-        access.setOrigin(target.window, next.origin)
-        self.target = (target.window, next)
+        self.start = nil
+        guard phase.contains(.ended), let window = access.window(start), let frame = access.frame(window),
+              let bounds = access.bounds(frame), let target = Self.corner(of: frame, in: bounds, swipe: total) else { return }
+        animation?.cancel()
+        let setOrigin = access.setOrigin
+        animation = run(Self.path(from: frame.origin, to: target)) { setOrigin(window, $0) }
     }
 
-    private func offerOnce() {
-        guard !defaults.bool(forKey: Self.offeredKey) else { return }
-        defaults.set(true, forKey: Self.offeredKey)
-        offer()
+    private func promptOnce() {
+        guard !defaults.bool(forKey: Self.promptedKey) else { return }
+        defaults.set(true, forKey: Self.promptedKey)
+        prompt()
     }
 
     static func askForPermission() {
         _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
     }
 
-    static func offerInFrontWindow() {
-        PictureInPicture.shared.libraries.allObjects.first?.frontWindow?
-            .showToast(reason, actionTitle: "Autoriser", for: .seconds(10)) { askForPermission() }
+    static func animate(_ points: [CGPoint], _ step: @escaping (CGPoint) -> Void) -> Task<Void, Never>? {
+        Task { @MainActor in
+            for point in points {
+                guard !Task.isCancelled else { return }
+                step(point)
+                try? await Task.sleep(for: .milliseconds(16))
+            }
+        }
     }
 }
 
