@@ -236,6 +236,83 @@ struct PictureInPictureTests {
 
     private static let pauseAll = "document.querySelectorAll('video').forEach(v => v.pause()); document.getElementById('frame').contentDocument.getElementById('inner').pause(); 1"
 
+    // A player's iframe holds the floating video; the main frame has none.
+    @Test func backToThePageAsksTheFrameTheVideoFloatsIn() async throws {
+        let (store, video, there) = storeWithFilInOtherSpace()
+        let (pip, webView, window, forward) = pipFor(store, video)
+        let delegate = PageLoad()
+        webView.navigationDelegate = delegate
+        webView.loadHTMLString("""
+        <!doctype html><body style="margin:0">
+        <iframe id="player" width="700" height="420" srcdoc="<video id='v' muted playsinline width='640' height='360'></video><script>const c=document.createElement('canvas');c.width=64;c.height=36;const g=c.getContext('2d');setInterval(()=>{g.fillRect(0,0,64,36)},50);const v=document.getElementById('v');v.srcObject=c.captureStream(20);v.play();</script>"></iframe>
+        """, baseURL: URL(string: "https://elio.test/"))
+        await delegate.wait()
+        await settle { pip.isPlaying(webView) }
+        let inner = try #require(pip.frames[ObjectIdentifier(webView)]?.values.first { !$0.info.isMainFrame })
+        _ = try await webView.evaluateJavaScript("""
+            (() => { const v = document.getElementById('v'); Object.defineProperty(v, 'webkitPresentationMode', { get: () => 'picture-in-picture' });
+              document.dispatchEvent(new Event('webkitpresentationmodechanged')); return 1; })()
+            """, in: inner.info, contentWorld: PictureInPicture.world)
+        await settle { pip.isActive(webView) }
+        pip.mayReturnToInline(webView)
+        await settle { store.activeID == video.id }
+        #expect(store.activeID == video.id && store.activeSpaceID == there.id)
+        #expect(forward() == 1)
+        _ = window
+    }
+
+    // Clicking « back to the page » twice quickly is also a double click on PIPAgent's window.
+    @Test func aDoubleClickWhileWebKitBringsTheVideoBackLeavesItToWebKit() async throws {
+        let (store, video, _) = storeWithFilInOtherSpace()
+        let (pip, webView, window, forward) = pipFor(store, video)
+        await load(webView)
+        try await fakePiP(webView, mode: "picture-in-picture")
+        await settle { pip.isActive(webView) }
+        var settled: [@MainActor () -> Void] = []
+        pip.settle = { settled.append($0) }
+        var checks: [@MainActor () -> Void] = []
+        pip.later = { _, work in checks.append(work) }
+        pip.mayReturnToInline(webView)
+        await settle { forward() == 1 }
+        #expect(!pip.handleClick(count: 2, owner: PictureInPicture.agent))
+        #expect(settled.isEmpty)
+        try? await Task.sleep(for: .milliseconds(300))
+        let exits = try await webView.evaluateJavaScript("window.elioExits", in: nil, contentWorld: PictureInPicture.world)
+        #expect(exits as? Int == 0 && forward() == 1)
+        // Two seconds on, a double click is one again.
+        pip.clock = { Date().addingTimeInterval(3) }
+        #expect(pip.handleClick(count: 2, owner: PictureInPicture.agent))
+        _ = (window, store)
+    }
+
+    // If WebKit lost the request, the page would show neither the video nor the floating window: Elio sends it back itself.
+    @Test func aVideoStillFloatingAfterGoingBackIsSentBack() async throws {
+        let (store, video, _) = storeWithFilInOtherSpace()
+        let (pip, webView, window, forward) = pipFor(store, video)
+        await load(webView)
+        try await fakePiP(webView, mode: "picture-in-picture")
+        await settle { pip.isActive(webView) }
+        var checks: [@MainActor () -> Void] = []
+        pip.later = { _, work in checks.append(work) }
+        pip.windowShows = { _ in true }
+        pip.mayReturnToInline(webView)
+        await settle { forward() == 1 && !checks.isEmpty }
+        checks.forEach { $0() }
+        try? await Task.sleep(for: .milliseconds(300))
+        let exits = try await webView.evaluateJavaScript("window.elioExits", in: nil, contentWorld: PictureInPicture.world)
+        #expect(exits as? Int == 1)
+        // Once back, nothing more is sent.
+        try await fakePiP(webView, mode: "inline")
+        await settle { !pip.isActive(webView) }
+        pip.mayReturnToInline(webView)
+        await settle { checks.count == 2 }
+        checks.last?()
+        try? await Task.sleep(for: .milliseconds(300))
+        let after = try await webView.evaluateJavaScript("window.elioExits", in: nil, contentWorld: PictureInPicture.world)
+        #expect(after as? Int == 1)
+        _ = (window, store)
+    }
+
     @Test func theCloseButtonPausesSoTheFilStaysPut() async throws {
         let (store, video, _) = storeWithFilInOtherSpace()
         let before = store.activeID

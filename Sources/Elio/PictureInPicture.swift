@@ -34,6 +34,11 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
     @ObservationIgnored private var automatic: Set<ObjectIdentifier> = []
     @ObservationIgnored private var doubleClicks: Any?
     @ObservationIgnored private var restoring: Set<ObjectIdentifier> = []
+    @ObservationIgnored private var returning: [ObjectIdentifier: Date] = [:]
+    @ObservationIgnored var clock: () -> Date = { Date() }
+    @ObservationIgnored var later: (TimeInterval, @escaping @MainActor () -> Void) -> Void = { delay, work in
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { MainActor.assumeIsolated(work) }
+    }
     @ObservationIgnored private(set) var refloat: Set<ObjectIdentifier> = []
     @ObservationIgnored private var latestEntry = 0.0
 
@@ -94,7 +99,10 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
 
     func handleClick(count: Int, owner: String?) -> Bool {
         guard Self.opensPage(clicks: count, owner: owner) else { return false }
-        let webViews = active.subtracting(restoring).compactMap { id in frames[id]?.values.lazy.compactMap(\.info.webView).first }
+        // Clicking « back to the page » twice is a double click too: WebKit is already bringing that video back, a second exit would cross it.
+        let returning = Set(self.returning.filter { clock().timeIntervalSince($0.value) < 2 }.keys)
+        let webViews = active.subtracting(restoring).subtracting(returning).compactMap { id in frames[id]?.values.lazy.compactMap(\.info.webView).first }
+        PiPMover.note("double click on the PiP: \(webViews.isEmpty ? (returning.isEmpty ? "nothing floats" : "left to WebKit, already returning") : "back to the page")")
         webViews.forEach(restore)
         return !webViews.isEmpty
     }
@@ -103,6 +111,7 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
     func restore(_ webView: WKWebView) {
         let id = ObjectIdentifier(webView)
         guard active.contains(id), restoring.insert(id).inserted else { return }
+        PiPMover.note("double click: back to \(Self.describe(webView)), then out of picture in picture once the window has moved")
         returnToPage(of: webView)
         settle { [weak self, weak webView] in
             if let self, let webView, self.restoring.contains(ObjectIdentifier(webView)) { self.exit(webView) }
@@ -144,6 +153,7 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
     }
 
     func exit(_ webView: WKWebView) {
+        if isActive(webView) { PiPMover.note("Elio takes \(Self.describe(webView)) out of picture in picture") }
         for frame in (frames[ObjectIdentifier(webView)] ?? [:]).values {
             webView.evaluateJavaScript("elioPiP(false)", in: frame.info, in: Self.world)
         }
@@ -156,6 +166,7 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
         active.remove(id)
         automatic.remove(id)
         restoring.remove(id)
+        returning[id] = nil
         refloat.remove(id)
     }
 
@@ -222,6 +233,7 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
         let now: Set<ObjectIdentifier> = floating.map { [$0] } ?? []
         if refloat.contains(id), !now.contains(id) { refloatIfAway(webView) }
         guard now != active else { return }
+        PiPMover.note("floating: \(floating.flatMap { id in frames[id]?.values.lazy.compactMap(\.info.webView).first }.map(Self.describe) ?? "nothing")")
         refloat.subtract(now)
         let left = active.subtracting(now)
         active = now
@@ -229,6 +241,7 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
         automatic.subtract(left)
         let wasRestoring = restoring.contains(id)
         restoring.subtract(left)
+        for gone in left { returning[gone] = nil }
         guard left.contains(id), floating == nil, !wasRestoring else { return }
         // A player that pauses, or moves on to the next episode, takes its video out of picture in picture:
         // while you are still away, the video floats again as soon as it plays with sound.
@@ -264,17 +277,42 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
 
     // WebKit asks before the video flies back into a page that is not on screen, and only lets it fly once the page shows.
     // « Back to the page » leaves the video as it was; the close button pauses it first, so it leaves the fil alone.
-    // A video paused more than a second ago was paused before the click.
+    // A video paused more than half a second ago was paused before the click.
+    // The floating video may live in a frame of its own, a player's iframe: that frame is the one to ask.
     func mayReturnToInline(_ webView: WKWebView) {
-        webView.evaluateJavaScript("elioPiPGoesBack()", in: nil, in: Self.world) { [weak self] result in
-            if case .success(let back) = result, back as? Bool == true { self?.returnToPage(of: webView) }
+        let id = ObjectIdentifier(webView)
+        returning[id] = clock()
+        let frame = frames[id]?.values.first(where: \.inPiP)?.info
+        PiPMover.note("WebKit asks to return \(Self.describe(webView)), floating in \(frame.map { $0.isMainFrame ? "the main frame" : "a subframe" } ?? "no known frame")")
+        webView.evaluateJavaScript("elioPiPGoesBack()", in: frame, in: Self.world) { [weak self] result in
+            guard let self else { return }
+            guard case .success(let back) = result, back as? Bool == true else {
+                return PiPMover.note("left in place: \((try? result.get()).map { "\($0)" } ?? "the frame did not answer"), taken as the close button")
+            }
+            self.returnToPage(of: webView)
+            self.makeSureItIsBack(webView)
         }
     }
 
+    // WebKit can lose the request when a second one crosses it: the page then shows neither the video nor the floating window.
+    func makeSureItIsBack(_ webView: WKWebView) {
+        later(1.5) { [weak self, weak webView] in
+            guard let self, let webView, self.isActive(webView), !self.isAway(webView) else { return }
+            PiPMover.note("still floating 1.5 s after going back to \(Self.describe(webView)): sent back by Elio")
+            self.exit(webView)
+        }
+    }
+
+    static func describe(_ webView: WKWebView) -> String { webView.url?.host() ?? "a page" }
+
     func returnToPage(of webView: WKWebView) {
         guard let library = libraries.allObjects.first(where: { $0.sessions.values.contains { $0.webView === webView } }),
-              let fil = library.sessions.first(where: { $0.value.webView === webView })?.key else { return }
-        if library.window(showing: fil) == nil { library.frontWindow?.activate(fil) }
+              let fil = library.sessions.first(where: { $0.value.webView === webView })?.key else {
+            return PiPMover.note("back to the page: no fil holds \(Self.describe(webView)) any more")
+        }
+        let shown = library.window(showing: fil) != nil
+        if !shown { library.frontWindow?.activate(fil) }
+        PiPMover.note("back to the page: \(shown ? "already in a window" : "shown in the front window"), bringing Elio forward")
         bringForward(library.window(showing: fil)?.window)
     }
 
@@ -343,7 +381,7 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
       const lastPlayed = new WeakMap();
       for (const e of ['timeupdate', 'pause'])
         document.addEventListener(e, (event) => { if (event.target instanceof HTMLVideoElement) lastPlayed.set(event.target, Date.now()); }, true);
-      const playedLately = v => Date.now() - (lastPlayed.get(v) || 0) < 1000;
+      const playedLately = (v, within = 1000) => Date.now() - (lastPlayed.get(v) || 0) < within;
       // A player may pause as its page goes out of sight, just before or as the video floats: the one you were watching plays on.
       const playOn = (v) => {
         const until = Date.now() + 1000;
@@ -390,7 +428,8 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
         return 'enter';
       };
       window.elioPiPBest = (sound) => { const [v] = best(sound); return v ? (v.id || 'video') : null; };
-      window.elioPiPGoesBack = () => { const v = current() || best()[0]; return !!(v && (!v.paused || !playedLately(v))); };
+      // The close button pauses a few milliseconds before WebKit asks; a player that paused on its own did so earlier.
+      window.elioPiPGoesBack = () => { const v = current() || best()[0]; return !!(v && (!v.paused || !playedLately(v, 500))); };
       report();
     })();
     """
