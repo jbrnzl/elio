@@ -125,9 +125,9 @@ private struct BarLeading: View {
                 store.sidebarPinned.toggle()
             }
             HStack(spacing: 0) {
-                BarButton(icon: "chevron.left", help: "Page précédente (⌘[)", bare: true) { session?.webView.goBack() }
+                BarButton(icon: "chevron.left", help: "Page précédente (⌘[)", bare: true) { session?.goBack(via: "bar button") }
                     .disabled(session?.canGoBack != true)
-                BarButton(icon: "chevron.right", help: "Page suivante (⌘])", bare: true) { session?.webView.goForward() }
+                BarButton(icon: "chevron.right", help: "Page suivante (⌘])", bare: true) { session?.goForward(via: "bar button") }
                     .disabled(session?.canGoForward != true)
             }
             .glassEffect(.regular.interactive(), in: .capsule)

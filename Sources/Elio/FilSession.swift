@@ -54,6 +54,10 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
     @ObservationIgnored weak var downloads: DownloadManager?
     @ObservationIgnored private var popups: [NSWindow] = []
     @ObservationIgnored private var observations: [NSKeyValueObservation] = []
+    @ObservationIgnored var scrolls: [String: Double] = [:]
+    @ObservationIgnored var backForwardTrigger: String?
+    @ObservationIgnored var arrivingBy: String?
+    @ObservationIgnored var pendingScroll: (url: String, y: Double?)?
 
     init(filID: UUID, configuration: WKWebViewConfiguration) {
         self.filID = filID
@@ -77,6 +81,7 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
             webView.observe(\.microphoneCaptureState) { [weak self] _, _ in MainActor.assumeIsolated { self?.syncCapture() } },
         ]
         MediaWatch.shared.register(self)
+        BackScroll.shared.register(self)
     }
 
     var hasOpenPopups: Bool { popups.contains(where: \.isVisible) }
@@ -150,6 +155,7 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        scrollBack()
         waking = false
         sync()
         onFinish?(self)
@@ -285,6 +291,10 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
         if handOffIfExternal(navigationAction.request.url, from: webView) { return .cancel }
+        if navigationAction.navigationType == .backForward, navigationAction.targetFrame?.isMainFrame == true {
+            arrivingBy = backForwardTrigger ?? "swipe, page or wake"
+            backForwardTrigger = nil
+        }
         if navigationAction.navigationType == .linkActivated,
            navigationAction.modifierFlags.isSuperset(of: [.command, .option]),
            let url = navigationAction.request.url {

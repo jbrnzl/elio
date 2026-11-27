@@ -206,9 +206,9 @@ struct SidebarView: View {
                 if store.barInSidebar {
                     HStack(spacing: 8) {
                         HStack(spacing: 0) {
-                            GlassButton(icon: "chevron.left", help: "Page précédente (⌘[)", plain: true) { store.navigatedSession?.webView.goBack() }
+                            GlassButton(icon: "chevron.left", help: "Page précédente (⌘[)", plain: true) { store.navigatedSession?.goBack(via: "sidebar button") }
                                 .disabled(store.navigatedSession?.canGoBack != true)
-                            GlassButton(icon: "chevron.right", help: "Page suivante (⌘])", plain: true) { store.navigatedSession?.webView.goForward() }
+                            GlassButton(icon: "chevron.right", help: "Page suivante (⌘])", plain: true) { store.navigatedSession?.goForward(via: "sidebar button") }
                                 .disabled(store.navigatedSession?.canGoForward != true)
                         }
                         .background(SidebarGlass(shape: .capsule))

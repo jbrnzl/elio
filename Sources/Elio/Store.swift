@@ -153,6 +153,11 @@ final class Store {
         get { library.wakeStates }
         set { library.wakeStates = newValue }
     }
+
+    var wakeScrolls: [UUID: [String: Double]] {
+        get { library.wakeScrolls }
+        set { library.wakeScrolls = newValue }
+    }
     private var sessionCookies: [UUID?: SessionCookies] {
         get { library.sessionCookies }
         set { library.sessionCookies = newValue }
@@ -418,6 +423,7 @@ final class Store {
         configuration.applicationNameForUserAgent = "Version/\(ProcessInfo.processInfo.operatingSystemVersion.majorVersion).0 Safari/605.1.15"
         LoginAssistant.shared.install(in: configuration.userContentController, saving: !isPrivate)
         MediaWatch.shared.install(in: configuration.userContentController)
+        BackScroll.shared.install(in: configuration.userContentController)
         ContentBlocker.shared.install(in: configuration.userContentController)
         LinkPolicy.install(in: configuration.userContentController)
         PictureInPicture.shared.install(in: configuration, store: self)
@@ -437,6 +443,7 @@ final class Store {
         awake.insert(id)
         sessions[id] = s
         let state = wakeStates.removeValue(forKey: id) ?? savedWakeState(id)
+        s.scrolls = wakeScrolls.removeValue(forKey: id) ?? savedScrolls(id) ?? [:]
         let cookies = sessionCookies[profile(of: id)]?.restored
         if let url = fils.first(where: { $0.id == id })?.currentURL {
             s.waking = snapshots[id] != nil

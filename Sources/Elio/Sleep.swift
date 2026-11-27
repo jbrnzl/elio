@@ -35,6 +35,7 @@ extension Store {
             fils[i].currentURL = url
         }
         wakeStates[id] = sessions[id]?.webView.interactionState
+        wakeScrolls[id] = sessions[id]?.scrolls
         writeWakeState(id)
         sessions[id] = nil
         awake.remove(id)
@@ -45,6 +46,7 @@ extension Store {
     private struct SavedWakeState: Codable {
         var url: URL
         var state: Data
+        var scrolls: [String: Double]?
     }
 
     private func wakeStateURL(_ id: UUID) -> URL {
@@ -58,21 +60,30 @@ extension Store {
     private func writeWakeState(_ id: UUID) {
         guard !isPrivate, let url = sessions[id]?.webView.url ?? fils.first(where: { $0.id == id })?.currentURL,
               let state = (sessions[id]?.webView.interactionState ?? wakeStates[id]) as? Data,
-              let data = try? PropertyListEncoder().encode(SavedWakeState(url: url, state: state)) else { return }
+              let data = try? PropertyListEncoder().encode(SavedWakeState(url: url, state: state, scrolls: sessions[id]?.scrolls ?? wakeScrolls[id])) else { return }
         try? FileManager.default.createDirectory(at: folder.appending(path: "wake"), withIntermediateDirectories: true)
         try? data.write(to: wakeStateURL(id), options: .atomic)
     }
 
     // Only a state taken at the page the fil last showed: after a crash it may be older than that.
     func savedWakeState(_ id: UUID) -> Any? {
+        saved(id)?.state
+    }
+
+    func savedScrolls(_ id: UUID) -> [String: Double]? {
+        saved(id)?.scrolls
+    }
+
+    private func saved(_ id: UUID) -> SavedWakeState? {
         guard !isPrivate, let url = fils.first(where: { $0.id == id })?.currentURL,
               let data = try? Data(contentsOf: wakeStateURL(id)),
               let saved = try? PropertyListDecoder().decode(SavedWakeState.self, from: data), saved.url == url else { return nil }
-        return saved.state
+        return saved
     }
 
     func forgetWakeState(_ id: UUID) {
         wakeStates[id] = nil
+        wakeScrolls[id] = nil
         try? FileManager.default.removeItem(at: wakeStateURL(id))
     }
 }

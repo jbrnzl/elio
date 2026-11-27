@@ -722,8 +722,8 @@ final class ExtensionTab: NSObject, WKWebExtensionTab {
     func reload(fromOrigin: Bool, for context: WKWebExtensionContext) async throws {
         if fromOrigin { session.webView.reloadFromOrigin() } else { session.webView.reload() }
     }
-    func goBack(for context: WKWebExtensionContext) async throws { session.webView.goBack() }
-    func goForward(for context: WKWebExtensionContext) async throws { session.webView.goForward() }
+    func goBack(for context: WKWebExtensionContext) async throws { session.goBack(via: "extension") }
+    func goForward(for context: WKWebExtensionContext) async throws { session.goForward(via: "extension") }
     func activate(for context: WKWebExtensionContext) async throws { extensions?.store?.select(session.filID) }
     func close(for context: WKWebExtensionContext) async throws { extensions?.store?.archive(session.filID) }
 }

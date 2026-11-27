@@ -292,9 +292,9 @@ struct ElioCommands: Commands {
                 Button("Frise du temps") { store.toggleFrise() }
                     .keyboardShortcut("y")
                 Divider()
-                Button("Précédent") { store.navigatedSession?.webView.goBack() }
+                Button("Précédent") { store.navigatedSession?.goBack(via: "menu or ⌘[") }
                     .keyboardShortcut("[")
-                Button("Suivant") { store.navigatedSession?.webView.goForward() }
+                Button("Suivant") { store.navigatedSession?.goForward(via: "menu or ⌘]") }
                     .keyboardShortcut("]")
                 Button("Recharger") { store.activeSession?.webView.reload() }
                     .keyboardShortcut("r")
