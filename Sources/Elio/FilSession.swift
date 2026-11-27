@@ -67,6 +67,9 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
         webView.uiDelegate = self
         webView.allowsBackForwardNavigationGestures = true
         webView.allowsMagnification = true
+        (webView as? PageWebView)?.onOpenLink = { [weak self] url, target in
+            target == .beside ? self?.onOpenBeside?(url) : self?.onOpenInNewFil?(url)
+        }
         observations = [
             webView.observe(\.url) { [weak self] _, _ in MainActor.assumeIsolated { self?.sync() } },
             webView.observe(\.estimatedProgress) { [weak self] _, _ in MainActor.assumeIsolated { self?.sync() } },
@@ -190,12 +193,12 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
         windowFeatures: WKWindowFeatures
     ) -> WKWebView? {
         if handOffIfExternal(navigationAction.request.url, from: webView) { return nil }
-        if navigationAction.modifierFlags.isSuperset(of: [.command, .option]), let url = navigationAction.request.url {
+        let fromMenu = (webView as? PageWebView)?.takeMenuTarget()
+        if navigationAction.modifierFlags.isSuperset(of: [.command, .option]) || fromMenu == .beside, let url = navigationAction.request.url {
             onOpenBeside?(url)
             return nil
         }
-        if navigationAction.modifierFlags.contains(.command) || (webView as? PageWebView)?.takeMenuNewFil() == true,
-           let url = navigationAction.request.url {
+        if navigationAction.modifierFlags.contains(.command) || fromMenu == .newFil, let url = navigationAction.request.url {
             onOpenInNewFil?(url)
             return nil
         }
@@ -354,7 +357,10 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
 final class PageWebView: WKWebView {
     static let newWindowItems: Set<String> = ["WKMenuItemIdentifierOpenLinkInNewWindow", "WKMenuItemIdentifierOpenImageInNewWindow",
                                               "WKMenuItemIdentifierOpenMediaInNewWindow", "WKMenuItemIdentifierOpenFrameInNewWindow"]
-    private var menuNewFilUntil: Date?
+    private var menuTarget: (target: LinkPolicy.Target, until: Date)?
+    var onOpenLink: (URL, LinkPolicy.Target) -> Void = { _, _ in }
+    // The link under the last right-click as the page sees it, for what WebKit does not take for a link.
+    var contextLink: (url: URL, at: Date)?
     // While the couche is open the page cannot take the keyboard back, even if it refocuses its own field.
     var refusesFocus: () -> Bool = { false }
     var onRefusedFocus: () -> Void = {}
@@ -403,12 +409,17 @@ final class PageWebView: WKWebView {
     // WebKit's own target reads the item's representedObject, so the original target and action are kept here instead.
     private var forwards: [ObjectIdentifier: (target: AnyObject?, action: Selector)] = [:]
 
+    static let openLinkItem = "WKMenuItemIdentifierOpenLinkInNewWindow"
+    static let newFilItem = "ElioOpenLinkInNewFil"
+    static let besideItem = "ElioOpenLinkBeside"
+
     // Elio has one window: WebKit's « new window » items open a new fil in the background instead, like ⌘-click.
     func adapt(_ menu: NSMenu) {
         forwards = [:]
+        defer { contextLink = nil }
         for item in menu.items where item.identifier.map({ Self.newWindowItems.contains($0.rawValue) }) == true {
             guard let action = item.action else { continue }
-            item.title = item.identifier?.rawValue == "WKMenuItemIdentifierOpenLinkInNewWindow" ? "Ouvrir le lien dans un nouveau fil"
+            item.title = item.identifier?.rawValue == Self.openLinkItem ? "Ouvrir le lien dans un nouveau fil"
                 : item.identifier?.rawValue == "WKMenuItemIdentifierOpenImageInNewWindow" ? "Ouvrir l’image dans un nouveau fil"
                 : item.identifier?.rawValue == "WKMenuItemIdentifierOpenMediaInNewWindow" ? "Ouvrir la vidéo dans un nouveau fil"
                 : "Ouvrir le cadre dans un nouveau fil"
@@ -416,17 +427,43 @@ final class PageWebView: WKWebView {
             item.target = self
             item.action = #selector(openInNewFilFromMenu(_:))
         }
+        if let link = menu.items.first(where: { $0.identifier?.rawValue == Self.openLinkItem }), let forward = forwards[ObjectIdentifier(link)] {
+            let beside = NSMenuItem(title: "Ouvrir le lien en vue partagée", action: #selector(openBesideFromMenu(_:)), keyEquivalent: "")
+            beside.identifier = NSUserInterfaceItemIdentifier(Self.besideItem)
+            beside.target = self
+            beside.tag = link.tag
+            beside.representedObject = link.representedObject
+            forwards[ObjectIdentifier(beside)] = forward
+            menu.insertItem(beside, at: menu.index(of: link) + 1)
+        } else if let link = contextLink, link.at.timeIntervalSinceNow > -2 {
+            for (title, id) in [("Ouvrir le lien dans un nouveau fil", Self.newFilItem), ("Ouvrir le lien en vue partagée", Self.besideItem)] {
+                let item = NSMenuItem(title: title, action: #selector(openFoundLink(_:)), keyEquivalent: "")
+                item.identifier = NSUserInterfaceItemIdentifier(id)
+                item.target = self
+                item.representedObject = link.url
+                menu.addItem(item)
+            }
+        }
     }
 
-    @objc func openInNewFilFromMenu(_ sender: NSMenuItem) {
+    @objc func openInNewFilFromMenu(_ sender: NSMenuItem) { forward(sender, as: .newFil) }
+
+    @objc func openBesideFromMenu(_ sender: NSMenuItem) { forward(sender, as: .beside) }
+
+    private func forward(_ sender: NSMenuItem, as target: LinkPolicy.Target) {
         guard let forward = forwards[ObjectIdentifier(sender)] else { return }
-        menuNewFilUntil = .now + 2
+        menuTarget = (target, .now + 2)
         NSApp.sendAction(forward.action, to: forward.target, from: sender)
     }
 
-    func takeMenuNewFil() -> Bool {
-        defer { menuNewFilUntil = nil }
-        return menuNewFilUntil.map { $0 > .now } ?? false
+    @objc func openFoundLink(_ sender: NSMenuItem) {
+        guard let url = sender.representedObject as? URL else { return }
+        onOpenLink(url, sender.identifier?.rawValue == Self.besideItem ? .beside : .newFil)
+    }
+
+    func takeMenuTarget() -> LinkPolicy.Target? {
+        defer { menuTarget = nil }
+        return menuTarget.flatMap { $0.until > .now ? $0.target : nil }
     }
 
     override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
@@ -448,10 +485,13 @@ final class PageWebView: WKWebView {
     static let translatePageItem = "ElioTranslatePage"
     static let tail = [translatePageItem, "Translate", "LookUp", "RevealImage", "SearchWeb", "ShareMenu"]
 
-    // Safari's order: open the link first, then download and copy, then the rest, with translate, search and share last.
+    static let head = ["OpenLinkInNewWindow", newFilItem, besideItem, "OpenLink"]
+
+    // Open the link in a new fil first, then download and copy, then the rest, with translate, search and share last.
     static func section(of name: String) -> Int {
         switch name {
-        case "OpenLink", "OpenLinkInNewWindow", "OpenImageInNewWindow", "OpenMediaInNewWindow", "OpenFrameInNewWindow": return 0
+        case _ where head.contains(name): return 0
+        case "OpenImageInNewWindow", "OpenMediaInNewWindow", "OpenFrameInNewWindow": return 0
         case _ where name.hasPrefix("Download") || name.hasPrefix("Copy"): return 1
         case _ where tail.contains(name): return 3
         case "InspectElement": return 4
@@ -463,7 +503,7 @@ final class PageWebView: WKWebView {
     static func order(_ identifiers: [String?]) -> [Int?] {
         let names = identifiers.map { $0?.replacingOccurrences(of: "WKMenuItemIdentifier", with: "") }
         let sections = Dictionary(grouping: names.indices.filter { names[$0] != nil }) { section(of: names[$0] ?? "") }
-        let rank = { (index: Int) in tail.firstIndex(of: names[index] ?? "") ?? 0 }
+        let rank = { (index: Int) in ((head + tail).firstIndex(of: names[index] ?? "") ?? head.count, index) }
         return sections.keys.sorted().map { sections[$0, default: []].sorted { rank($0) < rank($1) } }.reduce(into: []) { result, indices in
             if !result.isEmpty { result.append(nil) }
             result += indices.map(Optional.some)
@@ -484,6 +524,19 @@ final class PageWebView: WKWebView {
     @objc func showOriginal() {
         PageTranslation.revert(self)
         translatedURL = nil
+    }
+}
+
+@MainActor
+final class ContextLinkWatch: NSObject, WKScriptMessageHandler {
+    static let shared = ContextLinkWatch()
+    static let name = "elioContextLink"
+
+    nonisolated func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        MainActor.assumeIsolated {
+            guard let page = message.webView as? PageWebView else { return }
+            page.contextLink = (message.body as? String).flatMap(URL.init(string:)).map { ($0, .now) }
+        }
     }
 }
 
@@ -517,7 +570,31 @@ enum LinkPolicy {
 
     @MainActor static func install(in controller: WKUserContentController) {
         controller.addUserScript(WKUserScript(source: clickScript, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: world))
+        controller.addUserScript(WKUserScript(source: contextMenuScript, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: world))
+        controller.add(ContextLinkWatch.shared, contentWorld: world, name: ContextLinkWatch.name)
     }
+
+    // Posted before WebKit shows its menu: a link it misses, under an overlay or behind role=link, still gets « Ouvrir le lien… ».
+    @MainActor static let contextMenuScript = """
+    (() => {
+      const web = u => { try { const url = new URL(u, document.baseURI); return /^https?:$/.test(url.protocol) ? url.href : null; } catch { return null; } };
+      const anchor = n => (n instanceof HTMLAnchorElement || n instanceof HTMLAreaElement) && n.href ? web(n.href) : null;
+      const role = n => n instanceof Element && n.getAttribute('role') === 'link'
+        ? web(n.getAttribute('href') || n.getAttribute('data-href') || n.getAttribute('data-url') || '') : null;
+      const find = e => {
+        const path = e.composedPath();
+        for (const n of path) { const href = anchor(n) || role(n); if (href) return href; }
+        for (const el of document.elementsFromPoint(e.clientX, e.clientY)) {
+          const a = el.closest('a[href], area[href]');
+          if (a && anchor(a)) return anchor(a);
+        }
+        return null;
+      };
+      addEventListener('contextmenu', e => {
+        if (e.isTrusted) webkit.messageHandlers.\(ContextLinkWatch.name).postMessage(find(e));
+      }, true);
+    })();
+    """
 
     @MainActor static func clickedLink(in webView: WKWebView, frame: WKFrameInfo) async -> URL? {
         let href = try? await webView.callAsyncJavaScript(

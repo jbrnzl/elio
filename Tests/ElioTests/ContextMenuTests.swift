@@ -86,12 +86,42 @@ struct ContextMenuTests {
         #expect(open.title == "Ouvrir le lien dans un nouveau fil")
         #expect(open.target === web)
         #expect(download.target === target && download.title == "Télécharger le fichier lié")
-        #expect(!web.takeMenuNewFil())
+        #expect(web.takeMenuTarget() == nil)
 
         web.openInNewFilFromMenu(open)
         #expect(target.calls.count == 1 && target.calls.first === open && target.calls.first?.tag == 42)
-        #expect(web.takeMenuNewFil())
-        #expect(!web.takeMenuNewFil())
+        #expect(web.takeMenuTarget() == .newFil)
+        #expect(web.takeMenuTarget() == nil)
+
+        let beside = try #require(menu.items.first { $0.identifier?.rawValue == PageWebView.besideItem })
+        #expect(menu.items.map(\.identifier?.rawValue) == [PageWebView.openLinkItem, PageWebView.besideItem, "WKMenuItemIdentifierDownloadLinkedFile"])
+        #expect(beside.title == "Ouvrir le lien en vue partagée")
+        menu.performActionForItem(at: menu.index(of: beside))
+        #expect(target.calls.count == 2 && target.calls.last === beside && beside.tag == 42)
+        #expect(web.takeMenuTarget() == .beside)
+    }
+
+    @Test func aLinkWebKitMissedGetsElioItemsThatOpenIt() throws {
+        let web = webView()
+        var opened: [(URL, LinkPolicy.Target)] = []
+        web.onOpenLink = { opened.append(($0, $1)) }
+        let link = URL(string: "https://elio.test/card")!
+        let copyImage = NSMenuItem(title: "Copier l’image", action: nil, keyEquivalent: "")
+        copyImage.identifier = NSUserInterfaceItemIdentifier("WKMenuItemIdentifierCopyImage")
+        let menu = NSMenu()
+        menu.items = [copyImage]
+        web.contextLink = (link, .now)
+        web.adapt(menu)
+        #expect(web.contextLink == nil)
+        #expect(menu.items.map(\.identifier?.rawValue) == ["WKMenuItemIdentifierCopyImage", PageWebView.newFilItem, PageWebView.besideItem])
+        menu.performActionForItem(at: 1)
+        menu.performActionForItem(at: 2)
+        #expect(opened.map(\.0) == [link, link] && opened.map(\.1) == [.newFil, .beside])
+
+        let stale = NSMenu()
+        web.contextLink = (link, .now - 5)
+        web.adapt(stale)
+        #expect(stale.items.isEmpty)
     }
 
     @Test func contextMenuDownloadsLandWithTheirName() async throws {
@@ -144,8 +174,21 @@ struct ContextMenuOrderTests {
     @Test func linkMenuFollowsSafarisOrder() {
         let webKit: [String?] = ["WKMenuItemIdentifierOpenLink", "WKMenuItemIdentifierOpenLinkInNewWindow", "WKMenuItemIdentifierDownloadLinkedFile",
                                  "WKMenuItemIdentifierCopyLink", nil, "WKMenuItemIdentifierShareMenu", PageWebView.translatePageItem]
-        #expect(ordered(webKit) == ["OpenLink", "OpenLinkInNewWindow", "---", "DownloadLinkedFile", "CopyLink", "---",
+        #expect(ordered(webKit) == ["OpenLinkInNewWindow", "OpenLink", "---", "DownloadLinkedFile", "CopyLink", "---",
                                     PageWebView.translatePageItem, "ShareMenu"])
+    }
+
+    @Test func anImageLinkOpensTheLinkFirstThenBesideThenTheImage() {
+        let ids: [String?] = ["WKMenuItemIdentifierOpenLink", "WKMenuItemIdentifierOpenLinkInNewWindow", PageWebView.besideItem,
+                              "WKMenuItemIdentifierDownloadLinkedFile", "WKMenuItemIdentifierCopyLink", nil,
+                              "WKMenuItemIdentifierOpenImageInNewWindow", "WKMenuItemIdentifierDownloadImage", "WKMenuItemIdentifierCopyImage"]
+        #expect(ordered(ids) == ["OpenLinkInNewWindow", PageWebView.besideItem, "OpenLink", "OpenImageInNewWindow", "---",
+                                 "DownloadLinkedFile", "CopyLink", "DownloadImage", "CopyImage"])
+    }
+
+    @Test func elioItemsForAMissedLinkGoFirst() {
+        let ids: [String?] = ["WKMenuItemIdentifierCopyImage", "WKMenuItemIdentifierReload", PageWebView.newFilItem, PageWebView.besideItem]
+        #expect(ordered(ids) == [PageWebView.newFilItem, PageWebView.besideItem, "---", "CopyImage", "---", "Reload"])
     }
 
     @Test func translateSearchAndShareGoLastAndInspectAfterThem() {
