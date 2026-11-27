@@ -280,6 +280,74 @@ struct PiPMoveTests {
         #expect(pending.isEmpty)
     }
 
+    private func pressAndRelease(_ mover: PiPMover, _ fake: Fake, during change: () -> Void) {
+        var pending: [@MainActor () -> Void] = []
+        mover.later = { _, work in pending.append(work) }
+        var down = true
+        mover.buttonDown = { down }
+        mover.pressed()
+        for _ in 0..<2 where !pending.isEmpty { pending.removeFirst()() }
+        change()
+        down = false
+        for _ in 0..<10 where !pending.isEmpty { pending.removeFirst()() }
+    }
+
+    @Test func aResizeIsNotMeasuredAsACorner() {
+        let fake = Fake()
+        let mover = mover(fake)
+        // Dragged from its top-left corner: bigger, its bottom-right corner where it was.
+        pressAndRelease(mover, fake) { fake.frame = CGRect(x: 1032, y: 640, width: 696, height: 373) }
+        #expect(mover.insets.isEmpty && fake.moves.isEmpty)
+        // A plain move keeps its size and lands where macOS puts it: that one is measured.
+        pressAndRelease(mover, fake) { fake.frame.origin = CGPoint(x: Self.left, y: Self.top) }
+        #expect(mover.insets == ["topLeft": CGSize(width: -4, height: 17)] && fake.moves.isEmpty)
+    }
+
+    @Test func insetsFitAWindowOfAnySize() {
+        let big = CGRect(x: 1032 + 4, y: 1029 - 373 - 16, width: 696, height: 373)
+        #expect(PiPMover.cornerInsets(big, in: Self.screen)?.inset == CGSize(width: -4, height: 16))
+        #expect(PiPMover.corner(start: big, in: Self.screen, travel: .zero, velocity: CGVector(dx: -900, dy: -900), insets: [:])
+                == CGPoint(x: Self.left, y: Self.top))
+        #expect(PiPMover.corner(start: CGRect(x: Self.left, y: Self.top, width: 696, height: 373), in: Self.screen, travel: .zero,
+                                velocity: CGVector(dx: 900, dy: 900), insets: [:]) == big.origin)
+    }
+
+    @Test func aPressOnThePiPStopsTheSnap() {
+        let fake = Fake()
+        let mover = mover(fake)
+        swipe(mover, fake, Self.repeated(CGVector(dx: -20, dy: 0), 3))
+        fake.frame(3)
+        let caught = fake.frame.origin, count = fake.moves.count
+        mover.later = { _, _ in }
+        mover.pressed()
+        fake.settle()
+        #expect(fake.frame.origin == caught && fake.moves.count == count)
+    }
+
+    @Test func aPinchOrAResizeDuringTheGestureLeavesTheWindowToMacOS() {
+        let fake = Fake()
+        let mover = mover(fake)
+        let point = CGPoint(x: fake.frame.midX, y: fake.frame.midY)
+        mover.scroll(phase: .began, momentum: [], delta: .zero, inverted: true, at: point, time: 0, overPiP: { true })
+        mover.scroll(phase: .changed, momentum: [], delta: CGVector(dx: -20, dy: 0), inverted: true, at: point, time: 0.016, overPiP: { true })
+        let count = fake.moves.count
+        mover.letGo("pinch on the PiP")
+        mover.scroll(phase: .changed, momentum: [], delta: CGVector(dx: -20, dy: 0), inverted: true, at: point, time: 0.032, overPiP: { true })
+        mover.scroll(phase: .ended, momentum: [], delta: .zero, inverted: true, at: point, time: 0.04, overPiP: { true })
+        fake.settle()
+        #expect(fake.moves.count == count)
+        // A resize the fingers did not announce: the size changed by the time they lift.
+        let other = Fake()
+        let second = self.mover(other)
+        second.scroll(phase: .began, momentum: [], delta: .zero, inverted: true, at: point, time: 0, overPiP: { true })
+        second.scroll(phase: .changed, momentum: [], delta: CGVector(dx: -20, dy: 0), inverted: true, at: point, time: 0.016, overPiP: { true })
+        let moves = other.moves.count
+        other.frame.size = CGSize(width: 500, height: 257)
+        second.scroll(phase: .ended, momentum: [], delta: .zero, inverted: true, at: point, time: 0.03, overPiP: { true })
+        other.settle()
+        #expect(other.moves.count == moves)
+    }
+
     @Test func theCornerIsOnTheWindowsOwnScreen() {
         // A second display to the left of the main one and lower down, in the top-left space.
         let second = CGRect(x: -1920, y: 200, width: 1920, height: 1055)

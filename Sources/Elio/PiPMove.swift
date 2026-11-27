@@ -95,11 +95,19 @@ final class PiPMover {
             let point = NSEvent.mouseLocation
             MainActor.assumeIsolated {
                 guard let self, PictureInPicture.owner(under: point) == PictureInPicture.agent else { return }
-                Self.note("mouse down on the PiP")
-                self.measureWhenSettled()
+                self.pressed()
             }
         }
-        monitors = [scrolls, clicks].compactMap { $0 }
+        // macOS resizes its floating window with a pinch: Elio keeps its hands off it meanwhile.
+        let pinches = NSEvent.addGlobalMonitorForEvents(matching: .magnify) { [weak self] event in
+            guard event.phase.contains(.began) else { return }
+            let point = NSEvent.mouseLocation
+            MainActor.assumeIsolated {
+                guard let self, PictureInPicture.owner(under: point) == PictureInPicture.agent else { return }
+                self.letGo("pinch on the PiP")
+            }
+        }
+        monitors = [scrolls, clicks, pinches].compactMap { $0 }
     }
 
     // Points in the Accessibility API's space: from the top left of the main display, y going down.
@@ -206,20 +214,37 @@ final class PiPMover {
 
     // A window drag is the window server's: Elio sees the mouse go down on the PiP but often not come up.
     // It waits for the button to be up and the window to stay put, then measures where macOS left it.
-    func measureWhenSettled() {
-        settling += 1
-        waitForSettle(settling, checks: 60, last: nil, still: 0)
+    // A press on the PiP may start a move or a resize: whatever Elio was doing with the window stops there.
+    func pressed() {
+        letGo("mouse down on the PiP")
+        let size = access.trusted() ? access.pipWindow().flatMap(access.frame)?.size : nil
+        measureWhenSettled(from: size)
     }
 
-    private func waitForSettle(_ run: Int, checks: Int, last: CGRect?, still: Int) {
+    func letGo(_ why: String) {
+        Self.note("\(why)\(gesture != nil || snap != nil ? ": Elio stops moving the window" : "")")
+        gesture = nil
+        snap = nil
+    }
+
+    // Only a move ends with macOS putting the window in a corner; after a resize it stays where the user left it.
+    func measureWhenSettled(from size: CGSize? = nil) {
+        settling += 1
+        waitForSettle(settling, size: size, checks: 60, last: nil, still: 0)
+    }
+
+    private func waitForSettle(_ run: Int, size: CGSize?, checks: Int, last: CGRect?, still: Int) {
         guard checks > 0 else { return Self.note("measure after a mouse drag: gave up waiting for the window to settle") }
         later(0.15) { [weak self] in
             guard let self, run == self.settling else { return }
-            if self.buttonDown() { return self.waitForSettle(run, checks: checks - 1, last: nil, still: 0) }
+            if self.buttonDown() { return self.waitForSettle(run, size: size, checks: checks - 1, last: nil, still: 0) }
             let frame = self.access.pipWindow().flatMap(self.access.frame)
             let stillNow = frame != nil && frame == last ? still + 1 : 0
-            if stillNow >= 2 { return self.measure("after a mouse drag") }
-            self.waitForSettle(run, checks: checks - 1, last: frame, still: stillNow)
+            guard stillNow >= 2, let frame else { return self.waitForSettle(run, size: size, checks: checks - 1, last: frame, still: stillNow) }
+            if let size, frame.size != size {
+                return Self.note("resized from \(size.width) x \(size.height) to \(frame.size.width) x \(frame.size.height): left where it is, not measured")
+            }
+            self.measure("after a mouse drag")
         }
     }
 
@@ -250,6 +275,9 @@ final class PiPMover {
             return
         }
         self.gesture = nil
+        if let now = access.frame(gesture.window)?.size, now != gesture.start.size {
+            return Self.note("resized during the gesture to \(now.width) x \(now.height): left where it is")
+        }
         let target = phase.contains(.ended)
             ? Self.corner(start: gesture.start, in: gesture.bounds, travel: gesture.travel,
                           velocity: Self.velocity(gesture.samples, at: time), insets: insets)
