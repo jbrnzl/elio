@@ -1083,6 +1083,7 @@ private struct ItemMenu: View {
         if fil.id != store.activeID {
             Button("Ouvrir en vue partagée") { store.openBeside(fil.id) }
         }
+        Button("Dupliquer") { store.duplicate(fil.id) }
         Divider()
         if fil.kind == .pin {
             Button("Revenir à l’adresse épinglée") { store.resetPin(fil.id) }

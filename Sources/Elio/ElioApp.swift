@@ -221,6 +221,8 @@ struct ElioCommands: Commands {
                     .keyboardShortcut("b", modifiers: [.command, .shift])
                 Button("Épingler ou désépingler la page") { store.togglePin() }
                     .keyboardShortcut("d")
+                Button("Dupliquer le fil") { store.duplicate() }
+                    .disabled(store.activeFil == nil)
                 Button("Fermer la page") { store.closeActive() }
                 Button("Rouvrir le dernier fil fermé (⌘Z)") { store.reopenClosed() }
                 Button("Fil ouvert suivant") { store.cycleFils(backwards: false) }

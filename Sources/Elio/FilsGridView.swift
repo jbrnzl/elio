@@ -67,6 +67,7 @@ private struct FilCard: View {
         .onDisappear { store.pointer(false, onFil: fil.id) }
         .contextMenu {
             Button("Copier l’adresse") { store.copyURL(fil.id) }
+            Button("Dupliquer") { store.duplicate(fil.id) }
             Divider()
             Button("Supprimer le fil", role: .destructive) { store.delete(fil.id) }
         }

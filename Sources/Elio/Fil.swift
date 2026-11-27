@@ -152,6 +152,7 @@ enum CoucheAction {
     case toggleBlocking
     case bang(Bang)
     case split
+    case duplicate
     case pictureInPicture
     case reopenSession
     case privateWindow

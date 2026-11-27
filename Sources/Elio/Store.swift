@@ -547,6 +547,25 @@ final class Store {
         return fil.id
     }
 
+    // A pin's copy is a thread, so it goes first among the threads; a thread's goes right under it. Back and forward come along.
+    @discardableResult
+    func duplicate(_ id: UUID? = nil) -> UUID? {
+        guard let copy = duplicateFil(id ?? activeID) else { return nil }
+        activate(copy)
+        return copy
+    }
+
+    func duplicateFil(_ id: UUID?) -> UUID? {
+        guard let id, let i = fils.firstIndex(where: { $0.id == id }),
+              let url = sessions[id]?.webView.url ?? fils[i].currentURL ?? fils[i].homeURL else { return nil }
+        let source = fils[i]
+        let title = sessions[id]?.webView.title.flatMap { $0.isEmpty ? nil : $0 } ?? source.title
+        let copy = Fil(title: title, currentURL: url, spaceID: source.spaceID)
+        if let state = sessions[id]?.webView.interactionState ?? wakeStates[id] ?? savedWakeState(id) { wakeStates[copy.id] = state }
+        fils.insert(copy, at: source.kind == .pin ? 0 : i + 1)
+        return copy.id
+    }
+
     func openInBackgroundFil(_ url: URL) {
         let fil = Fil(title: url.host() ?? url.absoluteString, currentURL: url, spaceID: activeSpaceID)
         let index = fils.firstIndex { $0.id == activeID }.map { $0 + 1 } ?? 0
@@ -1139,6 +1158,8 @@ final class Store {
             break
         case .split:
             toggleSplit()
+        case .duplicate:
+            duplicate()
         case .reopenSession:
             reopenLastSession()
         case .privateWindow:
@@ -1317,8 +1338,15 @@ final class Store {
                                   badge: "Réglage", action: .toggleBlocking), at: 0)
         }
         if !inNewFil { rows.append(CoucheRow(id: "new", icon: "plus", title: "Nouveau fil « \(q) »", badge: "Créer", action: .newFil(q))) }
-        rows.insert(contentsOf: splitRows(q), at: 0)
+        rows.insert(contentsOf: splitRows(q) + duplicateRows(q), at: 0)
         return rows
+    }
+
+    func duplicateRows(_ query: String) -> [CoucheRow] {
+        let words = ["dupliquer", "duplicate", "cloner", "copie", "doubler"]
+        guard activeFil != nil, Self.fold(query).split(separator: " ").contains(where: { word in word.count >= 3 && words.contains { $0.hasPrefix(word) } })
+        else { return [] }
+        return [CoucheRow(id: "duplicate", icon: "plus.square.on.square", title: "Dupliquer le fil", detail: "Même page, même historique", action: .duplicate)]
     }
 
     private func visitRow(_ visit: Visit, in fil: Fil) -> CoucheRow {
