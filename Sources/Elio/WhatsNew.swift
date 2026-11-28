@@ -10,6 +10,13 @@ struct ReleaseNotes: Identifiable {
 // What changed, newest first. Add the next version's entry before running release.sh.
 enum WhatsNew {
     static let releases = [
+        ReleaseNotes(version: "0.40", items: [
+            "Clic droit › Dupliquer copie un fil ou une épingle avec son adresse et son historique ; aussi dans Espaces et dans la couche.",
+            "Au clic droit sur un lien, « Ouvrir le lien dans un nouveau fil » vient en premier, puis la vue partagée.",
+            "Le clic droit propose aussi d’ouvrir les images cliquables et les liens que la page cache sous un calque.",
+            "Revenir en arrière vers un autre site dans un fil réveillé retrouve l’endroit où tu étais dans la page.",
+            "Redimensionner l’image dans l’image n’est plus gêné par Elio.",
+        ]),
         ReleaseNotes(version: "0.39", items: [
             "Le bouton « retour à la page » de l’image dans l’image marche au premier clic, et la vidéo revient bien dans la page.",
         ]),
