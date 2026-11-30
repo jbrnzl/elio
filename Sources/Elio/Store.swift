@@ -1359,11 +1359,13 @@ final class Store {
 
     private func filRow(_ fil: Fil) -> CoucheRow {
         if fil.kind == .pin {
-            let space = spaces.first { $0.id == fil.spaceID }
+            let space = fil.isFavorite ? nil : spaces.first { $0.id == fil.spaceID }
+            // The title follows the page the pin shows, so its address and icon do too.
+            let page = fil.currentURL ?? fil.homeURL
             return CoucheRow(id: "f-\(fil.id)", icon: "pin", title: fil.title,
-                             detail: [fil.homeURL?.host(), fil.isFavorite ? "Favori" : space.map { "\($0.emoji ?? "") \($0.name)" }]
+                             detail: [page?.host(), space.map { "\($0.emoji ?? "") \($0.name)" }]
                                 .compactMap { $0 }.joined(separator: " · "),
-                             badge: "Épingle", action: .fil(fil.id), site: fil.homeURL ?? fil.currentURL)
+                             badge: fil.isFavorite ? "Favori" : "Épingle", action: .fil(fil.id), site: page)
         }
         return CoucheRow(id: "f-\(fil.id)", icon: "square.stack", title: fil.title,
                          detail: "\(Self.count(fil.visits.count, "page")) · \(Self.relative.localizedString(for: fil.updatedAt, relativeTo: .now))",

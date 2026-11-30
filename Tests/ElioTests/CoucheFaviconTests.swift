@@ -37,7 +37,7 @@ struct CoucheFaviconTests {
         store.coucheQuery = "docs"
         let rows = store.coucheRows
         #expect(rows.first { $0.id == "f-\(fil.id)" }?.site == fil.currentURL)
-        #expect(rows.first { $0.id == "f-\(pin.id)" }?.site == pin.homeURL)
+        #expect(rows.first { $0.id == "f-\(pin.id)" }?.site == pin.currentURL)
     }
 
     @Test func visitsCarryTheirAddressInANewFilToo() {
