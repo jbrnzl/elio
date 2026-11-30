@@ -33,6 +33,7 @@ struct SidebarView: View {
                                     switch entry {
                                     case .pin(let fil):
                                         ItemRow(fil: fil).id(fil.id)
+                                            .transition(.asymmetric(insertion: .opacity, removal: rowLeaving))
                                     case .folder(let folder, let pins):
                                         FolderSection(folder: folder, pins: pins).id(folder.id)
                                     }
@@ -73,7 +74,7 @@ struct SidebarView: View {
                                 ForEach(store.threads) {
                                     ItemRow(fil: $0).id($0.id)
                                         // A new fil slides out from under the row above it, as the glass does.
-                                        .transition(.asymmetric(insertion: .offset(y: -(rowHeight + 4)), removal: .opacity))
+                                        .transition(.asymmetric(insertion: .offset(y: -(rowHeight + 4)), removal: rowLeaving))
                                 }
                             }
                             .backgroundPreferenceValue(ActiveRowBounds.self) { rows in
@@ -440,6 +441,8 @@ private struct ActiveRowBounds: PreferenceKey {
 }
 
 private let rowGlide = Animation.spring(duration: 0.38, bounce: 0.16)
+// A closed row slips out to the left as the rows below close the gap.
+@MainActor private let rowLeaving = AnyTransition.opacity.combined(with: .offset(x: -24)).combined(with: .scale(scale: 0.96, anchor: .leading))
 
 private struct SpaceButtonAnchors: PreferenceKey {
     static let defaultValue: [UUID: Anchor<CGRect>] = [:]
@@ -798,7 +801,10 @@ private struct FolderSection: View {
                     statusRow("Aucune PR ouverte", icon: "checkmark.circle", help: liveHelp, action: nil)
                 }
             }
-            ForEach(store.shown(pins, in: folder)) { ItemRow(fil: $0, indent: 24).id($0.id) }
+            ForEach(store.shown(pins, in: folder)) {
+                ItemRow(fil: $0, indent: 24).id($0.id)
+                    .transition(.asymmetric(insertion: .opacity, removal: rowLeaving))
+            }
         }
     }
 }

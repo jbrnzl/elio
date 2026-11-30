@@ -387,7 +387,9 @@ extension Store {
             return
         }
         recordClose(id)
-        if let i = fils.firstIndex(where: { $0.id == id }), fils[i].kind == .thread { fils[i].archived = true }
+        withAnimation(Self.rowClose) {
+            if let i = fils.firstIndex(where: { $0.id == id }), fils[i].kind == .thread { fils[i].archived = true }
+        }
         recentlyClosed.append(id)
         rewindPin(id)
         save()
@@ -519,12 +521,14 @@ extension Store {
         recordSidebar("Désépingler") {
             guard let i = fils.firstIndex(where: { $0.id == id }) else { return }
             let open = awake.contains(id)
-            fils[i].kind = .thread
-            fils[i].folderID = nil
-            fils[i].isFavorite = false
-            fils[i].archived = !open
+            withAnimation(Self.rowClose) {
+                fils[i].kind = .thread
+                fils[i].folderID = nil
+                fils[i].isFavorite = false
+                fils[i].archived = !open
+                for s in spaces.indices { spaces[s].layout.removeAll { $0 == id } }
+            }
             if !open { recentlyClosed.append(id) }
-            for s in spaces.indices { spaces[s].layout.removeAll { $0 == id } }
             save()
             showToast(open ? "« \(fils[i].title) » redevient un fil." : "« \(fils[i].title) » n’est plus épinglé.")
         }
@@ -680,6 +684,8 @@ extension Store {
     }
 
     // ⌘W: a thread is archived (still reachable from the timeline), a pin goes back to sleep.
+    static let rowClose = Animation.snappy(duration: 0.22)
+
     func closeActive() {
         guard let id = activeID, let i = fils.firstIndex(where: { $0.id == id }) else { return }
         recordClose(id)
@@ -690,7 +696,7 @@ extension Store {
             .filter { entry in entry.key != id && awake.contains(entry.key) && candidates.contains(entry.key) }
             .max { $0.value < $1.value }?.key
         if fils[i].kind == .thread {
-            fils[i].archived = true
+            withAnimation(Self.rowClose) { fils[i].archived = true }
             showToast("Fil fermé. ⌘Z pour le rouvrir.")
         }
         recentlyClosed.append(id)
