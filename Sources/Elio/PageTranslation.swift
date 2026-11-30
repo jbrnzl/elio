@@ -24,6 +24,32 @@ private final class SourceItem: NSMenuItem {
     @MainActor @objc private func chosen() { pick(language) }
 }
 
+// One batch at a time: what the page adds meanwhile waits for the next round.
+@MainActor
+final class Follower: NSObject, WKScriptMessageHandler {
+    typealias Translator = @Sendable ([PageTranslation.Piece]) async throws -> [PageTranslation.Piece]
+    private let translator: Translator
+    private var running = false
+    private var again = false
+
+    init(_ translator: @escaping Translator) {
+        self.translator = translator
+    }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let webView = message.webView as? PageWebView else { return }
+        guard !running else { return again = true }
+        running = true
+        Task {
+            repeat {
+                again = false
+                await PageTranslation.translateAdded(in: webView, with: translator)
+            } while again
+            running = false
+        }
+    }
+}
+
 // A session is not Sendable, and its calls leave the main actor: one block at a time, never two at once.
 struct TranslationBox: @unchecked Sendable {
     let session: TranslationSession
@@ -50,6 +76,7 @@ final class PageTranslation {
     // The source is always given: without it the framework asks the reader for each block it cannot place.
     func translate(_ webView: PageWebView, to language: String, from chosen: Locale.Language? = nil) {
         let target = Locale.Language(identifier: language)
+        Self.unfollow(webView)
         let previous = job
         job = Task {
             previous?.cancel()
@@ -143,6 +170,7 @@ final class PageTranslation {
                 try await Self.apply(pieces, in: webView)
                 webView.translatedURL = url
             }
+            Self.follow(webView) { try await Self.translate($0, with: box) }
             toast("Page traduite.", "Voir l’original") { [weak webView] in webView?.showOriginal() }
         } catch is CancellationError {
         } catch {
@@ -152,7 +180,16 @@ final class PageTranslation {
 
     // The words decide, block by block and weighed by their letters: the recognizer judges a whole text by its start,
     // and a page starts with its menus and its cookie banner, often in the reader's language.
+    // A label repeated on every comment counts once, and words alone count only when the page has no sentences.
     nonisolated static func languages(in blocks: [String]) -> [(language: Locale.Language, letters: Int)] {
+        var seen: Set<String> = []
+        let unique = blocks.map { $0.split(whereSeparator: \.isWhitespace).joined(separator: " ") }.filter { seen.insert($0.lowercased()).inserted }
+        let sentences = unique.filter { $0.split(separator: " ").count >= 3 }
+        let found = weigh(sentences)
+        return (found.first?.letters ?? 0) >= 40 ? found : weigh(unique)
+    }
+
+    private nonisolated static func weigh(_ blocks: [String]) -> [(language: Locale.Language, letters: Int)] {
         let recognizer = NLLanguageRecognizer()
         var letters: [String: Int] = [:]
         var budget = 20000
@@ -252,13 +289,48 @@ final class PageTranslation {
     }
 
     static func revert(_ webView: WKWebView) {
+        unfollow(webView)
         webView.evaluateJavaScript("window.elioTranslate && window.elioTranslate.revert()", in: nil, in: world)
+    }
+
+    static let followName = "elioFollow"
+
+    // Text the page adds once translated, a reply thread unfolded or more comments, follows in the same language.
+    static func follow(_ webView: PageWebView, with translator: @escaping Follower.Translator) {
+        unfollow(webView)
+        webView.configuration.userContentController.add(Follower(translator), contentWorld: world, name: followName)
+        webView.evaluateJavaScript("window.elioTranslate && window.elioTranslate.watch()", in: nil, in: world)
+    }
+
+    static func unfollow(_ webView: WKWebView) {
+        webView.configuration.userContentController.removeScriptMessageHandler(forName: followName, contentWorld: world)
+        webView.evaluateJavaScript("window.elioTranslate && window.elioTranslate.unwatch()", in: nil, in: world)
+    }
+
+    // Only the text nodes not seen yet, numbered after those already collected.
+    static func added(in webView: WKWebView) async throws -> [[Piece]] {
+        let found = try await webView.callAsyncJavaScript("return window.elioTranslate ? window.elioTranslate.added() : []", contentWorld: world) as? [[[Any]]] ?? []
+        return found.map { block in block.compactMap { pair in
+            guard pair.count == 2, let index = pair[0] as? Int, let text = pair[1] as? String else { return nil }
+            return Piece(index: index, text: text)
+        } }
+    }
+
+    static func translateAdded(in webView: PageWebView, with translator: Follower.Translator) async {
+        guard let url = webView.url, webView.translatedURL == url, let blocks = try? await added(in: webView) else { return }
+        for block in blocks {
+            guard let pieces = try? await translator(block), webView.url == url, webView.translatedURL == url else { return }
+            try? await apply(pieces, in: webView)
+        }
     }
 
     static let script = #"""
     (() => {
       if (window.elioTranslate) return;
       let nodes = [];
+      let known = new WeakSet();
+      let observer = null;
+      let timer = null;
       const originals = new Map();
       const kept = 'script, style, noscript, textarea, code, pre, svg, math, [contenteditable=""], [contenteditable="true"], [translate="no"], .notranslate';
       const inline = /^(a|abbr|b|bdi|bdo|cite|del|dfn|em|font|i|ins|label|mark|q|s|small|span|strong|sub|sup|time|u)$/;
@@ -274,8 +346,8 @@ final class PageTranslation {
         return box.bottom < 0 ? 2 : box.top > window.innerHeight ? 1 : 0;
       };
       window.elioTranslate = {
-        collect() {
-          nodes = [];
+        collect(fresh) {
+          if (!fresh) nodes = [];
           const blocks = [];
           if (!document.body) return [];
           const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -283,6 +355,8 @@ final class PageTranslation {
           while (walker.nextNode()) {
             const node = walker.currentNode;
             if (!node.parentElement || node.parentElement.closest(kept)) continue;
+            if (fresh && known.has(node)) continue;
+            known.add(node);
             if (blockOf(node) !== owner) {
               owner = blockOf(node);
               blocks.push({ rank: rank(owner), pieces: [] });
@@ -292,6 +366,25 @@ final class PageTranslation {
           }
           return blocks.filter((block) => block.pieces.some(([, text]) => /\p{L}{2}/u.test(text)))
             .sort((a, b) => a.rank - b.rank).map((block) => block.pieces);
+        },
+        added() {
+          return this.collect(true);
+        },
+        // Elio's own replacements change text, never add nodes: watching additions alone cannot loop.
+        watch() {
+          this.unwatch();
+          const post = () => { timer = null; window.webkit.messageHandlers.elioFollow.postMessage(0); };
+          observer = new MutationObserver((records) => {
+            if (!timer && records.some((record) => record.addedNodes.length)) timer = setTimeout(post, 300);
+          });
+          observer.observe(document.body, { childList: true, subtree: true });
+          post();
+        },
+        unwatch() {
+          if (observer) observer.disconnect();
+          clearTimeout(timer);
+          observer = null;
+          timer = null;
         },
         apply(items) {
           for (const [index, text] of items) {

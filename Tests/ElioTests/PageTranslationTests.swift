@@ -118,6 +118,24 @@ struct PageTranslationTests {
         #expect(PageTranslation.source(declared: "", blocks: blocks)?.languageCode == "en")
     }
 
+    // A forum shown in French: every comment carries the same French buttons, each a block of its own.
+    private static let portugueseThread: String = {
+        let comments = ["Concordo totalmente", "Isso é verdade", "Não sei, mas acho que sim", "Obrigado pela dica!", "Muito bom",
+                        "Eu também acho isso", "Alguém sabe onde comprar isso em Portugal?", "Faz sentido", "Exatamente o que eu pensei",
+                        "Boa tarde a todos", "Valeu, mano", "Que absurdo"]
+        let buttons = "<button>Répondre</button><button>Partager</button><button>Signaler</button><button>Suivre</button><button>Enregistrer</button>"
+        return "<!doctype html><html lang=\"fr\"><body>" + frenchChrome
+            + comments.map { "<div class=comment><p>\($0)</p>\(buttons)</div>" }.joined()
+    }()
+
+    @Test func aPortugueseThreadUnderFrenchButtonsIsPortuguese() async throws {
+        let webView = await page(Self.portugueseThread)
+        webView.frame = NSRect(x: 0, y: 0, width: 800, height: 600)
+        let blocks = try await PageTranslation.collect(in: webView).map { $0.map(\.text).joined() }
+        #expect(PageTranslation.source(declared: "fr", blocks: blocks)?.languageCode == "pt")
+        #expect(PageTranslation.source(declared: "pt", blocks: blocks)?.languageCode == "pt")
+    }
+
     @Test func aPageThatSeemsAlreadyInTheTargetStillOffersToPickItsLanguage() async throws {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
@@ -148,6 +166,49 @@ struct PageTranslationTests {
         #expect(picked == ["es"])
     }
 
+    private func eventually(_ check: () async throws -> Bool) async throws -> Bool {
+        for _ in 0..<40 {
+            if try await check() { return true }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        return false
+    }
+
+    @Test func textThePageAddsOnceTranslatedIsTranslatedTooUntilTheOriginalIsAskedBack() async throws {
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        let webView = PageWebView(frame: .zero, configuration: configuration)
+        let delegate = PageLoad()
+        webView.navigationDelegate = delegate
+        webView.loadHTMLString("<!doctype html><body><p id=a>First reply</p><div id=thread></div>", baseURL: URL(string: "https://elio.test/"))
+        await delegate.wait()
+        let calls = Calls()
+        let upper: Follower.Translator = { block in
+            await calls.add()
+            return block.map { PageTranslation.Piece(index: $0.index, text: $0.text.uppercased()) }
+        }
+        for block in try await PageTranslation.collect(in: webView) { try await PageTranslation.apply(try await upper(block), in: webView) }
+        webView.translatedURL = webView.url
+        PageTranslation.follow(webView, with: upper)
+        let add = { (id: String, text: String) in
+            _ = try await webView.evaluateJavaScript("document.getElementById('thread').insertAdjacentHTML('beforeend', '<p id=\(id)>\(text) <b>here</b></p>')")
+        }
+        try await add("b", "Second reply")
+        #expect(try await eventually { try await text("#b", in: webView) == "SECOND REPLY HERE" })
+        try await add("c", "Third reply")
+        #expect(try await eventually { try await text("#c", in: webView) == "THIRD REPLY HERE" })
+        // Elio's own replacements bring nothing new to translate.
+        let settled = await calls.count
+        try await Task.sleep(for: .milliseconds(800))
+        #expect(await calls.count == settled)
+        #expect(try await text("#a", in: webView) == "FIRST REPLY")
+        webView.showOriginal()
+        try await add("d", "Fourth reply")
+        try await Task.sleep(for: .milliseconds(800))
+        #expect(try await text("#d", in: webView) == "Fourth reply here")
+        #expect(try await text("#b", in: webView) == "Second reply here")
+    }
+
     @Test func aFailureSaysOneThingInFrench() {
         #expect(PageTranslation.message(for: TranslationError.unableToIdentifyLanguage) == "Elio ne reconnaît pas la langue de cette page.")
         #expect(PageTranslation.message(for: URLError(.timedOut)) == "La traduction de la page a échoué.")
@@ -173,6 +234,8 @@ struct PageTranslationTests {
         #expect(translation.configuration == nil)
         #expect(toasts.last == "Page traduite.")
         #expect(!(try await text("#p", in: webView)).contains("Read"))
+        _ = try await webView.evaluateJavaScript("document.body.insertAdjacentHTML('beforeend', '<p id=q>Thank you for reading.</p>')")
+        #expect(try await eventually { !(try await text("#q", in: webView)).contains("Thank") })
         webView.showOriginal()
         translation.translate(webView, to: "fr")
         await translation.job?.value
@@ -182,4 +245,9 @@ struct PageTranslationTests {
         await translation.job?.value
         #expect(toasts.last == "La page semble déjà en \(PageTranslation.name(of: english)).")
     }
+}
+
+private actor Calls {
+    private(set) var count = 0
+    func add() { count += 1 }
 }
