@@ -164,7 +164,7 @@ struct Badge: View {
 
 // Small icon buttons get a comfortable hit area and a soft hover, like the space switcher.
 struct IconButtonStyle: ButtonStyle {
-    var width: CGFloat = 28
+    var width: CGFloat? = 28
     var height: CGFloat = 24
 
     func makeBody(configuration: Configuration) -> some View {
@@ -190,7 +190,7 @@ private struct RowButtonBody: View {
 
 private struct IconButtonBody: View {
     let configuration: ButtonStyleConfiguration
-    let width: CGFloat
+    let width: CGFloat?
     let height: CGFloat
     @Environment(\.isEnabled) private var enabled
     @State private var hover = false

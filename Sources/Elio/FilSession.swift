@@ -9,6 +9,9 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
     var url: URL?
     var progress = 0.0
     var isLoading = false
+    var onlySecure = true
+    var trusted = true
+    @ObservationIgnored var serverTrust: SecTrust?
     var canGoBack = false
     var canGoForward = false
     var pageColor: NSColor = .windowBackgroundColor
@@ -76,6 +79,8 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
             webView.observe(\.isLoading) { [weak self] _, _ in MainActor.assumeIsolated { self?.sync() } },
             webView.observe(\.canGoBack) { [weak self] _, _ in MainActor.assumeIsolated { self?.sync() } },
             webView.observe(\.canGoForward) { [weak self] _, _ in MainActor.assumeIsolated { self?.sync() } },
+            webView.observe(\.hasOnlySecureContent) { [weak self] _, _ in MainActor.assumeIsolated { self?.sync() } },
+            webView.observe(\.serverTrust) { [weak self] _, _ in MainActor.assumeIsolated { self?.syncTrust() } },
             webView.observe(\.underPageBackgroundColor, options: .initial) { [weak self] webView, _ in
                 MainActor.assumeIsolated { self?.pageColor = webView.underPageBackgroundColor }
             },
@@ -85,6 +90,21 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
         ]
         MediaWatch.shared.register(self)
         BackScroll.shared.register(self)
+    }
+
+    var security: SiteSecurity {
+        .of(url: url, onlySecure: onlySecure, trusted: trusted, loading: isLoading)
+    }
+
+    private func syncTrust() {
+        serverTrust = webView.serverTrust
+        trusted = true
+        guard let trust = serverTrust else { return }
+        SecTrustEvaluateAsyncWithError(trust, .global()) { trust, valid, _ in
+            Task { @MainActor [weak self] in
+                if self?.serverTrust === trust { self?.trusted = valid }
+            }
+        }
     }
 
     var hasOpenPopups: Bool { popups.contains(where: \.isVisible) }
@@ -130,6 +150,7 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
         isLoading = webView.isLoading
         canGoBack = webView.canGoBack
         canGoForward = webView.canGoForward
+        onlySecure = webView.hasOnlySecureContent
         // pushState, hash changes and going back between them move the URL with no navigation to finish.
         if !webView.isLoading, let url, url != settledURL {
             settledURL = url

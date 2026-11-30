@@ -253,6 +253,7 @@ struct RootView: View {
             FeedbackView(kind: $0, context: store.feedbackContext).environment(store)
         }
         .sheet(isPresented: Bindable(store).whatsNewShown) { WhatsNewView() }
+        .modifier(ClearDataConfirmation(isPresented: Bindable(store).confirmingClearData) { store.clearBrowsingData() })
         .onChange(of: store.activeID) { previous, _ in
             store.scrolledAway = false
             if let peek = store.peek, peek.sourceID != store.activeID, peek.sourceID != store.split?.otherID { store.closePeek() }

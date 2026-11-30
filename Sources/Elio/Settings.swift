@@ -12,6 +12,8 @@ struct SettingsView: View {
                 .tabItem { Label("Blocage", systemImage: "shield") }
             NotificationSettings()
                 .tabItem { Label("Notifications", systemImage: "bell") }
+            PrivacySettings()
+                .tabItem { Label("Confidentialité", systemImage: "hand.raised") }
         }
     }
 }

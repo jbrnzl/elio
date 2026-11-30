@@ -150,6 +150,9 @@ enum CoucheAction {
     case searchEngine(String)
     case importArc
     case toggleBlocking
+    case clearSiteData
+    case clearCache
+    case clearBrowsingData
     case bang(Bang)
     case split
     case duplicate

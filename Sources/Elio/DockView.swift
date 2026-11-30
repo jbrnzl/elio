@@ -194,6 +194,7 @@ struct AddressButtons: View {
         let blocker = ContentBlocker.shared
         let allowed = blocker.isAllowed(url)
         HStack(spacing: 0) {
+            SecurityButton(hover: hover)
             if Self.showsBlocker(site: ContentBlocker.site(of: url), enabled: blocker.enabled, allowed: allowed, hover: hover) {
                 Button { store.toggleBlocking() } label: {
                     Image(systemName: allowed ? "shield.slash" : "shield.lefthalf.filled").font(.system(size: 12, weight: .medium))
@@ -272,6 +273,7 @@ struct PageActions: View {
         let none = store.activeSession == nil
         Button("Copier le lien de la page") { store.copyURL() }.disabled(none)
         Button("Mode lecture") { store.toggleReader() }.disabled(none)
+        Button("Effacer les cookies et données de ce site") { store.clearSiteData() }.disabled(none)
         if let site = ContentBlocker.site(of: store.activeSession?.url), ContentBlocker.shared.enabled {
             Toggle("Bloquer les pubs sur \(site)", isOn: Binding(get: { !ContentBlocker.shared.isAllowed(store.activeSession?.url) },
                                                                  set: { _ in store.toggleBlocking() }))

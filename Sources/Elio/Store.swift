@@ -71,6 +71,7 @@ final class Store {
     var toast: Toast?
     var feedback: FeedbackKind?
     var whatsNewShown = false
+    var confirmingClearData = false
     @ObservationIgnored var feedbackContext: FeedbackContext?
     var extensions: WebExtensions { library.extensions }
     @ObservationIgnored private(set) lazy var translation = {
@@ -1188,6 +1189,12 @@ final class Store {
             Task { await importArc() }
         case .toggleBlocking:
             toggleBlocking()
+        case .clearSiteData:
+            clearSiteData()
+        case .clearCache:
+            clearCache()
+        case .clearBrowsingData:
+            confirmingClearData = true
         case .bang:
             break
         case .split:
@@ -1377,6 +1384,7 @@ final class Store {
                                   detail: ContentBlocker.shared.enabled ? "Recharge la page" : "Le blocage est coupé dans les Réglages",
                                   badge: "Réglage", action: .toggleBlocking), at: 0)
         }
+        rows.insert(contentsOf: clearDataRows(words), at: 0)
         if !inNewFil { rows.append(CoucheRow(id: "new", icon: "plus", title: "Nouveau fil « \(q) »", badge: "Créer", action: .newFil(q))) }
         rows.insert(contentsOf: splitRows(q) + duplicateRows(q), at: 0)
         return rows
