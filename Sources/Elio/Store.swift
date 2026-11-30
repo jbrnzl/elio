@@ -51,6 +51,18 @@ final class Store {
     }
     var showFrise = false
     var friseIndex = 0
+    var historyQuery = "" {
+        didSet {
+            guard historyQuery != oldValue else { return }
+            refreshHistory()
+            friseIndex = max(0, historyShown.count - 1)
+        }
+    }
+    private(set) var historyShown: [HistoryEntry] = []
+    @ObservationIgnored var historyTexts: [URL: String] = [:]
+    var historyAsList = UserDefaults.standard.bool(forKey: "historyAsList") {
+        didSet { if !isPrivate { UserDefaults.standard.set(historyAsList, forKey: "historyAsList") } }
+    }
     var isOnline: Bool {
         get { library.isOnline }
         set { library.isOnline = newValue }
@@ -866,20 +878,41 @@ final class Store {
         closeAnswer()
         showFils = false
         flipping = false
-        friseIndex = entryID.flatMap { id in history.firstIndex { $0.id == id } } ?? max(0, history.count - 1)
+        historyQuery = ""
+        refreshHistory()
+        friseIndex = entryID.flatMap { id in historyShown.firstIndex { $0.id == id } } ?? max(0, historyShown.count - 1)
         withAnimation(.spring(duration: 0.45, bounce: 0.12)) { showFrise = true }
         onboard(.friseOpened)
+        Task { [weak self] in
+            guard let texts = await self?.library.pages.foldedTexts(), let self, self.showFrise else { return }
+            self.historyTexts = texts
+            if !self.historyQuery.isEmpty { self.refreshHistory() }
+        }
     }
 
     func closeFrise() {
         guard showFrise else { return }
         withAnimation(.spring(duration: 0.4, bounce: 0.1)) { showFrise = false }
+        historyQuery = ""
+        historyTexts = [:]
         onboard(.friseClosed)
     }
 
+    func refreshHistory() {
+        let selected = historyShown.indices.contains(friseIndex) ? historyShown[friseIndex].id : nil
+        historyShown = HistorySearch.filter(history, query: historyQuery, texts: historyTexts)
+        if let selected, let index = historyShown.firstIndex(where: { $0.id == selected }) { friseIndex = index }
+        friseIndex = min(friseIndex, max(0, historyShown.count - 1))
+    }
+
     func stepFrise(_ delta: Int) {
-        guard !history.isEmpty else { return }
-        friseIndex = min(max(friseIndex + delta, 0), history.count - 1)
+        guard !historyShown.isEmpty else { return }
+        friseIndex = min(max(friseIndex + delta, 0), historyShown.count - 1)
+    }
+
+    // Escape first empties the search, then leaves.
+    func escapeHistory() {
+        if historyQuery.isEmpty { closeFrise() } else { historyQuery = "" }
     }
 
     func openHistory(_ entry: HistoryEntry) {
@@ -894,8 +927,8 @@ final class Store {
     }
 
     func openFriseSelection() {
-        guard history.indices.contains(friseIndex) else { return }
-        openHistory(history[friseIndex])
+        guard historyShown.indices.contains(friseIndex) else { return }
+        openHistory(historyShown[friseIndex])
     }
 
     func filTitle(_ id: UUID) -> String? {
@@ -1199,6 +1232,10 @@ final class Store {
         }
     }
 
+    private var historyRow: CoucheRow {
+        CoucheRow(id: "frise", icon: "clock", title: "Ouvrir l’historique", detail: "Chercher dans les pages déjà vues", badge: "⌘Y", action: .frise)
+    }
+
     static func target(_ action: CoucheAction, inNewFil: Bool) -> CoucheAction {
         guard inNewFil else { return action }
         switch action {
@@ -1239,9 +1276,7 @@ final class Store {
             }
             rows += threads.filter { $0.id != activeID }.prefix(3).map(filRow)
             rows.append(CoucheRow(id: "fils", icon: "square.grid.2x2", title: "Voir tous mes fils", badge: "⇧⌘F", action: .fils))
-            if !history.isEmpty {
-                rows.append(CoucheRow(id: "frise", icon: "clock", title: "Rembobiner ma journée", badge: "⌘Y", action: .frise))
-            }
+            if !history.isEmpty { rows.append(historyRow) }
             rows += splitRows(q) + pipRows(q)
             return rows
         }
@@ -1291,6 +1326,10 @@ final class Store {
         if Self.isCommand(words, ["importer", "import", "arc", "espaces", "epingles"]) {
             rows.insert(CoucheRow(id: "import-arc", icon: "square.and.arrow.down", title: "Importer mes espaces et épingles depuis Arc",
                                   detail: "Ne modifie rien dans Arc", badge: "Import", action: .importArc), at: 0)
+        }
+        let historyWords = words.flatMap { $0.split { "'’".contains($0) }.map(String.init) }.filter { !["ouvrir", "voir", "afficher"].contains($0) }
+        if !historyWords.isEmpty, Self.isCommand(historyWords, ["historique", "history", "frise"]) {
+            rows.insert(historyRow, at: 0)
         }
         if let row = readerRow, Self.isCommand(words, ["lecture", "lire", "lecteur", "reader", "view"]) {
             rows.insert(row, at: 0)

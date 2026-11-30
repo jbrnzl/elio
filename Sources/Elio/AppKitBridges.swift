@@ -400,11 +400,15 @@ final class EventMonitor {
                     return true
                 }
                 if store.showFrise {
+                    // The list runs newest first, so ↑ goes forward in time; ← → stay with the search field once it has text.
+                    let list = store.historyAsList
                     switch code {
-                    case 123, 126: store.stepFrise(-1)
-                    case 124, 125: store.stepFrise(1)
+                    case 126: store.stepFrise(list ? 1 : -1)
+                    case 125: store.stepFrise(list ? -1 : 1)
+                    case 123 where !list && store.historyQuery.isEmpty: store.stepFrise(-1)
+                    case 124 where !list && store.historyQuery.isEmpty: store.stepFrise(1)
                     case 36: store.openFriseSelection()
-                    case 53: store.closeFrise()
+                    case 53: store.escapeHistory()
                     default: return false
                     }
                     return true
@@ -437,6 +441,7 @@ final class EventMonitor {
             let step: CGFloat = event.hasPreciseScrollingDeltas ? 36 : 1
             let consumed = MainActor.assumeIsolated { () -> Bool in
                 guard let store, Self.handles(event.window, own: store.window) else { return false }
+                if store.showFrise && store.historyAsList { return false }
                 if !store.showFrise {
                     store.noteScroll(event)
                     return store.swipeSpaces(with: event)

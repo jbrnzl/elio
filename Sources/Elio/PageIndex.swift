@@ -238,6 +238,13 @@ final class PageIndex {
         return records.compactMap { prepared[$0.id] }
     }
 
+    func foldedTexts() async -> [URL: String] {
+        let all = await pages()
+        return await Task.detached(priority: .userInitiated) {
+            Dictionary(all.map { ($0.record.url, Retrieval.fold($0.passages.joined(separator: " "))) }) { first, _ in first }
+        }.value
+    }
+
     func search(_ question: String, current: (entry: HistoryEntry, text: String)? = nil, host: String? = nil,
                 budget: Int) async -> [Source] {
         var pages = await pages()

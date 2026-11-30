@@ -11,15 +11,8 @@ struct FriseView: View {
         return f
     }()
 
-    private static let day: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "fr_FR")
-        f.dateFormat = "EEEE d MMMM"
-        return f
-    }()
-
     var body: some View {
-        let entries = store.history
+        let entries = store.historyShown
         GeometryReader { geo in
             let width = min(geo.size.width * 0.6, 920)
             let height = width * geo.size.height / max(geo.size.width, 1)
@@ -29,11 +22,18 @@ struct FriseView: View {
                     .onTapGesture { store.closeFrise() }
                 if entries.isEmpty {
                     VStack(spacing: 6) {
-                        Text("Ta frise est vide")
+                        Text(store.history.isEmpty ? "Ton historique est vide" : "Aucune page ne correspond")
                             .font(.system(size: 20, weight: .semibold))
-                        Text("Les pages que tu visites apparaîtront ici, dans l’ordre.")
+                        Text(store.history.isEmpty ? "Les pages que tu visites apparaîtront ici, dans l’ordre."
+                             : "Cherche dans les titres, les adresses et le texte des pages lues.")
                             .foregroundStyle(.secondary)
                     }
+                } else if store.historyAsList {
+                    HistoryListView(entries: entries)
+                        .frame(width: min(geo.size.width - 80, 720))
+                        .padding(.top, 64)
+                        .padding(.bottom, 24)
+                        .transition(.opacity)
                 } else {
                     let index = min(store.friseIndex, entries.count - 1)
                     stack(entries, index: index, width: width, height: height)
@@ -48,11 +48,16 @@ struct FriseView: View {
                         .frame(maxHeight: .infinity, alignment: .bottom)
                         .padding(.bottom, 24)
                 }
+                HistoryControls()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    .padding(.top, 12)
+                    .padding(.trailing, 20)
             }
         }
         .onAppear {
             withAnimation(.spring(duration: 0.55, bounce: 0.15)) { appeared = true }
         }
+        .onChange(of: store.history.count) { store.refreshHistory() }
     }
 
     private func stack(_ entries: [HistoryEntry], index: Int, width: CGFloat, height: CGFloat) -> some View {
@@ -77,7 +82,7 @@ struct FriseView: View {
 
     private func header(_ entry: HistoryEntry) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(dayLabel(entry.date))
+            Text(HistorySearch.dayLabel(entry.date))
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(.secondary)
             Text(Self.time.string(from: entry.date))
@@ -122,13 +127,6 @@ struct FriseView: View {
         .padding(.horizontal, 18)
         .padding(.vertical, 12)
         .glassEffect(.regular, in: .rect(cornerRadius: 18))
-    }
-
-    private func dayLabel(_ date: Date) -> String {
-        let calendar = Calendar.current
-        if calendar.isDateInToday(date) { return "Aujourd’hui" }
-        if calendar.isDateInYesterday(date) { return "Hier" }
-        return Self.day.string(from: date)
     }
 }
 
