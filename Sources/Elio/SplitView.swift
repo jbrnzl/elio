@@ -200,7 +200,7 @@ struct PageView: View {
             }
             ReaderOverlay(session: session)
                 .clipShape(shape)
-            if focused && store.findVisible && !store.showFils && !store.showFrise {
+            if focused && store.findVisible && store.peek?.sourceID != session.filID && !store.showFils && !store.showFrise {
                 StaysPut { FindBar().environment(store) }
                     .padding(.top, barHeight + 14)
                     .padding(.trailing, 16)

@@ -719,20 +719,31 @@ extension Store {
         showToast("Lien copié")
     }
 
-    var findShown: Bool { findVisible && activeSession != nil && !showFils && !showFrise }
+    var findShown: Bool { findVisible && navigatedSession != nil && !showFils && !showFrise }
 
-    // ⌘F over the fils, the frise or an empty fil shows nothing, so it must not leave the bar marked open.
-    func toggleFind() {
-        let open = !findShown && activeSession != nil && !showFils && !showFrise
-        withAnimation(.snappy(duration: 0.25)) { findVisible = open }
-        if !open { findNoMatch = false }
+    // ⌘F never closes the bar: pressed again, it takes the focus back and selects the query.
+    // Over the fils, the frise or an empty fil it shows nothing, so it must not leave the bar marked open.
+    func openFind() {
+        guard navigatedSession != nil, !showFils, !showFrise else { return }
+        if !findVisible { withAnimation(.snappy(duration: 0.25)) { findVisible = true } }
+        findFocusRequest += 1
+    }
+
+    func closeFind() {
+        guard findVisible else { return }
+        if let page = navigatedSession?.webView, let window = page.window,
+           (window.firstResponder as? NSTextView)?.delegate is FindField.Field {
+            window.makeFirstResponder(page)
+        }
+        withAnimation(.snappy(duration: 0.25)) { findVisible = false }
+        findNoMatch = false
     }
 
     func find(backwards: Bool = false, fromCurrent: Bool = false) {
-        if let s = activeSession, let page = s.reader {
+        if let s = navigatedSession, let page = s.reader {
             return findInReader(s, page, backwards: backwards, fromCurrent: fromCurrent)
         }
-        guard let webView = activeSession?.webView, !findQuery.isEmpty else { return }
+        guard let webView = navigatedSession?.webView, !findQuery.isEmpty else { return }
         let configuration = WKFindConfiguration()
         configuration.backwards = backwards
         configuration.wraps = true

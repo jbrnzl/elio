@@ -143,6 +143,7 @@ final class Store {
     var findVisible = false
     var findQuery = ""
     var findNoMatch = false
+    var findFocusRequest = 0
 
     var lastUsed: [UUID: Date] {
         get { library.lastUsed }

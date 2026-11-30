@@ -23,19 +23,23 @@ struct FindShortcutTests {
         store.sessions[store.activeID!] = FilSession(filID: store.activeID!, configuration: configuration)
     }
 
-    @Test func opensAndClosesOnAPage() {
+    @Test func pressingAgainKeepsTheBarOpenAndAsksForTheField() {
         addSession()
-        store.toggleFind()
+        store.openFind()
         #expect(store.findShown)
-        store.toggleFind()
+        let request = store.findFocusRequest
+        store.openFind()
+        #expect(store.findShown)
+        #expect(store.findFocusRequest == request + 1)
+        store.closeFind()
         #expect(!store.findShown)
     }
 
     @Test func pressWithoutAPageDoesNotSwallowTheNextOne() {
-        store.toggleFind()
+        store.openFind()
         #expect(!store.findVisible)
         addSession()
-        store.toggleFind()
+        store.openFind()
         #expect(store.findShown)
     }
 
@@ -43,21 +47,35 @@ struct FindShortcutTests {
     func pressOverTheFilsOrFriseDoesNotSwallowTheNextOne(fils: Bool) {
         addSession()
         if fils { store.showFils = true } else { store.showFrise = true }
-        store.toggleFind()
+        store.openFind()
+        #expect(!store.findVisible)
         store.showFils = false
         store.showFrise = false
-        store.toggleFind()
+        store.openFind()
         #expect(store.findShown)
     }
 
-    @Test func hiddenBarReopensOnTheNextPress() {
+    @Test func hiddenBarShowsAgainOnTheNextPress() {
         addSession()
-        store.toggleFind()
+        store.openFind()
         store.showFils = true
         #expect(!store.findShown)
-        store.toggleFind()
+        store.openFind()
         store.showFils = false
-        store.toggleFind()
+        store.openFind()
         #expect(store.findShown)
+    }
+
+    @Test func findSearchesThePreviewInFront() {
+        addSession()
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        let preview = FilSession(filID: UUID(), configuration: configuration)
+        store.peek = Peek(session: preview, sourceID: store.activeID!)
+        store.openFind()
+        #expect(store.findShown)
+        #expect(store.navigatedSession === preview)
+        store.closePeek()
+        #expect(!store.findVisible)
     }
 }

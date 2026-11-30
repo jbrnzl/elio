@@ -309,6 +309,10 @@ final class EventMonitor {
                     return true
                 }
                 if store.peek != nil && !store.coucheVisible {
+                    if code == 53 && store.findShown {
+                        store.closeFind()
+                        return true
+                    }
                     if code == 53 || (flags == .command && key == "w") {
                         store.closePeek()
                         return true
@@ -319,7 +323,7 @@ final class EventMonitor {
                     }
                 }
                 if flags == .command && key == "w" {
-                    if store.coucheVisible { store.closeCouche() } else if store.findShown { store.toggleFind() } else { store.closeActive() }
+                    if store.coucheVisible { store.closeCouche() } else if store.findShown { store.closeFind() } else { store.closeActive() }
                     return true
                 }
                 if key == "z" && (flags == .command || flags == [.command, .shift]) && !store.coucheVisible {
@@ -357,7 +361,7 @@ final class EventMonitor {
                         return true
                     }
                     if flags == .command && key == "f" {
-                        store.toggleFind()
+                        store.openFind()
                         return true
                     }
                     if store.findShown && key == "g" && (flags == .command || flags == [.command, .shift]) {
@@ -366,7 +370,7 @@ final class EventMonitor {
                     }
                 }
                 if store.findShown && code == 53 && !store.coucheVisible {
-                    store.toggleFind()
+                    store.closeFind()
                     return true
                 }
                 if store.coucheVisible && code == 36 && flags == .option {

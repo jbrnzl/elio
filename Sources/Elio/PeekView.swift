@@ -41,6 +41,7 @@ extension Store {
         peek.session.webView.stopLoading()
         peek.session.webView.closeAllMediaPresentations()
         withAnimation(.easeOut(duration: 0.2)) { self.peek = nil }
+        closeFind()
         if let page = sessions[peek.sourceID]?.webView { page.window?.makeFirstResponder(page) }
     }
 
@@ -94,6 +95,14 @@ struct PeekView: View {
                             if let error = session.loadError { LoadErrorView(session: session, error: error) }
                         }
                         .overlay(alignment: .top) { strip(session) }
+                        .overlay(alignment: .topTrailing) {
+                            if store.findVisible {
+                                StaysPut { FindBar().environment(store) }
+                                    .padding(.top, Self.strip + 10)
+                                    .padding(.trailing, 12)
+                                    .transition(.move(edge: .top).combined(with: .opacity))
+                            }
+                        }
                         .background(Color(nsColor: session.pageColor), in: .rect(cornerRadius: Self.radius, style: .continuous))
                         .shadow(color: .black.opacity(0.3), radius: 24, y: 8)
                         .frame(width: (proxy.size.width * 0.8).rounded())

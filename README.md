@@ -49,7 +49,7 @@ A frameless macOS web browser. No tabs, no address bar: the page fills the windo
 | `⌘1`…`⌘9` | Open favorite or pin 1 to 9 |
 | `⌃Tab` / `⌃⇧Tab` | Switch between the open pages of the space, pins and closed folders included, most recent first (keep `⌃` held to go further back) |
 | `⌃1`…`⌃9`, `⌥⌘←/→` | Switch space |
-| `⌘F`, `⌘G` | Find in page |
+| `⌘F`, `⌘G` | Find in page, or in the preview in front (`⌘F` again selects the search, `Esc` closes) |
 | `⌘+` / `⌘-` / `⌘0` | Zoom |
 | `⇧⌘C` | Copy the page address |
 | `⇧⌘R` | Reader mode |

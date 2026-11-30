@@ -248,7 +248,7 @@ struct ElioCommands: Commands {
         }
         CommandMenu("Page") {
             if let store {
-                Button("Rechercher dans la page") { store.toggleFind() }
+                Button("Rechercher dans la page") { store.openFind() }
                 Button("Copier l’adresse") { store.copyURL() }
                     .keyboardShortcut("c", modifiers: [.command, .shift])
                 Button("Mode lecture") { store.toggleReader() }
