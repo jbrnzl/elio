@@ -104,7 +104,7 @@ struct GeneralSettings: View {
                     Text("Repartir de zéro").tag(ReopenMode.fresh.rawValue)
                     Text("Retrouver mes fils").tag(ReopenMode.restore.rawValue)
                 }
-                Text("Les épingles et les favoris restent toujours. Un fil fermé se retrouve dans la frise et la recherche, et Elio propose de rouvrir ceux de ta dernière session.")
+                Text("Les épingles et les favoris restent toujours. Un fil fermé se retrouve dans l’historique et la recherche, et Elio propose de rouvrir ceux de ta dernière session.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

@@ -7,7 +7,7 @@ enum BrowseView: CaseIterable {
         switch self {
         case .page: "Page"
         case .fils: "Fils"
-        case .frise: "Frise"
+        case .frise: "Historique"
         }
     }
 

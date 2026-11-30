@@ -43,8 +43,8 @@ enum OnboardingStep: Int, CaseIterable {
         case .closeCouche: "Referme ⌘L"
         case .fils: "Affiche tous tes fils"
         case .backFromFils: "Referme la vue des fils"
-        case .frise: "Ouvre la frise"
-        case .closeFrise: "Referme la frise"
+        case .frise: "Ouvre l’historique"
+        case .closeFrise: "Referme l’historique"
         case .ask: "Fais résumer la page"
         }
     }
@@ -53,7 +53,7 @@ enum OnboardingStep: Int, CaseIterable {
         switch self {
         case .welcome, .done: ""
         case .newFil: "Tape un sujet ou une adresse, puis Entrée. Les pages que tu visiteras sur ce sujet resteront dans ce fil."
-        case .dock: "La barre du haut apparaît : retour, nom de la page, vue des fils et frise. Elle se cache dès que tu redescends."
+        case .dock: "La barre du haut apparaît : retour, nom de la page, vue des fils et historique. Elle se cache dès que tu redescends."
         case .sidebar: "La barre latérale glisse : tes espaces, tes épingles et tes fils. ⌘S la garde ouverte, ⌃1…⌃9 change d’espace."
         case .couche: "Tape une adresse, une recherche ou le nom d’une page déjà vue : elle s’ouvre dans ce fil."
         case .closeCouche: "Refais le même raccourci : la barre se ferme et tu retrouves ta page."

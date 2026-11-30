@@ -278,7 +278,7 @@ struct PageActions: View {
         }
         Divider()
         Button("Vue des fils") { store.openFils() }
-        Button("Frise du temps") { store.openFrise() }
+        Button("Historique") { store.openFrise() }
         if store.splitPartner != nil {
             Divider()
             Button("Échanger les côtés") { store.swapSplitSides() }

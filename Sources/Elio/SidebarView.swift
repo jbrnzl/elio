@@ -668,7 +668,7 @@ struct SpaceMenu: View {
             let ending = (folders > 0 ? "supprimé" : "supprimée") + (pins + folders > 1 ? "s" : "")
             details.append(list.prefix(1).uppercased() + list.dropFirst() + (pins + folders > 1 ? " seront " : " sera ") + ending + ".")
         }
-        if threads > 0 { details.append(threads == 1 ? "Son fil ouvert sera fermé, mais restera dans la frise du temps." : "Ses \(threads) fils ouverts seront fermés, mais resteront dans la frise du temps.") }
+        if threads > 0 { details.append(threads == 1 ? "Son fil ouvert sera fermé, mais restera dans l’historique." : "Ses \(threads) fils ouverts seront fermés, mais resteront dans l’historique.") }
         alert.informativeText = details.isEmpty ? "Cet espace est vide." : details.joined(separator: " ")
         alert.alertStyle = .warning
         alert.addButton(withTitle: "Supprimer").hasDestructiveAction = true

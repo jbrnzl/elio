@@ -50,7 +50,7 @@ struct AnswerBody: View {
                         .contextMenu {
                             Button("Ouvrir la page") { store.openSource(source.entry) }
                             if store.history.contains(where: { $0.id == source.entry.id }) {
-                                Button("Voir dans la frise") { store.openFrise(at: source.entry.id) }
+                                Button("Voir dans l’historique") { store.openFrise(at: source.entry.id) }
                             }
                         }
                     }
@@ -115,7 +115,7 @@ struct OfflineView: View {
                 }
                 HStack(spacing: 10) {
                     Button("Réessayer") { session.retryOffline() }
-                    Button("Ouvrir la frise") { store.openFrise() }
+                    Button("Ouvrir l’historique") { store.openFrise() }
                 }
             }
             .frame(maxWidth: 680, alignment: .leading)

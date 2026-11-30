@@ -291,7 +291,7 @@ struct ElioCommands: Commands {
                     .keyboardShortcut("l")
                 Button("Vue des fils") { store.toggleFils() }
                     .keyboardShortcut("f", modifiers: [.command, .shift])
-                Button("Frise du temps") { store.toggleFrise() }
+                Button("Historique") { store.toggleFrise() }
                     .keyboardShortcut("y")
                 Divider()
                 Button("Précédent") { store.navigatedSession?.goBack(via: "menu or ⌘[") }
