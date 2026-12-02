@@ -21,7 +21,7 @@ struct SidebarView: View {
             if !store.favorites.isEmpty {
                 favoritesGrid
             }
-            ZStack(alignment: .bottom) {
+            VStack(spacing: 6) {
                 VStack(alignment: .leading, spacing: 4) {
                     if !store.isPrivate, store.spaces.count > 1, let space = store.activeSpace {
                         SpaceTitle(space: space)
@@ -90,7 +90,7 @@ struct SidebarView: View {
                             }
                             .animation(rowGlide, value: store.activeID)
                             .padding(.horizontal, sidebarEdge)
-                            .padding(.bottom, footRoom)
+                            .padding(.bottom, listFade)
                         }
                         .scrollIndicators(.never)
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(SidebarDrag.space)) } action: { drag.listFrame = $0 }
@@ -107,20 +107,18 @@ struct SidebarView: View {
                 .id(store.activeSpaceID)
                 .transition(.asymmetric(insertion: .modifier(active: SpaceSlide(store: store, entering: true), identity: SpaceSlide(store: store, entering: nil)),
                                         removal: .modifier(active: SpaceSlide(store: store, entering: false), identity: SpaceSlide(store: store, entering: nil))))
-                // The rows fade out behind the buttons at the bottom.
+                // The rows end above the media bar and the buttons, fading out as they scroll away.
                 .mask {
                     VStack(spacing: 0) {
                         Color.white
-                        LinearGradient(colors: [.white, .white.opacity(0.2)], startPoint: .top, endPoint: .bottom)
-                            .frame(height: footRoom)
+                        LinearGradient(colors: [.white, .clear], startPoint: .top, endPoint: .bottom)
+                            .frame(height: listFade)
                     }
                 }
-                VStack(spacing: 6) {
-                    MediaBar()
-                    bottomBar
-                }
+                .clipped()
+                MediaBar()
+                bottomBar
             }
-            .clipped()
         }
         // The list makes room for the media bar at the bar's pace, rather than losing its bottom at once.
         .animation(.smooth(duration: 0.3), value: store.mediaBarFil(at: .now))
@@ -190,7 +188,7 @@ struct SidebarView: View {
         proxy.scrollTo(id, anchor: anchor)
     }
 
-    private var footRoom: CGFloat { 56 + (store.mediaBarFil(at: .now) == nil ? 0 : 58) }
+    private let listFade: CGFloat = 20
 
     private var header: some View {
         let session = store.activeSession
