@@ -103,9 +103,19 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
         serverTrust = webView.serverTrust
         trusted = true
         guard let trust = serverTrust else { return }
-        SecTrustEvaluateAsyncWithError(trust, .global()) { trust, valid, _ in
-            Task { @MainActor [weak self] in
-                if self?.serverTrust === trust { self?.trusted = valid }
+        Self.evaluate(trust) { [weak self] valid in
+            if self?.serverTrust === trust { self?.trusted = valid }
+        }
+    }
+
+    private static let trustQueue = DispatchQueue(label: "fr.johann.elio.trust")
+
+    // SecTrustEvaluateAsyncWithError traps unless it is called on the queue it is given.
+    static func evaluate(_ trust: SecTrust, then done: @escaping @MainActor (Bool) -> Void) {
+        nonisolated(unsafe) let trust = trust
+        trustQueue.async {
+            SecTrustEvaluateAsyncWithError(trust, trustQueue) { _, valid, _ in
+                Task { @MainActor in done(valid) }
             }
         }
     }
