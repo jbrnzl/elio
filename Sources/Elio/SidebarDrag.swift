@@ -138,7 +138,7 @@ final class SidebarDrag {
         guard case .fil(let id) = item, pageSide == nil, location.x <= store.sidebarWidth else { return nil }
         let rows = targets(store).filter { entry in
             if case .space = entry.key { return false }
-            return entry.key != item
+            return entry.key != item && (entry.value.intersects(listFrame) || isFavorite(entry.key, store: store))
         }
         let isPin = store.fils.first { $0.id == id }?.kind == .pin
         switch Self.spot(at: location, rows: rows, list: listFrame, carried: frames[item]) {
@@ -155,8 +155,11 @@ final class SidebarDrag {
 
     // The favorites sit above the scrolling list; any other row outside it is scrolled out of sight.
     private func reachable(_ item: Item, at point: CGPoint, store: Store) -> Bool {
-        if case .fil(let id) = item, store.fils.first(where: { $0.id == id })?.isFavorite == true { return true }
-        return listFrame.contains(point)
+        isFavorite(item, store: store) || listFrame.contains(point)
+    }
+
+    private func isFavorite(_ item: Item, store: Store) -> Bool {
+        if case .fil(let id) = item { store.fils.first { $0.id == id }?.isFavorite == true } else { false }
     }
 
     // Right after a space change the old space's rows still report frames while they fade out: only the shown space counts.
@@ -172,15 +175,20 @@ final class SidebarDrag {
 
     // The row under the point, else the nearest one across a gap; above the list is the top, below its last row the end.
     // The carried row's own gap is where it already lands: aiming at a neighbour from there pushed it one row too far.
+    // Above the list sit the favorites: a lifted tile stays put, and a gap between tiles aims at the nearest one.
     static func spot(at point: CGPoint, rows: [Item: CGRect], list: CGRect, carried: CGRect? = nil) -> Spot {
-        if point.y < list.minY { return .top }
         if carried?.contains(point) == true { return .stay }
-        let visible = rows.filter { $0.value.intersects(list) }
-        guard let last = visible.values.map(\.maxY).max(), point.y <= last else { return .end }
-        if let hit = visible.first(where: { $0.value.contains(point) }) { return .item(hit.key) }
         func distance(_ rect: CGRect) -> CGFloat {
             hypot(max(rect.minX - point.x, 0, point.x - rect.maxX), max(rect.minY - point.y, 0, point.y - rect.maxY))
         }
+        if point.y < list.minY {
+            let tiles = rows.filter { $0.value.maxY <= list.minY }
+            guard tiles.values.reduce(CGRect.null, { $0.union($1) }).contains(point) else { return .top }
+            return tiles.min { distance($0.value) < distance($1.value) }.map { .item($0.key) } ?? .top
+        }
+        let visible = rows.filter { $0.value.intersects(list) }
+        guard let last = visible.values.map(\.maxY).max(), point.y <= last else { return .end }
+        if let hit = visible.first(where: { $0.value.contains(point) }) { return .item(hit.key) }
         return visible.min { distance($0.value) < distance($1.value) }.map { .item($0.key) } ?? .end
     }
 
