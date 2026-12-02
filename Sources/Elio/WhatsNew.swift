@@ -10,6 +10,9 @@ struct ReleaseNotes: Identifiable {
 // What changed, newest first. Add the next version's entry before running release.sh.
 enum WhatsNew {
     static let releases = [
+        ReleaseNotes(version: "0.42", items: [
+            "Elio ne se ferme plus tout seul après le chargement d’une page.",
+        ]),
         ReleaseNotes(version: "0.41", items: [
             "La frise devient l’Historique : il se cherche, se range par jour et s’ouvre depuis la couche.",
             "Dans ⌘T, le nom d’une épingle correspond à son adresse et à son icône ; les favoris portent un badge.",
