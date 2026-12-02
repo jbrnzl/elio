@@ -10,6 +10,18 @@ struct ReleaseNotes: Identifiable {
 // What changed, newest first. Add the next version's entry before running release.sh.
 enum WhatsNew {
     static let releases = [
+        ReleaseNotes(version: "0.41", items: [
+            "La frise devient l’Historique : il se cherche, se range par jour et s’ouvre depuis la couche.",
+            "Dans ⌘T, le nom d’une épingle correspond à son adresse et à son icône ; les favoris portent un badge.",
+            "Un cadenas dans la barre d’adresse montre si la connexion est sûre, et permet d’effacer les données, le cache et les cookies du site.",
+            "⌘F ouvre toujours la recherche dans la page, aussi dans un aperçu.",
+            "Un fil fermé quitte la barre latérale en douceur.",
+            "Avec un média en lecture, la liste de la barre latérale s’arrête au-dessus de la barre média.",
+            "Les favoris se réordonnent dans leur grille sans tomber parmi les épingles.",
+            "Avec deux écrans, la barre latérale se replie quand le pointeur part sur l’autre écran.",
+            "Traduire la page : une langue ne se télécharge qu’une fois, et la page se traduit dès qu’elle est installée.",
+            "Un lien ou un bouton qui ne fait que télécharger un fichier le télécharge, au lieu de laisser une page blanche ou de ne rien faire.",
+        ]),
         ReleaseNotes(version: "0.40", items: [
             "Clic droit › Dupliquer copie un fil ou une épingle avec son adresse et son historique ; aussi dans Espaces et dans la couche.",
             "Au clic droit sur un lien, « Ouvrir le lien dans un nouveau fil » vient en premier, puis la vue partagée.",
