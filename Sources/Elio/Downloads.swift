@@ -27,6 +27,8 @@ final class DownloadManager: NSObject, WKDownloadDelegate {
     @ObservationIgnored private var listURL: URL?
     @ObservationIgnored private var running: [ObjectIdentifier: (id: UUID, download: WKDownload?)] = [:]
     @ObservationIgnored private var watching = false
+    // A download stops with the page that started it: a preview or a window it closed keeps its web view until the file is in.
+    @ObservationIgnored private var holding: [ObjectIdentifier: WKWebView] = [:]
 
     var isRunning: Bool { items.contains { $0.state == .running } }
 
@@ -49,6 +51,11 @@ final class DownloadManager: NSObject, WKDownloadDelegate {
     func clear() {
         items.removeAll { $0.state != .running }
         save()
+    }
+
+    func adopt(_ download: WKDownload, from webView: WKWebView) {
+        download.delegate = self
+        holding[ObjectIdentifier(download)] = webView
     }
 
     func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String) async -> URL? {
@@ -98,6 +105,7 @@ final class DownloadManager: NSObject, WKDownloadDelegate {
     }
 
     private func end(_ key: ObjectIdentifier, as state: DownloadItem.State) -> DownloadItem? {
+        holding[key] = nil
         guard let id = running.removeValue(forKey: key)?.id, let i = items.firstIndex(where: { $0.id == id }) else { return nil }
         items[i].state = state
         progress[id] = nil

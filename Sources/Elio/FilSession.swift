@@ -48,6 +48,9 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
     @ObservationIgnored var onOpenBeside: ((URL) -> Void)?
     @ObservationIgnored var onPeek: ((URL) -> Void)?
     @ObservationIgnored var onUnaskedWindow: ((URL, @escaping @MainActor () -> Void) -> Void)?
+    @ObservationIgnored var onDownloadWithoutPage: ((FilSession) -> Void)?
+    @ObservationIgnored private var hasPage = false
+    @ObservationIgnored private var probes: [WindowProbe] = []
     @ObservationIgnored var printPage: (WKWebView, Any?, @escaping () -> Void) -> Void = { PagePrinter.run($0, frame: $1, then: $2) }
     @ObservationIgnored var onNoApp: (() -> Void)?
     @ObservationIgnored var appFor: (URL) -> URL? = { NSWorkspace.shared.urlForApplication(toOpen: $0) }
@@ -119,6 +122,7 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
         webView.removeFromSuperview()
         popups.forEach { $0.close() }
         popups = []
+        probes = []
     }
 
     func load(_ url: URL) {
@@ -172,6 +176,7 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        hasPage = true
         offlineURL = nil
         loadError = nil
         reader = nil
@@ -227,7 +232,7 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
             return openPopup(configuration, windowFeatures)
         }
         let request = navigationAction.request
-        let open = { @MainActor [weak self, weak webView] in
+        let open = { @MainActor [weak self, weak webView] (request: URLRequest) in
             guard let self, let webView else { return }
             if let url = request.url, LinkPolicy.target(pinHome: self.pinHome(), current: webView.url, url: url, modifiers: [], isNewWindow: true) == .peek {
                 self.onPeek?(url)
@@ -236,22 +241,32 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
             }
         }
         let blocker = ContentBlocker.shared
-        if blocker.enabled, !blocker.isAllowed(webView.url),
-           LinkPolicy.opensUnasked(type: navigationAction.navigationType, button: navigationAction.buttonNumber, from: webView.url, to: request.url) {
-            let frame = navigationAction.sourceFrame
-            Task { [weak self, weak webView] in
-                guard let webView else { return }
-                let clicked = await LinkPolicy.clickedLink(in: webView, frame: frame)
-                if LinkPolicy.isClicked(request.url, clicked: clicked) {
-                    open()
-                } else if let url = request.url, LinkPolicy.site(of: url) != nil {
-                    self?.onUnaskedWindow?(url, open)
-                }
-            }
+        let filtered = blocker.enabled && !blocker.isAllowed(webView.url)
+        let (type, button, page) = (navigationAction.navigationType, navigationAction.buttonNumber, webView.url)
+        let unasked = { (url: URL) in filtered && LinkPolicy.opensUnasked(type: type, button: button, from: page, to: url) }
+        if let url = request.url, LinkPolicy.isWeb(url), !unasked(url) {
+            open(request)
             return nil
         }
-        open()
-        return nil
+        let frame = navigationAction.sourceFrame
+        let clicked = Task { [weak webView] in
+            guard let webView else { return URL?.none }
+            return await LinkPolicy.clickedLink(in: webView, frame: frame)
+        }
+        let probe = WindowProbe(configuration: configuration)
+        probe.takesOver = { url in
+            if unasked(url) {
+                guard LinkPolicy.isClicked(url, clicked: await clicked.value) else { return false }
+            }
+            open(url == request.url ? request : URLRequest(url: url))
+            return true
+        }
+        probe.onPage = { [weak self] url in self?.onUnaskedWindow?(url) { open(URLRequest(url: url)) } }
+        probe.onDocument = { open(URLRequest(url: $0)) }
+        probe.onDownload = { [weak self, weak probe] in if let probe { self?.downloads?.adopt($0, from: probe.webView) } }
+        probe.onEnd = { [weak self] probe in self?.probes.removeAll { $0 === probe } }
+        probes.append(probe)
+        return probe.webView
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse) async -> WKNavigationResponsePolicy {
@@ -267,11 +282,20 @@ final class FilSession: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
-        download.delegate = downloads
+        downloadStarted(download)
     }
 
     func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
-        download.delegate = downloads
+        downloadStarted(download)
+    }
+
+    private func downloadStarted(_ download: WKDownload) {
+        downloads?.adopt(download, from: webView)
+        guard !hasPage else { return }
+        Task { [weak self] in
+            guard let self else { return }
+            self.onDownloadWithoutPage?(self)
+        }
     }
 
     // « Télécharger le fichier lié » and « Télécharger l’image » hand their download here, not to the public callbacks.
@@ -573,11 +597,13 @@ enum LinkPolicy {
         return [pinHome, current].contains { $0.flatMap(site(of:)) == site } ? .stay : .peek
     }
 
+    static func isWeb(_ url: URL) -> Bool { ["http", "https"].contains(url.scheme?.lowercased()) }
+
     // A window the page opens by itself, or with a click it made up, to another site: what ad scripts do on every click.
     // A link or a form the user really clicked carries its mouse button.
     static func opensUnasked(type: WKNavigationType, button: Int, from page: URL?, to url: URL?) -> Bool {
         if [.linkActivated, .formSubmitted].contains(type) && button != 0 { return false }
-        guard let url, ["http", "https"].contains(url.scheme?.lowercased()), let target = site(of: url) else { return true }
+        guard let url, isWeb(url), let target = site(of: url) else { return true }
         return page.flatMap(site(of:)) != target
     }
 

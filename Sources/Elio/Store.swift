@@ -493,7 +493,22 @@ final class Store {
             self?.owner(of: id)?.showToast("Fenêtre bloquée : \(url.shortHost)", actionTitle: "Ouvrir", action: open)
         }
         s.onNoApp = { [weak self] in self?.owner(of: id)?.showToast("Aucune app ne peut ouvrir ce lien") }
+        s.onDownloadWithoutPage = { [weak self] s in self?.dropEmpty(s) }
         return s
+    }
+
+    // A link whose only answer is a file leaves its new fil or preview empty: it goes, back to where the user was.
+    func dropEmpty(_ s: FilSession) {
+        let windows = library.windows(including: self)
+        if let window = windows.first(where: { $0.peek?.session === s }) {
+            window.closePeek()
+            return
+        }
+        guard let fil = fils.first(where: { $0.id == s.filID }), fil.kind == .thread, fil.visits.isEmpty else { return }
+        for window in windows where window.activeID == fil.id {
+            if let previous = window.lastUsedFil(besides: fil.id) { window.activate(previous) }
+        }
+        delete(fil.id)
     }
 
     // The window a page's own requests go to, even after it moved to another window or this one closed.

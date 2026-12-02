@@ -689,12 +689,9 @@ extension Store {
     func closeActive() {
         guard let id = activeID, let i = fils.firstIndex(where: { $0.id == id }) else { return }
         recordClose(id)
-        let candidates = Set(spaceItems.map(\.id))
         let partner = splitPartner?.filID
+        let previous = partner ?? lastUsedFil(besides: id)
         split = nil
-        let previous = partner ?? lastUsed
-            .filter { entry in entry.key != id && awake.contains(entry.key) && candidates.contains(entry.key) }
-            .max { $0.value < $1.value }?.key
         if fils[i].kind == .thread {
             withAnimation(Self.rowClose) { fils[i].archived = true }
             showToast("Fil fermé. ⌘Z pour le rouvrir.")
@@ -707,6 +704,13 @@ extension Store {
             activeID = nil
             save()
         }
+    }
+
+    func lastUsedFil(besides id: UUID) -> UUID? {
+        let candidates = Set(spaceItems.map(\.id))
+        return lastUsed
+            .filter { entry in entry.key != id && awake.contains(entry.key) && candidates.contains(entry.key) }
+            .max { $0.value < $1.value }?.key
     }
 
     // MARK: Page tools

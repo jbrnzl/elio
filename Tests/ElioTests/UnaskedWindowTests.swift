@@ -51,6 +51,8 @@ struct UnaskedWindowTests {
     private func click(y: CGFloat) async throws {
         let before = peeked.count + refused.count
         for _ in 0..<3 where peeked.count + refused.count == before {
+            // A page nobody sees sleeps after a few idle seconds and then drops the click.
+            _ = try? await session.webView.evaluateJavaScript("0")
             for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
                 let event = try #require(NSEvent.mouseEvent(with: type, location: NSPoint(x: 200, y: 800 - y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                                                             windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0))
