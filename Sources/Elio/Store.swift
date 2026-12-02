@@ -147,6 +147,7 @@ final class Store {
         }
     }
     var pointerAtLeftEdge = false
+    @ObservationIgnored var edgeDwell: Task<Void, Never>?
     var pointerNearWindowControls = false
     // Where macOS draws the close, minimize and zoom buttons: vertical center and right edge, in points.
     var windowButtons = (center: CGFloat(16), trailing: CGFloat(69))

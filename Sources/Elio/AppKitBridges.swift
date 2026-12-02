@@ -473,17 +473,24 @@ final class EventMonitor {
                 let height = event.window?.contentView?.bounds.height ?? 0
                 let nearControls = location.x < 80 && location.y > height - 24
                 if store.pointerNearWindowControls != nearControls { store.pointerNearWindowControls = nearControls }
-                if location.x < 6 && !store.pointerAtLeftEdge {
-                    store.pointerAtLeftEdge = true
-                    store.onboard(.sidebarRevealed)
-                } else if location.x > store.sidebarWidth + 36 && store.pointerAtLeftEdge {
-                    store.pointerAtLeftEdge = false
-                }
+            }
+            MainActor.assumeIsolated {
+                guard let store else { return }
+                store.trackSidebarEdge(NSEvent.mouseLocation, revealing: Self.handles(event.window, own: store.window))
             }
             return event
         }) {
             tokens.append(pointer)
         }
+        // Out of the app's windows, local monitors fall silent: only the global one sees the pointer leave.
+        if let away = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged], handler: { [weak store] _ in
+            MainActor.assumeIsolated { store?.trackSidebarEdge(NSEvent.mouseLocation, revealing: false) }
+        }) {
+            tokens.append(away)
+        }
+        tokens.append(NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak store] _ in
+            MainActor.assumeIsolated { store?.leaveSidebarEdge() }
+        })
         // The side buttons of a mouse: 3 goes back, 4 goes forward, like in every browser.
         // The wheel button (2) closes the fil under the pointer, or unpins a closed pin; over a page it stays the page's own.
         if let sideButtons = NSEvent.addLocalMonitorForEvents(matching: .otherMouseDown, handler: { [weak store] event in
