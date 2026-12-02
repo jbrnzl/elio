@@ -72,6 +72,8 @@ final class PageTranslation {
     @ObservationIgnored private(set) var job: Task<Void, Never>?
     @ObservationIgnored private(set) var sessions: [String: TranslationBox] = [:]
     @ObservationIgnored var toast: (String, String?, (@MainActor () -> Void)?) -> Void = { _, _, _ in }
+    @ObservationIgnored var status: (Locale.Language, Locale.Language) async -> LanguageAvailability.Status = { await PageTranslation.status($0, $1) }
+    @ObservationIgnored var translator: ((Locale.Language, Locale.Language) -> Follower.Translator)?
 
     // The source is always given: without it the framework asks the reader for each block it cannot place.
     func translate(_ webView: PageWebView, to language: String, from chosen: Locale.Language? = nil) {
@@ -93,16 +95,16 @@ final class PageTranslation {
             if source.languageCode == target.languageCode {
                 return offerChoice("La page semble déjà en \(Self.name(of: target)).", webView, language, others)
             }
-            switch await LanguageAvailability().status(from: source, to: target) {
+            switch await status(source, target) {
             case .installed:
-                let key = Self.key(source, target)
-                let box = sessions[key] ?? TranslationBox(session: TranslationSession(installedSource: source, target: target))
-                sessions[key] = box
-                await translatePage(webView, with: box)
+                await translatePage(webView, with: installedTranslator(source, target))
             case .supported:
+                // Asking again while the sheet downloads would restart it from zero.
+                if configuration?.source == source, configuration?.target == target {
+                    return toast("Le téléchargement de la langue est en cours.", nil, nil)
+                }
                 page = webView
-                let wanted = TranslationSession.Configuration(source: source, target: target)
-                if configuration?.source == source, configuration?.target == target { configuration?.invalidate() } else { configuration = wanted }
+                configuration = TranslationSession.Configuration(source: source, target: target)
             default:
                 offerChoice("Elio ne sait pas traduire du \(Self.name(of: source)) en \(Self.name(of: target)).", webView, language,
                             others.filter { $0.languageCode != source.languageCode })
@@ -141,22 +143,49 @@ final class PageTranslation {
 
     // SwiftUI hands over a session only when a language is missing: the system sheet downloads it once, then the page follows.
     func run(_ session: TranslationSession) async {
-        guard let webView = page, let source = configuration?.source, let target = configuration?.target else { return }
         let box = TranslationBox(session: session)
-        do {
-            try await Self.prepare(box)
-        } catch is CancellationError {
-            return
-        } catch {
-            return toast(Self.message(for: error), nil, nil)
+        await download { try await Self.prepare(box) }
+    }
+
+    // The sheet's session lives only as long as its task, and clearing the configuration ends that task:
+    // the page is translated afterwards, in Elio's own job, by a session of its own.
+    func download(_ prepare: () async throws -> Void) async {
+        guard let started = configuration, let source = started.source, let target = started.target else { return }
+        let webView = page
+        var failure: Error?
+        do { try await prepare() } catch { failure = error }
+        guard configuration == started else { return }
+        var installed = false
+        for attempt in 0..<10 where failure == nil {
+            if attempt > 0 { try? await Task.sleep(for: .milliseconds(300)) }
+            installed = await status(source, target) == .installed
+            if installed { break }
         }
         configuration = nil
-        sessions[Self.key(source, target)] = box
-        await translatePage(webView, with: box)
+        page = nil
+        guard installed, let webView else {
+            return toast(failure.map { $0 is CancellationError ? Self.interrupted : Self.message(for: $0) } ?? Self.interrupted, nil, nil)
+        }
+        let previous = job
+        job = Task {
+            previous?.cancel()
+            await previous?.value
+            await translatePage(webView, with: installedTranslator(source, target))
+        }
+    }
+
+    static let interrupted = "Le téléchargement de la langue n’a pas abouti : la page n’a pas été traduite."
+
+    private func installedTranslator(_ source: Locale.Language, _ target: Locale.Language) -> Follower.Translator {
+        if let translator { return translator(source, target) }
+        let key = Self.key(source, target)
+        let box = sessions[key] ?? TranslationBox(session: TranslationSession(installedSource: source, target: target))
+        sessions[key] = box
+        return { try await Self.translate($0, with: box) }
     }
 
     // The engine takes about half a second a sentence: what is on screen goes first, and each block shows as it comes.
-    private func translatePage(_ webView: PageWebView, with box: TranslationBox) async {
+    private func translatePage(_ webView: PageWebView, with translator: @escaping Follower.Translator) async {
         guard let url = webView.url else { return }
         do {
             let blocks = try await Self.collect(in: webView)
@@ -164,13 +193,13 @@ final class PageTranslation {
             toast("Traduction de la page…", nil, nil)
             for (number, block) in blocks.enumerated() {
                 try Task.checkCancellation()
-                let pieces = try await Self.translate(block, with: box)
+                let pieces = try await translator(block)
                 // The page left, or the original was asked back.
                 guard webView.url == url, number == 0 || webView.translatedURL == url else { return }
                 try await Self.apply(pieces, in: webView)
                 webView.translatedURL = url
             }
-            Self.follow(webView) { try await Self.translate($0, with: box) }
+            Self.follow(webView, with: translator)
             toast("Page traduite.", "Voir l’original") { [weak webView] in webView?.showOriginal() }
         } catch is CancellationError {
         } catch {
@@ -216,6 +245,10 @@ final class PageTranslation {
 
     nonisolated static func source(declared: String, blocks: [String]) -> Locale.Language? {
         source(declared: declared, found: languages(in: blocks))
+    }
+
+    nonisolated static func status(_ source: Locale.Language, _ target: Locale.Language) async -> LanguageAvailability.Status {
+        await LanguageAvailability().status(from: source, to: target)
     }
 
     nonisolated static func supportedLanguages() async -> [Locale.Language] {

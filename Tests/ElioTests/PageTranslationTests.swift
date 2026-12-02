@@ -209,6 +209,70 @@ struct PageTranslationTests {
         #expect(try await text("#b", in: webView) == "Second reply here")
     }
 
+    // A page to German with the pair only « supported »: the sheet's download is played by the test.
+    private func downloading(_ statuses: [LanguageAvailability.Status]) async -> (PageTranslation, PageWebView, Toasts) {
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        let webView = PageWebView(frame: .zero, configuration: configuration)
+        let delegate = PageLoad()
+        webView.navigationDelegate = delegate
+        webView.loadHTMLString("<!doctype html><html lang=en><body><p id=p>Read this now, please.</p>", baseURL: URL(string: "https://elio.test/"))
+        await delegate.wait()
+        let translation = PageTranslation()
+        let toasts = Toasts()
+        translation.toast = { text, _, _ in toasts.all.append(text) }
+        var left = statuses
+        translation.status = { _, _ in left.count > 1 ? left.removeFirst() : left[0] }
+        translation.translator = { _, _ in { block in block.map { PageTranslation.Piece(index: $0.index, text: $0.text.uppercased()) } } }
+        translation.translate(webView, to: "de")
+        await translation.job?.value
+        return (translation, webView, toasts)
+    }
+
+    @Test func aLanguageIsDownloadedOnceThenThePageIsTranslated() async throws {
+        let (translation, webView, toasts) = await downloading([.supported, .supported, .installed])
+        let asked = try #require(translation.configuration)
+        #expect(asked.source?.languageCode == "en" && asked.target?.languageCode == "de")
+        // Asking again while the sheet is up leaves its download alone.
+        translation.translate(webView, to: "de")
+        await translation.job?.value
+        #expect(translation.configuration == asked)
+        #expect(toasts.all == ["Le téléchargement de la langue est en cours."])
+        var prepared = 0
+        await translation.download { prepared += 1 }
+        await translation.job?.value
+        #expect(prepared == 1 && translation.configuration == nil)
+        #expect(try await text("#p", in: webView) == "READ THIS NOW, PLEASE.")
+        #expect(toasts.all.last == "Page traduite.")
+    }
+
+    @Test func aDownloadThatFailsOrIsCancelledSaysSoOnce() async throws {
+        for outcome: Error? in [URLError(.networkConnectionLost), CancellationError(), nil] {
+            let (translation, webView, toasts) = await downloading([.supported])
+            await translation.download { if let outcome { throw outcome } }
+            await translation.job?.value
+            #expect(translation.configuration == nil)
+            #expect(try await text("#p", in: webView) == "Read this now, please.")
+            let expected = outcome is URLError ? "La traduction de la page a échoué." : PageTranslation.interrupted
+            #expect(toasts.all == [expected])
+            // A new ask starts a new download instead of waiting on the old one.
+            translation.translate(webView, to: "de")
+            await translation.job?.value
+            #expect(translation.configuration != nil)
+        }
+    }
+
+    @Test func aDownloadReplacedByAnotherPairStaysQuiet() async throws {
+        let (translation, webView, toasts) = await downloading([.supported])
+        await translation.download {
+            translation.translate(webView, to: "es")
+            await translation.job?.value
+            throw CancellationError()
+        }
+        #expect(translation.configuration?.target?.languageCode == "es")
+        #expect(toasts.all.isEmpty)
+    }
+
     @Test func aFailureSaysOneThingInFrench() {
         #expect(PageTranslation.message(for: TranslationError.unableToIdentifyLanguage) == "Elio ne reconnaît pas la langue de cette page.")
         #expect(PageTranslation.message(for: URLError(.timedOut)) == "La traduction de la page a échoué.")
@@ -250,4 +314,9 @@ struct PageTranslationTests {
 private actor Calls {
     private(set) var count = 0
     func add() { count += 1 }
+}
+
+@MainActor
+private final class Toasts {
+    var all: [String] = []
 }
