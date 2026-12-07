@@ -61,6 +61,13 @@ extension Store {
         save()
     }
 
+    // The target on the left as the focused side, the dropped fil on the right.
+    func openSideBySide(_ left: UUID, _ right: UUID) {
+        guard left != right else { return }
+        activate(left)
+        openBeside(right, onLeft: false)
+    }
+
     func openBeside(_ url: URL) {
         let fil = Fil(title: url.host() ?? url.absoluteString, currentURL: url, spaceID: activeSpaceID)
         let index = fils.firstIndex { $0.id == activeID }.map { $0 + 1 } ?? 0

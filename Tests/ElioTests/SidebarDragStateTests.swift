@@ -99,7 +99,7 @@ struct SidebarDragStateTests {
         let tile = CGRect(x: 8, y: 40, width: 120, height: 44)
         drag.report(.fil(favorite.id), frame: tile, from: UUID())
         drag.listFrame = CGRect(x: 0, y: 96, width: 264, height: 400)
-        drag.changed(start: CGPoint(x: rowA.midX, y: rowA.midY), location: CGPoint(x: tile.midX, y: tile.midY), store: store)
+        drag.changed(start: CGPoint(x: rowA.midX, y: rowA.midY), location: CGPoint(x: tile.minX + 10, y: tile.midY), store: store)
         #expect(drag.hovered == .fil(favorite.id))
         drag.ended(store: store)
         #expect(store.fils.first { $0.id == a.id }?.isFavorite == true)

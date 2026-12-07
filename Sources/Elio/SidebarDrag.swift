@@ -8,6 +8,7 @@ final class SidebarDrag {
     enum Item: Hashable { case fil(UUID), folder(UUID), pins, threads, threadsEnd, space(UUID) }
     enum Spot: Equatable { case item(Item), top, end, stay }
     enum Side { case left, right }
+    enum Band { case before, beside, after }
 
     static let space = "sidebar"
 
@@ -16,6 +17,9 @@ final class SidebarDrag {
     private var location = CGPoint.zero
     private var grab = CGSize.zero
     private var lastTarget: Item?
+    @ObservationIgnored private var lastBand: Band?
+    // Released over the middle of this fil's row, the carried fil opens beside it.
+    private(set) var beside: UUID?
     @ObservationIgnored private var lastMove = Date.distantPast
     @ObservationIgnored private var ignoring = false
     @ObservationIgnored private var pickedOrder: [Fil] = []
@@ -125,12 +129,38 @@ final class SidebarDrag {
         hovered = target
         springIfHeld(over: target, store: store)
         stepIfAtEdge(store: store)
+        let band = band(of: item, over: target, store: store)
+        if case .fil(let id) = target, band == .beside { beside = id } else { beside = nil }
         // Right after a move the frames still describe the old order; wait for the new layout before aiming again.
-        guard target != lastTarget, Date.now.timeIntervalSince(lastMove) > 0.12 else { return }
+        guard target != lastTarget || band != lastBand, Date.now.timeIntervalSince(lastMove) > 0.12 else { return }
         lastTarget = target
-        guard let target, !Self.waitsForDrop(item, onto: target) else { return }
+        lastBand = band
+        guard let target, band != .beside, !Self.waitsForDrop(item, onto: target) else { return }
         lastMove = .now
-        move(item, onto: target, store: store)
+        move(item, onto: target, after: band.map { $0 == .after }, store: store)
+    }
+
+    // A fil over another fil's row: its top half goes before it, its bottom half after it, its middle opens both side by side.
+    // From a gap, the side of the row it is on: coming down onto a row no longer pushes past it before its middle is reached.
+    private func band(of item: Item, over target: Item?, store: Store) -> Band? {
+        guard case .fil(let id) = item, case .fil = target, let target, let rect = frames[target] else { return nil }
+        guard rect.contains(location) else {
+            if location.y < rect.minY { return .before }
+            if location.y >= rect.maxY { return .after }
+            return location.x < rect.midX ? .before : .after
+        }
+        let tile = isFavorite(target, store: store)
+        let at = tile ? (location.x - rect.minX) / rect.width : (location.y - rect.minY) / rect.height
+        if Self.besideBand.contains(at), opensBeside(id, store: store) { return .beside }
+        return at < 0.5 ? .before : .after
+    }
+
+    static let besideBand: ClosedRange<CGFloat> = 0.3...0.7
+
+    // Only a fil of the space on screen, or a favorite, can share the page with another.
+    private func opensBeside(_ id: UUID, store: Store) -> Bool {
+        guard let fil = pickedOrder.first(where: { $0.id == id }) else { return false }
+        return fil.isFavorite || fil.spaceID == store.activeSpaceID
     }
 
     // A fil let go anywhere over the sidebar lands somewhere: the gaps, the header and the empty space below count too.
@@ -230,14 +260,17 @@ final class SidebarDrag {
         edge = nil
         guard let item = dragged else { return }
         if case .fil(let id) = item, let pageSide {
-            store.fils = Self.undoMoves(of: id, in: store.fils, before: pickedOrder)
+            undoPath(of: id, store: store)
             store.openBeside(id, onLeft: pageSide == .left)
+        } else if case .fil(let id) = item, let beside {
+            undoPath(of: id, store: store)
+            store.openSideBySide(beside, id)
         } else if case .fil(let id) = item, case .space(let space) = hovered {
             store.move(id, toSpace: space)
         } else {
             if let hovered, hovered != lastTarget || Self.waitsForDrop(item, onto: hovered) {
                 // The last aim may have come during the pause after a move: honour it on release.
-                move(item, onto: hovered, store: store)
+                move(item, onto: hovered, after: lastBand.map { $0 == .after }, store: store)
             }
             // Dropped at a spot of the space it opened on the way.
             if case .fil(let id) = item, let pickedFrom { store.arrived(id, from: pickedFrom.space, profile: pickedFrom.profile) }
@@ -249,8 +282,10 @@ final class SidebarDrag {
             hovered = nil
             pageSide = nil
             pageFrame = nil
+            beside = nil
         }
         lastTarget = nil
+        lastBand = nil
         pickedOrder = []
         store.endSidebarStep("Déplacer")
         store.holdSaves = false
@@ -264,6 +299,18 @@ final class SidebarDrag {
             pageSide = Self.side(at: location.x, in: page)
         } else {
             pageSide = nil
+        }
+    }
+
+    // The pins and folders it passed on the way were only its path too: they go back where they were.
+    private func undoPath(of id: UUID, store: Store) {
+        store.fils = Self.undoMoves(of: id, in: store.fils, before: pickedOrder)
+        guard let start = store.sidebarStepStart else { return }
+        for i in store.spaces.indices {
+            if let layout = start.spaces.first(where: { $0.id == store.spaces[i].id })?.layout { store.spaces[i].layout = layout }
+        }
+        for i in store.folders.indices {
+            if let open = start.folders.first(where: { $0.id == store.folders[i].id })?.isOpen { store.folders[i].isOpen = open }
         }
     }
 
@@ -297,8 +344,8 @@ final class SidebarDrag {
         return rects.dropFirst().reduce(rects.first) { $0?.union($1) }
     }
 
-    private func move(_ item: Item, onto target: Item, store: Store) {
-        let after = isAfter(target, item)
+    private func move(_ item: Item, onto target: Item, after placed: Bool? = nil, store: Store) {
+        let after = placed ?? isAfter(target, item)
         switch (item, target) {
         case (.fil(let id), .fil(let other)): store.moveFil(id, nextTo: other, after: after)
         case (.fil(let id), .folder(let folder)):
@@ -344,11 +391,32 @@ extension View {
     func reorderable(_ item: SidebarDrag.Item, drag: SidebarDrag) -> some View {
         modifier(FrameReporter(item: item, drag: drag))
             .opacity(drag.dragged == item ? 0 : 1)
+            .overlay {
+                if case .fil(let id) = item, drag.beside == id { BesideCue() }
+            }
+            .animation(.snappy(duration: 0.18), value: drag.beside)
     }
 
     // A place that accepts a dragged element without moving itself: the pins placeholder, the Fils heading, a space.
     func dropZone(_ item: SidebarDrag.Item, drag: SidebarDrag) -> some View {
         modifier(FrameReporter(item: item, drag: drag))
+    }
+}
+
+// A fil held over the middle of another one's row: released, the two open side by side.
+private struct BesideCue: View {
+    var body: some View {
+        RoundedRectangle(cornerRadius: 12, style: .continuous)
+            .fill(Color.accentColor.opacity(0.14))
+            .strokeBorder(Color.accentColor.opacity(0.6), lineWidth: 2)
+            .overlay(alignment: .trailing) {
+                Image(systemName: "rectangle.split.2x1")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Color.accentColor)
+                    .padding(.trailing, 10)
+            }
+            .allowsHitTesting(false)
+            .transition(.opacity)
     }
 }
 

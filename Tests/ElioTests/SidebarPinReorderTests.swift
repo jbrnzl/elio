@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import WebKit
 @testable import Elio
 
 @MainActor
@@ -23,12 +24,17 @@ struct SidebarPinReorderTests {
         store.fils = [p1, p2, p3, t1]
         drag.listFrame = CGRect(x: 0, y: 90, width: 264, height: 400)
         for (i, fil) in [p1, p2, p3, t1].enumerated() { drag.report(.fil(fil.id), frame: rows[i], from: UUID()) }
+        // Ready-made pages, so opening side by side reaches no keychain.
+        for fil in store.fils { store.sessions[fil.id] = FilSession(filID: fil.id, configuration: WKWebViewConfiguration()) }
+        store.awake = Set(store.fils.map(\.id))
     }
 
     private func carry(_ from: Int, to: Int) {
         let start = CGPoint(x: rows[from].midX, y: rows[from].midY)
         drag.changed(start: start, location: CGPoint(x: start.x, y: start.y + 5), store: store)
-        drag.changed(start: start, location: CGPoint(x: rows[to].midX, y: rows[to].midY), store: store)
+        // The bottom part of a row below, the top part of a row above: the middle opens both side by side.
+        let y = to > from ? rows[to].minY + rows[to].height * 0.85 : rows[to].minY + rows[to].height * 0.15
+        drag.changed(start: start, location: CGPoint(x: rows[to].midX, y: y), store: store)
         drag.ended(store: store)
     }
 
@@ -101,12 +107,12 @@ struct SidebarPinReorderTests {
     }
 
     @Test func aPinGlidesDownPastTwoPins() async {
-        await glide(from: CGPoint(x: 100, y: 118), to: CGPoint(x: 100, y: 198))
+        await glide(from: CGPoint(x: 100, y: 118), to: CGPoint(x: 100, y: 212))
         #expect(layout == [p2.id, p3.id, p1.id])
     }
 
     @Test func aPinGlidesUpPastTwoPins() async {
-        await glide(from: CGPoint(x: 100, y: 198), to: CGPoint(x: 100, y: 112))
+        await glide(from: CGPoint(x: 100, y: 198), to: CGPoint(x: 100, y: 104))
         #expect(layout == [p3.id, p1.id, p2.id])
     }
 
@@ -114,6 +120,7 @@ struct SidebarPinReorderTests {
         (0..<count).map { i in
             let fil = Fil(title: "F\(i)", currentURL: URL(string: "https://f\(i).example"), kind: .pin, homeURL: URL(string: "https://f\(i).example"), isFavorite: true)
             store.fils.append(fil)
+            store.sessions[fil.id] = FilSession(filID: fil.id, configuration: WKWebViewConfiguration())
             return fil
         }
     }
@@ -121,22 +128,22 @@ struct SidebarPinReorderTests {
     // Before the fix, a lifted tile was over the header, so it dropped among the pins at once and flipped back at each gap.
     @Test func aFavoriteGlidesAcrossTheGrid() async {
         let f = favorites(3)
-        // Three tiles of 77 points: the first is centred at x 46, the third at x 216.
-        await glide(from: CGPoint(x: 46, y: 62), to: CGPoint(x: 216, y: 62))
+        // Three tiles of 77 points: the first is centred at x 46, the third spans x 178 to 255.
+        await glide(from: CGPoint(x: 46, y: 62), to: CGPoint(x: 250, y: 62))
         #expect(store.favorites.map(\.id) == [f[1].id, f[2].id, f[0].id])
         #expect(layout == [p1.id, p2.id, p3.id])
     }
 
     @Test func aFavoriteGlidesDownAmongThePins() async {
         let f = favorites(2)
-        await glide(from: CGPoint(x: 66, y: 62), to: CGPoint(x: 100, y: 158))
+        await glide(from: CGPoint(x: 66, y: 62), to: CGPoint(x: 100, y: 172))
         #expect(store.favorites.map(\.id) == [f[1].id])
         #expect(layout.contains(f[0].id))
     }
 
     @Test func aPinGlidesUpIntoTheFavorites() async {
         let f = favorites(2)
-        await glide(from: CGPoint(x: 100, y: 158), to: CGPoint(x: 66, y: 62))
+        await glide(from: CGPoint(x: 100, y: 158), to: CGPoint(x: 20, y: 62))
         #expect(store.favorites.map(\.id).contains(p2.id))
         #expect(store.favorites.count == 3 && store.favorites.contains { $0.id == f[0].id })
         #expect(layout == [p1.id, p3.id])
@@ -160,7 +167,72 @@ struct SidebarPinReorderTests {
         let t2 = Fil(title: "T2", currentURL: nil, spaceID: space.id)
         store.fils.append(t2)
         // Below the pins, the Fils line and « Nouveau fil »: T1 at y 273, T2 at y 313.
-        await glide(from: CGPoint(x: 100, y: 331), to: CGPoint(x: 100, y: 285))
+        await glide(from: CGPoint(x: 100, y: 331), to: CGPoint(x: 100, y: 277))
         #expect(store.threads.map(\.id) == [t2.id, t1.id])
+    }
+
+    @Test func aThreadReleasedOnTheMiddleOfAPinOpensBoth() {
+        let start = CGPoint(x: rows[3].midX, y: rows[3].midY)
+        drag.changed(start: start, location: CGPoint(x: start.x, y: start.y - 5), store: store)
+        drag.changed(start: start, location: CGPoint(x: rows[1].midX, y: rows[1].midY), store: store)
+        #expect(drag.beside == p2.id)
+        drag.ended(store: store)
+        #expect(store.activeID == p2.id)
+        #expect(store.split?.otherID == t1.id && store.split?.otherOnLeft == false)
+        #expect(layout == [p1.id, p2.id, p3.id])
+        #expect(store.fils.first { $0.id == t1.id }?.kind == .thread)
+        #expect(drag.beside == nil)
+    }
+
+    // Passing P2's bottom part moved P1 after it; released on P3's middle, that path is undone.
+    @Test func thePathToTheMiddleIsUndone() async {
+        await glide(from: CGPoint(x: 100, y: 118), to: CGPoint(x: 100, y: 198))
+        #expect(layout == [p1.id, p2.id, p3.id])
+        #expect(store.activeID == p3.id && store.split?.otherID == p1.id)
+    }
+
+    @Test func aFavoriteTileSplitsAcrossItsMiddle() async {
+        let f = favorites(2)
+        await glide(from: CGPoint(x: 188, y: 118), to: CGPoint(x: 188, y: 62))
+        #expect(store.activeID == f[1].id && store.split?.otherID == p1.id)
+        #expect(store.favorites.map(\.id) == [f[0].id, f[1].id])
+    }
+
+    @Test func aFolderDroppedOnTheMiddleOfAPinStillMoves() {
+        let folder = Folder(name: "Dossier", spaceID: space.id)
+        store.folders = [folder]
+        store.spaces[0].layout.append(folder.id)
+        let folderRow = CGRect(x: 8, y: 300, width: 248, height: 36)
+        drag.report(.folder(folder.id), frame: folderRow, from: UUID())
+        let start = CGPoint(x: folderRow.midX, y: folderRow.midY)
+        drag.changed(start: start, location: CGPoint(x: start.x, y: start.y - 5), store: store)
+        drag.changed(start: start, location: CGPoint(x: rows[0].midX, y: rows[0].midY), store: store)
+        #expect(drag.beside == nil)
+        drag.ended(store: store)
+        #expect(layout == [folder.id, p1.id, p2.id, p3.id])
+        #expect(store.split == nil)
+    }
+
+    @Test func aPinDroppedOnTheMiddleOfAFolderGoesIn() {
+        let folder = Folder(name: "Dossier", spaceID: space.id)
+        store.folders = [folder]
+        store.spaces[0].layout.append(folder.id)
+        let folderRow = CGRect(x: 8, y: 300, width: 248, height: 36)
+        drag.report(.folder(folder.id), frame: folderRow, from: UUID())
+        let start = CGPoint(x: rows[0].midX, y: rows[0].midY)
+        drag.changed(start: start, location: CGPoint(x: start.x, y: start.y + 5), store: store)
+        drag.changed(start: start, location: CGPoint(x: folderRow.midX, y: folderRow.midY), store: store)
+        #expect(drag.beside == nil)
+        drag.ended(store: store)
+        #expect(store.fils.first { $0.id == p1.id }?.folderID == folder.id)
+        #expect(store.split == nil)
+    }
+
+    // A thread carried through the pins became one on the way; released on a row's middle, it is a thread again, listed once.
+    @Test func aThreadThroughThePinsComesBackAThread() async {
+        await glide(from: CGPoint(x: 100, y: 291), to: CGPoint(x: 100, y: 118))
+        #expect(layout == [p1.id, p2.id, p3.id])
+        #expect(store.fils.first { $0.id == t1.id }?.kind == .thread)
+        #expect(store.activeID == p1.id && store.split?.otherID == t1.id)
     }
 }
