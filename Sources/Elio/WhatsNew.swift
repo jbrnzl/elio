@@ -10,6 +10,9 @@ struct ReleaseNotes: Identifiable {
 // What changed, newest first. Add the next version's entry before running release.sh.
 enum WhatsNew {
     static let releases = [
+        ReleaseNotes(version: "0.44", items: [
+            "En changeant d’espace, la liste de la barre latérale ne déborde plus sur la page.",
+        ]),
         ReleaseNotes(version: "0.43", items: [
             "Lâche un fil au milieu d’un autre dans la barre latérale : les deux s’ouvrent côte à côte. Le haut et le bas d’une ligne servent toujours à la ranger.",
         ]),
