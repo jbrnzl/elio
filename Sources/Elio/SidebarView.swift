@@ -414,14 +414,19 @@ private struct SpaceTitle: View {
     }
 }
 
-// Moves a space's rows out to one side or in from the other, the way the switch goes.
+// Fades a space's rows out to one side or in from the other, the way the switch goes.
+// The list is an AppKit scroll view the sidebar's clip does not reach: a longer slide would cross the page.
 private struct SpaceSlide: ViewModifier {
+    static let distance: CGFloat = 16
+
     let store: Store
     let entering: Bool?
 
     func body(content: Content) -> some View {
         let way: CGFloat = entering == nil ? 0 : (store.spaceSlidesForward ? 1 : -1) * (entering == true ? 1 : -1)
-        content.visualEffect { view, proxy in view.offset(x: way * (proxy.size.width + 16)) }
+        content
+            .offset(x: way * Self.distance)
+            .opacity(entering == nil ? 1 : 0)
     }
 }
 
