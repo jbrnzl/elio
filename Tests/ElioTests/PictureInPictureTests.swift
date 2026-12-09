@@ -189,6 +189,7 @@ struct PictureInPictureTests {
 
     private func pipFor(_ store: Store, _ fil: Fil, raised: ((NSWindow?) -> Void)? = nil) -> (PictureInPicture, WKWebView, NSWindow, () -> Int) {
         let pip = PictureInPicture()
+        pip.buttonDown = { false }
         let (webView, window) = makeWebView(pip)
         store.library.register(store)
         pip.libraries.add(store.library)
