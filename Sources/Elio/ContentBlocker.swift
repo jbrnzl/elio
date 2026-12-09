@@ -24,6 +24,7 @@ final class ContentBlocker {
     @ObservationIgnored private var lists: [WKContentRuleList] = []
     @ObservationIgnored private var installed: [ObjectIdentifier: [WKContentRuleList]] = [:]
     @ObservationIgnored private var controllers: [WKUserContentController] = []
+    @ObservationIgnored private var silentAdScripts: Set<String> = []
     @ObservationIgnored private var ready = false
     @ObservationIgnored private var waiting: [() -> Void] = []
     @ObservationIgnored private var started = false
@@ -94,10 +95,16 @@ final class ContentBlocker {
         let wanted = enabled ? lists : []
         wanted.forEach(controller.add)
         installed[key] = wanted
-        let others = controller.userScripts.filter { ![Self.youTubeScript, YouTubeTrace.wallScript, GenericCosmetics.script].contains($0.source) }
+        let others = controller.userScripts.filter {
+            ![Self.youTubeScript, YouTubeTrace.wallScript, GenericCosmetics.script].contains($0.source) && !silentAdScripts.contains($0.source)
+        }
         controller.removeAllUserScripts()
         if enabled {
             controller.addUserScript(WKUserScript(source: GenericCosmetics.script, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: GenericCosmetics.world))
+            if let silent = SilentAds.script(skipping: { self.isAllowed(URL(string: "https://" + $0)) }) {
+                silentAdScripts.insert(silent)
+                controller.addUserScript(WKUserScript(source: silent, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .page))
+            }
         }
         if enabled && !isAllowed(URL(string: "https://www.youtube.com")) {
             controller.addUserScript(WKUserScript(source: Self.youTubeScript, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .page))
