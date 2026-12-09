@@ -83,7 +83,7 @@ struct SidebarDragStateTests {
 
     // The favorites grid sits above the scrolling list: before the fix a tile could neither be picked up nor aimed at.
     @Test func aFavoriteTileAboveTheListIsPickedUp() {
-        let favorite = Fil(title: "Fav", currentURL: nil, kind: .pin, isFavorite: true)
+        let favorite = Fil(title: "Fav", currentURL: nil, kind: .pin, isFavorite: true, everywhere: true)
         store.fils.insert(favorite, at: 0)
         let tile = CGRect(x: 8, y: 40, width: 120, height: 44)
         drag.report(.fil(favorite.id), frame: tile, from: UUID())
@@ -94,7 +94,7 @@ struct SidebarDragStateTests {
     }
 
     @Test func aThreadCarriedOntoAFavoriteBecomesOne() {
-        let favorite = Fil(title: "Fav", currentURL: nil, kind: .pin, isFavorite: true)
+        let favorite = Fil(title: "Fav", currentURL: nil, kind: .pin, isFavorite: true, everywhere: true)
         store.fils.insert(favorite, at: 0)
         let tile = CGRect(x: 8, y: 40, width: 120, height: 44)
         drag.report(.fil(favorite.id), frame: tile, from: UUID())

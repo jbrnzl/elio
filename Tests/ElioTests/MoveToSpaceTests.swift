@@ -45,12 +45,13 @@ struct MoveToSpaceTests {
         #expect(theirs == [thread.id, theirThread.id])
     }
 
-    @Test func aFavoriteBecomesAPinThere() {
+    @Test func aFavoriteStaysOneThere() {
         store.toggleFavorite(other.id)
         store.move(other.id, toSpace: there.id)
         let moved = store.fils.first { $0.id == other.id }
-        #expect(moved?.isFavorite == false && moved?.kind == .pin)
-        #expect(store.spaces[1].layout.last == other.id)
+        #expect(moved?.isFavorite == true && moved?.spaceID == there.id)
+        #expect(store.spaces[1].layout == [theirPin.id])
+        #expect(store.favorites.isEmpty)
     }
 
     @Test func thePageStaysOpenUnlessTheProfileChanges() {

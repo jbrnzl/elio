@@ -719,7 +719,7 @@ final class Store {
             fils[index].archived = false
             revealFolder(of: id)
         }
-        if let spaceID = fils[index].spaceID, !fils[index].isFavorite, spaceID != activeSpaceID {
+        if let spaceID = fils[index].spaceID, !fils[index].inEverySpace, spaceID != activeSpaceID {
             activeSpaceID = spaceID
         }
         _ = session(for: id)
@@ -1423,7 +1423,7 @@ final class Store {
 
     private func filRow(_ fil: Fil) -> CoucheRow {
         if fil.kind == .pin {
-            let space = fil.isFavorite ? nil : spaces.first { $0.id == fil.spaceID }
+            let space = fil.inEverySpace ? nil : spaces.first { $0.id == fil.spaceID }
             // The title follows the page the pin shows, so its address and icon do too.
             let page = fil.currentURL ?? fil.homeURL
             return CoucheRow(id: "f-\(fil.id)", icon: "pin", title: fil.title,

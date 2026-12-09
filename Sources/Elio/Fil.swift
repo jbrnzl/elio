@@ -23,6 +23,8 @@ struct Fil: Codable, Hashable, Identifiable {
     var folderID: UUID?
     var homeURL: URL?
     var isFavorite = false
+    // A favorite shows in every space; otherwise only in its own.
+    var everywhere = false
     var archived = false
     // A fil shows its page's title, unless the user renamed it.
     var renamed = false
@@ -34,12 +36,14 @@ struct Fil: Codable, Hashable, Identifiable {
 }
 
 extension Fil {
+    var inEverySpace: Bool { isFavorite && everywhere }
+
     mutating func follow(pageTitle: String) {
         if !renamed && sourceKey == nil { title = pageTitle }
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, title, visits, currentURL, updatedAt, kind, spaceID, folderID, homeURL, isFavorite, archived, renamed, lastActiveAt, sourceKey, homeTitle
+        case id, title, visits, currentURL, updatedAt, kind, spaceID, folderID, homeURL, isFavorite, everywhere, archived, renamed, lastActiveAt, sourceKey, homeTitle
     }
 
     init(from decoder: Decoder) throws {
@@ -54,6 +58,8 @@ extension Fil {
         folderID = try c.decodeIfPresent(UUID.self, forKey: .folderID)
         homeURL = try c.decodeIfPresent(URL.self, forKey: .homeURL)
         isFavorite = try c.decodeIfPresent(Bool.self, forKey: .isFavorite) ?? false
+        // Favorites from before spaces had their own stay in every space.
+        everywhere = try c.decodeIfPresent(Bool.self, forKey: .everywhere) ?? isFavorite
         archived = try c.decodeIfPresent(Bool.self, forKey: .archived) ?? false
         renamed = try c.decodeIfPresent(Bool.self, forKey: .renamed) ?? false
         lastActiveAt = try c.decodeIfPresent(Date.self, forKey: .lastActiveAt)

@@ -53,7 +53,7 @@ extension Store {
         let title = session.webView.title.flatMap { $0.isEmpty ? nil : $0 } ?? url?.host() ?? "Nouveau fil"
         let source = fils.first { $0.id == peek.sourceID }
         var fil = Fil(id: session.filID, title: title, currentURL: url,
-                      spaceID: source?.isFavorite == false ? source?.spaceID ?? activeSpaceID : activeSpaceID)
+                      spaceID: source?.inEverySpace == false ? source?.spaceID ?? activeSpaceID : activeSpaceID)
         if let url { fil.visits = [Visit(url: url, title: title, date: .now)] }
         let index = fils.firstIndex { $0.id == peek.sourceID }.map { $0 + 1 } ?? 0
         sessions[fil.id] = session

@@ -160,7 +160,7 @@ final class SidebarDrag {
     // Only a fil of the space on screen, or a favorite, can share the page with another.
     private func opensBeside(_ id: UUID, store: Store) -> Bool {
         guard let fil = pickedOrder.first(where: { $0.id == id }) else { return false }
-        return fil.isFavorite || fil.spaceID == store.activeSpaceID
+        return fil.inEverySpace || fil.spaceID == store.activeSpaceID
     }
 
     // A fil let go anywhere over the sidebar lands somewhere: the gaps, the header and the empty space below count too.
@@ -196,7 +196,7 @@ final class SidebarDrag {
     private func targets(_ store: Store) -> [Item: CGRect] {
         frames.filter { entry in
             switch entry.key {
-            case .fil(let id): store.fils.first { $0.id == id }.map { $0.isFavorite || $0.spaceID == store.activeSpaceID } ?? false
+            case .fil(let id): store.fils.first { $0.id == id }.map { $0.inEverySpace || $0.spaceID == store.activeSpaceID } ?? false
             case .folder(let id): store.folders.first { $0.id == id }?.spaceID == store.activeSpaceID
             default: true
             }

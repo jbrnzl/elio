@@ -118,7 +118,7 @@ struct SidebarPinReorderTests {
 
     private func favorites(_ count: Int) -> [Fil] {
         (0..<count).map { i in
-            let fil = Fil(title: "F\(i)", currentURL: URL(string: "https://f\(i).example"), kind: .pin, homeURL: URL(string: "https://f\(i).example"), isFavorite: true)
+            let fil = Fil(title: "F\(i)", currentURL: URL(string: "https://f\(i).example"), kind: .pin, homeURL: URL(string: "https://f\(i).example"), isFavorite: true, everywhere: true)
             store.fils.append(fil)
             store.sessions[fil.id] = FilSession(filID: fil.id, configuration: WKWebViewConfiguration())
             return fil

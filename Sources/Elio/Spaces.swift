@@ -17,7 +17,7 @@ enum SidebarEntry: Identifiable {
 extension Store {
     var activeSpace: Space? { spaces.first { $0.id == activeSpaceID } }
 
-    var favorites: [Fil] { fils.filter { $0.isFavorite && !$0.archived } }
+    var favorites: [Fil] { fils.filter { $0.isFavorite && !$0.archived && ($0.everywhere || $0.spaceID == activeSpaceID) } }
 
     var threads: [Fil] {
         fils.filter { $0.kind == .thread && !$0.archived && $0.spaceID == activeSpaceID }
@@ -70,7 +70,7 @@ extension Store {
             spaces = [Space(name: "Perso", emoji: "🪐")]
         }
         if !spaces.contains(where: { $0.id == activeSpaceID }) { activeSpaceID = spaces[0].id }
-        for i in fils.indices where fils[i].spaceID == nil && !fils[i].isFavorite {
+        for i in fils.indices where fils[i].spaceID == nil && !fils[i].inEverySpace {
             fils[i].spaceID = activeSpaceID
         }
     }
@@ -199,14 +199,14 @@ extension Store {
         let space = spaces[index]
         let heir = spaces[index == 0 ? 1 : index - 1].id
         if activeSpaceID == id { switchSpace(to: heir) }
-        let gone = fils.filter { $0.spaceID == id && !$0.isFavorite }.map(\.id)
+        let gone = fils.filter { $0.spaceID == id && !$0.inEverySpace }.map(\.id)
         for filID in gone {
             sessions[filID] = nil
             awake.remove(filID)
         }
         withAnimation(.snappy(duration: 0.25)) {
-            fils.removeAll { $0.spaceID == id && !$0.isFavorite && $0.kind == .pin }
-            for i in fils.indices where fils[i].spaceID == id && !fils[i].isFavorite {
+            fils.removeAll { $0.spaceID == id && !$0.inEverySpace && $0.kind == .pin }
+            for i in fils.indices where fils[i].spaceID == id && !fils[i].inEverySpace {
                 fils[i].spaceID = heir
                 fils[i].folderID = nil
                 fils[i].archived = true
@@ -247,7 +247,12 @@ extension Store {
             guard id != target, let t = fils.first(where: { $0.id == target }) else { return }
             withAnimation(.snappy(duration: 0.22)) {
                 if t.isFavorite {
-                    reshape(id) { $0.isFavorite = true }
+                    let kept = fils.first { $0.id == id }.map { $0.inEverySpace ? $0.spaceID : nil } ?? nil
+                    reshape(id) { fil in
+                        fil.isFavorite = true
+                        fil.everywhere = kept != nil
+                        fil.spaceID = kept ?? activeSpaceID
+                    }
                 } else if t.kind == .pin {
                     reshape(id) { $0.spaceID = t.spaceID; $0.folderID = t.folderID }
                     if t.folderID == nil, let s = spaces.firstIndex(where: { $0.id == t.spaceID }),
@@ -538,17 +543,35 @@ extension Store {
         recordSidebar("Favori") {
             if refusedInPrivate() { return }
             guard let i = fils.firstIndex(where: { $0.id == id }) else { return }
+            let home = fils[i].inEverySpace ? activeSpaceID : fils[i].spaceID ?? activeSpaceID
             fils[i].isFavorite.toggle()
+            fils[i].everywhere = false
             if fils[i].isFavorite {
+                fils[i].spaceID = home
                 if fils[i].kind == .thread {
                     fils[i].kind = .pin
                     if fils[i].homeURL == nil { (fils[i].homeURL, fils[i].homeTitle) = (fils[i].currentURL, fils[i].title) }
                 }
                 for s in spaces.indices { spaces[s].layout.removeAll { $0 == id } }
                 fils[i].folderID = nil
-            } else if let s = spaces.firstIndex(where: { $0.id == fils[i].spaceID ?? activeSpaceID }) {
+            } else if let s = spaces.firstIndex(where: { $0.id == home }) {
                 fils[i].spaceID = spaces[s].id
                 spaces[s].layout.append(id)
+            }
+            save()
+        }
+    }
+
+    // Off, the favorite belongs to the space you are in.
+    func toggleEverywhere(_ id: UUID) {
+        recordSidebar("Favori") {
+            guard let i = fils.firstIndex(where: { $0.id == id }), fils[i].isFavorite else { return }
+            let profile = profile(of: id)
+            fils[i].everywhere.toggle()
+            if !fils[i].everywhere { fils[i].spaceID = activeSpaceID }
+            if self.profile(of: id) != profile {
+                sleep(id)
+                forgetWakeState(id)
             }
             save()
         }
@@ -644,25 +667,22 @@ extension Store {
         }
     }
 
-    // To another space: a pin goes to the end of its pins, a thread to the top of its fils, a favorite becomes a pin there.
+    // To another space: a pin goes to the end of its pins, a thread to the top of its fils, a favorite stays one there.
     func move(_ id: UUID, toSpace spaceID: UUID) {
         recordSidebar("Changer d’espace") {
             guard let i = fils.firstIndex(where: { $0.id == id }), spaces.contains(where: { $0.id == spaceID }),
-                  fils[i].spaceID != spaceID || fils[i].isFavorite else { return }
+                  fils[i].spaceID != spaceID || fils[i].inEverySpace else { return }
             let from = (space: fils[i].spaceID, profile: profile(of: id))
             for s in spaces.indices { spaces[s].layout.removeAll { $0 == id } }
             fils[i].spaceID = spaceID
             fils[i].folderID = nil
-            if fils[i].isFavorite {
-                fils[i].isFavorite = false
-                fils[i].kind = .pin
-                if fils[i].homeURL == nil { (fils[i].homeURL, fils[i].homeTitle) = (fils[i].currentURL, fils[i].title) }
-            }
+            fils[i].everywhere = false
             if fils[i].kind == .pin, let s = spaces.firstIndex(where: { $0.id == spaceID }) {
-                spaces[s].layout.append(id)
+                if !fils[i].isFavorite { spaces[s].layout.append(id) }
             } else {
                 fils.insert(fils.remove(at: i), at: 0)
             }
+            if from.space == spaceID { save() }
             arrived(id, from: from.space, profile: from.profile)
         }
     }

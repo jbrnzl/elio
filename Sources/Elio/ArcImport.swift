@@ -203,9 +203,9 @@ extension Store {
                 }
             }
         }
-        let knownFavorites = Set(favorites.compactMap(\.homeURL))
+        let knownFavorites = Set(fils.filter(\.isFavorite).compactMap(\.homeURL))
         for tab in arc.favorites where !knownFavorites.contains(tab.url) {
-            var favorite = Fil(title: tab.title, currentURL: tab.url, kind: .pin, homeURL: tab.url, isFavorite: true)
+            var favorite = Fil(title: tab.title, currentURL: tab.url, kind: .pin, homeURL: tab.url, isFavorite: true, everywhere: true)
             favorite.renamed = tab.renamed
             favorite.homeTitle = tab.title
             fils.append(favorite)

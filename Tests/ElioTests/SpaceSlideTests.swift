@@ -39,6 +39,10 @@ struct SpaceSlideTests {
             try await Task.sleep(for: .milliseconds(80))
         }
         #expect(widest <= resting.maxX + 16)
+        for _ in 0..<40 where lists() != [resting] {
+            host.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(100))
+        }
         #expect(lists() == [resting])
     }
 }

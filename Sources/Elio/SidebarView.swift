@@ -1101,6 +1101,9 @@ private struct ItemMenu: View {
                 Button("Remplacer l’adresse épinglée par la page actuelle") { store.replacePinnedURL(fil.id) }
             }
             Button(fil.isFavorite ? "Retirer des favoris" : "Ajouter aux favoris") { store.toggleFavorite(fil.id) }
+            if fil.isFavorite, store.spaces.count > 1 {
+                Toggle("Dans tous les espaces", isOn: Binding(get: { fil.everywhere }, set: { _ in store.toggleEverywhere(fil.id) }))
+            }
             Button("Ne plus épingler") { store.unpin(fil.id) }
         } else {
             Button("Épingler") { store.togglePin(fil.id) }
@@ -1111,7 +1114,7 @@ private struct ItemMenu: View {
         }
         if store.spaces.count > 1 {
             Menu("Déplacer vers") {
-                ForEach(store.spaces.filter { $0.id != fil.spaceID }) { space in
+                ForEach(store.spaces.filter { fil.inEverySpace || $0.id != fil.spaceID }) { space in
                     Button("\(space.emoji ?? "") \(space.name)") { store.move(fil.id, toSpace: space.id) }
                 }
             }

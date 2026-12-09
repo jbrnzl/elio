@@ -6,6 +6,7 @@ struct SidebarSnapshot: Equatable {
     struct Place: Equatable {
         var kind: Fil.Kind
         var isFavorite: Bool
+        var everywhere: Bool
         var spaceID: UUID?
         var folderID: UUID?
         var archived: Bool
@@ -27,7 +28,7 @@ extension Store {
         SidebarSnapshot(
             order: fils.map(\.id),
             places: Dictionary(uniqueKeysWithValues: fils.map { fil in
-                (fil.id, .init(kind: fil.kind, isFavorite: fil.isFavorite, spaceID: fil.spaceID, folderID: fil.folderID, archived: fil.archived,
+                (fil.id, .init(kind: fil.kind, isFavorite: fil.isFavorite, everywhere: fil.everywhere, spaceID: fil.spaceID, folderID: fil.folderID, archived: fil.archived,
                                homeURL: fil.homeURL, homeTitle: fil.homeTitle, title: fil.title, renamed: fil.renamed))
             }),
             spaces: spaces, folders: folders)
@@ -42,6 +43,7 @@ extension Store {
             guard let place = snapshot.places[restored[i].id] else { continue }
             restored[i].kind = place.kind
             restored[i].isFavorite = place.isFavorite
+            restored[i].everywhere = place.everywhere
             restored[i].spaceID = place.spaceID
             restored[i].folderID = place.folderID
             restored[i].archived = place.archived
@@ -70,7 +72,7 @@ extension Store {
         for window in library.windows(including: self) {
             guard let id = window.activeID else { continue }
             if let fil = fils.first(where: { $0.id == id }), !fil.archived,
-               fil.isFavorite || fil.spaceID == nil || fil.spaceID == window.activeSpaceID { continue }
+               fil.inEverySpace || fil.spaceID == nil || fil.spaceID == window.activeSpaceID { continue }
             window.activeID = nil
             if let next = window.fallback(excluding: window.onScreen) { window.activate(next) }
         }

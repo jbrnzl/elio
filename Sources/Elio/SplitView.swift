@@ -36,7 +36,7 @@ extension Store {
     }
 
     private func fitsSplit(_ id: UUID, in spaceID: UUID?) -> Bool {
-        fils.contains { $0.id == id && !$0.archived && ($0.isFavorite || $0.spaceID == spaceID) }
+        fils.contains { $0.id == id && !$0.archived && ($0.inEverySpace || $0.spaceID == spaceID) }
     }
 
     // At launch and on each space change: drop splits whose other fil is gone, and wake the one on screen.
