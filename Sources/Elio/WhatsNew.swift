@@ -10,6 +10,12 @@ struct ReleaseNotes: Identifiable {
 // What changed, newest first. Add the next version's entry before running release.sh.
 enum WhatsNew {
     static let releases = [
+        ReleaseNotes(version: "0.45", items: [
+            "Chaque espace a ses favoris. Clic droit sur un favori : « Dans tous les espaces » le garde partout, comme tes favoris d’avant.",
+            "Un favori glissé sur un autre espace y reste favori.",
+            "La liste de la barre latérale ne se bloque plus quand on la fait défiler un peu en biais.",
+            "La fenêtre de la vidéo flottante s’agrandit par un coin sans revenir à sa taille.",
+        ]),
         ReleaseNotes(version: "0.44", items: [
             "En changeant d’espace, la liste de la barre latérale ne déborde plus sur la page.",
         ]),
