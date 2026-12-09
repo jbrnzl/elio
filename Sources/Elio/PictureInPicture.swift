@@ -36,6 +36,7 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
     @ObservationIgnored private var restoring: Set<ObjectIdentifier> = []
     @ObservationIgnored private var returning: [ObjectIdentifier: Date] = [:]
     @ObservationIgnored var clock: () -> Date = { Date() }
+    @ObservationIgnored var buttonDown: () -> Bool = { NSEvent.pressedMouseButtons & 1 != 0 }
     @ObservationIgnored var later: (TimeInterval, @escaping @MainActor () -> Void) -> Void = { delay, work in
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { MainActor.assumeIsolated(work) }
     }
@@ -280,6 +281,11 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
     // A video paused more than half a second ago was paused before the click.
     // The floating video may live in a frame of its own, a player's iframe: that frame is the one to ask.
     func mayReturnToInline(_ webView: WKWebView) {
+        // A button acts when it is let go: with the mouse still down, the user is resizing or moving the floating window.
+        if buttonDown() {
+            PiPMover.note("WebKit asks to return \(Self.describe(webView)) while the mouse is down on the PiP: left floating")
+            return afterRelease(webView)
+        }
         let id = ObjectIdentifier(webView)
         returning[id] = clock()
         let frame = frames[id]?.values.first(where: \.inPiP)?.info
@@ -291,6 +297,15 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
             }
             self.returnToPage(of: webView)
             self.makeSureItIsBack(webView)
+        }
+    }
+
+    // Should WebKit have taken the video out anyway, the page shows it.
+    private func afterRelease(_ webView: WKWebView, checks: Int = 50) {
+        later(0.2) { [weak self, weak webView] in
+            guard let self, let webView else { return }
+            if self.buttonDown(), checks > 0 { return self.afterRelease(webView, checks: checks - 1) }
+            if !self.isActive(webView) { self.returnToPage(of: webView) }
         }
     }
 

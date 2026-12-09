@@ -285,6 +285,29 @@ struct PictureInPictureTests {
         _ = (window, store)
     }
 
+    // Grabbing the floating window's corner to resize it made WebKit ask to return: the video stays where the user is resizing it.
+    @Test func aRequestWhileTheMouseIsDownLeavesTheVideoFloating() async throws {
+        let (store, video, _) = storeWithFilInOtherSpace()
+        let before = store.activeID
+        let (pip, webView, window, forward) = pipFor(store, video)
+        await load(webView)
+        try await fakePiP(webView, mode: "picture-in-picture")
+        await settle { pip.isActive(webView) }
+        var down = true
+        pip.buttonDown = { down }
+        var checks: [@MainActor () -> Void] = []
+        pip.later = { _, work in checks.append(work) }
+        pip.mayReturnToInline(webView)
+        if !checks.isEmpty { checks.removeFirst()() }
+        down = false
+        if !checks.isEmpty { checks.removeFirst()() }
+        try? await Task.sleep(for: .milliseconds(300))
+        let exits = try await webView.evaluateJavaScript("window.elioExits", in: nil, contentWorld: PictureInPicture.world)
+        #expect(exits as? Int == 0 && forward() == 0)
+        #expect(store.activeID == before && pip.isActive(webView))
+        _ = window
+    }
+
     // If WebKit lost the request, the page would show neither the video nor the floating window: Elio sends it back itself.
     @Test func aVideoStillFloatingAfterGoingBackIsSentBack() async throws {
         let (store, video, _) = storeWithFilInOtherSpace()
