@@ -225,7 +225,12 @@ final class Store {
         set { library.missingImages = newValue }
     }
     @ObservationIgnored var scrollAccumulator: CGFloat = 0
-    @ObservationIgnored var spaceSwipe: CGFloat? = 0
+    @ObservationIgnored var spaceSwipe = SpaceSwipe.undecided
+
+    // A gesture over the sidebar is a scroll or a flip, decided by its first move.
+    enum SpaceSwipe {
+        case undecided, scrolling, flipping(CGFloat), flipped
+    }
     var holdSaves: Bool {
         get { library.holdSaves }
         set { library.holdSaves = newValue }

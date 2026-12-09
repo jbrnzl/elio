@@ -102,17 +102,26 @@ extension Store {
     func swipeSpaces(with event: NSEvent) -> Bool {
         guard event.hasPreciseScrollingDeltas, event.momentumPhase.isEmpty, sidebarVisible, !coucheVisible,
               event.locationInWindow.x < sidebarWidth - 4 else { return false }
-        if event.phase == .began { spaceSwipe = 0 }
-        guard let travelled = spaceSwipe, abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) || travelled != 0 else {
-            return spaceSwipe == nil
+        let (dx, dy) = (event.scrollingDeltaX, event.scrollingDeltaY)
+        if event.phase == .began { spaceSwipe = .undecided }
+        if case .undecided = spaceSwipe, dx != 0 || dy != 0 {
+            spaceSwipe = abs(dx) > abs(dy) ? .flipping(0) : .scrolling
         }
-        let fingers = event.isDirectionInvertedFromDevice ? event.scrollingDeltaX : -event.scrollingDeltaX
-        spaceSwipe = travelled + fingers
-        if let total = spaceSwipe, abs(total) > 40 {
-            stepSpace(total < 0 ? -1 : 1)
-            spaceSwipe = nil
+        let consumed: Bool
+        switch spaceSwipe {
+        case .undecided, .scrolling:
+            consumed = false
+        case .flipped:
+            consumed = true
+        case .flipping(let travelled):
+            let total = travelled + (event.isDirectionInvertedFromDevice ? dx : -dx)
+            spaceSwipe = abs(total) > 40 ? .flipped : .flipping(total)
+            if abs(total) > 40 { stepSpace(total < 0 ? -1 : 1) }
+            consumed = true
         }
-        return true
+        // A gesture whose start the sidebar did not see stays a scroll.
+        if event.phase == .ended || event.phase == .cancelled { spaceSwipe = .scrolling }
+        return consumed
     }
 
     // Picked with the mouse, a space hints at its shortcuts a few times, until one is used: true when it should.
