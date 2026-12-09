@@ -25,6 +25,7 @@ final class ContentBlocker {
     @ObservationIgnored private var installed: [ObjectIdentifier: [WKContentRuleList]] = [:]
     @ObservationIgnored private var controllers: [WKUserContentController] = []
     @ObservationIgnored private var silentAdScripts: Set<String> = []
+    @ObservationIgnored private let adsTrace = AdsTrace()
     @ObservationIgnored private var ready = false
     @ObservationIgnored private var waiting: [() -> Void] = []
     @ObservationIgnored private var started = false
@@ -96,9 +97,14 @@ final class ContentBlocker {
         wanted.forEach(controller.add)
         installed[key] = wanted
         let others = controller.userScripts.filter {
-            ![Self.youTubeScript, YouTubeTrace.wallScript, GenericCosmetics.script].contains($0.source) && !silentAdScripts.contains($0.source)
+            ![Self.youTubeScript, YouTubeTrace.wallScript, GenericCosmetics.script, AdsTrace.script].contains($0.source) && !silentAdScripts.contains($0.source)
         }
         controller.removeAllUserScripts()
+        if AdsTrace.enabled {
+            controller.addUserScript(WKUserScript(source: AdsTrace.script, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .page))
+            controller.removeScriptMessageHandler(forName: AdsTrace.name, contentWorld: .page)
+            controller.add(adsTrace, contentWorld: .page, name: AdsTrace.name)
+        }
         if enabled {
             controller.addUserScript(WKUserScript(source: GenericCosmetics.script, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: GenericCosmetics.world))
             if let silent = SilentAds.script(skipping: { self.isAllowed(URL(string: "https://" + $0)) }) {

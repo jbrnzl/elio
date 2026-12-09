@@ -16,6 +16,10 @@ final class YouTubeTrace: NSObject, WKScriptMessageHandler {
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.frameInfo.securityOrigin.host.hasSuffix("youtube.com"), let line = message.body as? String else { return }
+        write(line)
+    }
+
+    func write(_ line: String) {
         let data = Data("\(Date.now.formatted(.iso8601)) \(line)\n".utf8)
         if let handle = FileHandle(forWritingAtPath: file) {
             handle.seekToEndOfFile()
