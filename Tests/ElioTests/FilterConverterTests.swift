@@ -49,6 +49,17 @@ struct FilterConverterTests {
         #expect(trigger(rules("/banner/*/ad.")[0])["url-filter"] as? String == "/banner/.*/ad\\.")
     }
 
+    @Test func anAdVideoMeantToBeReplacedIsBlocked() {
+        let all = withoutPageSparing(rules(
+            "||delivery.tf1.fr/pub$media,rewrite=abp-resource:blank-mp3,domain=tf1.fr",
+            "||slpubmedias.tf1.fr^$media,1p,redirect=noopmp3-0.1s",
+            "||tf1.fr/assets/js/build/lib/ad$rewrite=abp-resource:blank-js,domain=tf1.fr",
+            "||askdriver.com^$redirect=noopjs,script"))
+        #expect(all.count == 2)
+        #expect(all.allSatisfy { action($0)["type"] as? String == "block" && trigger($0)["resource-type"] as? [String] == ["media"] })
+        #expect(trigger(all[0])["if-domain"] as? [String] == ["*tf1.fr"])
+    }
+
     @Test func options() {
         let rule = trigger(rules("||t.com^$script,third-party,domain=a.com|b.com")[0])
         #expect(rule["resource-type"] as? [String] == ["script"])

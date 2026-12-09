@@ -28,7 +28,7 @@ struct FilterList: Identifiable, Sendable {
 
 // Turns Adblock Plus / uBlock filter lists into WebKit content rule lists, each small enough for one WKContentRuleList.
 enum FilterConverter {
-    static let version = 4
+    static let version = 5
     static let chunkSize = 50_000
 
     struct Chunk: Sendable {
@@ -169,6 +169,7 @@ enum FilterConverter {
             var isImportant = false
             var elemHide = false
             var genericHide = false
+            var replaced = false
             for option in options {
                 let negated = option.hasPrefix("~")
                 let name = negated ? option.dropFirst() : option
@@ -187,6 +188,10 @@ enum FilterConverter {
                 case "generichide", "ghide": genericHide = true
                 case "all": break
                 default:
+                    if name.hasPrefix("rewrite=") || name.hasPrefix("redirect=") {
+                        replaced = true
+                        continue
+                    }
                     guard name.hasPrefix("domain=") || name.hasPrefix("from=") else { return }
                     let value = name.split(separator: "=", maxSplits: 1).last.map(String.init) ?? ""
                     let (positive, negative) = FilterConverter.domains(value, separator: "|")
@@ -195,6 +200,8 @@ enum FilterConverter {
                     else { return }
                 }
             }
+            // WebKit cannot hand the page a silent file in place of an ad: for audio and video, blocking it is the next best.
+            if replaced, exception || types != ["media"] { return }
             guard let filter = FilterConverter.urlFilter(pattern) else { return }
             rule.filter = filter
             let hostAnchored = pattern.hasPrefix("||")
