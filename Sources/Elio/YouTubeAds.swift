@@ -172,17 +172,23 @@ extension ContentBlocker {
       });
 
       // Other shapes of the same request for a video.
+      // Since late November YouTube walls 'YAHI' and starves isInlinePlaybackNoAd of any stream.
       const shapes = [
+        (body) => { if (body.context.client && body.context.client.clientName === 'WEB') body.context.client.clientScreen = 'CHANNEL'; },
         (body) => { body.params = 'oAEBogYBLg'; },
-        (body) => { body.params = 'YAHI'; },
-        (body) => { body.playbackContext.contentPlaybackContext.isInlinePlaybackNoAd = true; },
+        (body) => { body.params = 'eAFgAQ'; },
+        (body) => { body.params = 'YAF4AaIGAS4'; },
       ];
       let shape = -1;
       swap(JSON, 'stringify', (stringify, self, args) => {
         const value = args[0];
         if (shape >= 0 && value && typeof value === 'object' && value.videoId && value.context
             && value.playbackContext && value.playbackContext.contentPlaybackContext) {
-          try { shapes[shape](value); } catch (e) {}
+          try {
+            shapes[shape](value);
+            const playback = value.playbackContext.contentPlaybackContext;
+            if (typeof playback.referer === 'string' && !playback.referer.includes('#reloadxhr')) playback.referer += '#reloadxhr';
+          } catch (e) {}
         }
         return Reflect.apply(stringify, self, args);
       });

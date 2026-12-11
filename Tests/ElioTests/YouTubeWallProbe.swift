@@ -1,0 +1,78 @@
+import AppKit
+import Foundation
+import Testing
+import WebKit
+@testable import Elio
+
+// Opens real YouTube videos in a fresh, signed-out page and tells whether they play. The page is muted and its window never shown.
+// Run with ELIO_YOUTUBE_PROBE=1 ELIO_YOUTUBE_PROBE_OUT=<folder> [ELIO_YOUTUBE_PROBE_VIDEOS=id,id] [ELIO_YOUTUBE_PROBE_RULES=<Filters folder>]
+//   [ELIO_YOUTUBE_PROBE_SCRIPT=0] swift test --filter YouTubeWallProbe
+@MainActor
+@Suite(.enabled(if: ProcessInfo.processInfo.environment["ELIO_YOUTUBE_PROBE"] == "1"))
+struct YouTubeWallProbe {
+    static let state = """
+    (() => {
+      const player = document.getElementById('movie_player');
+      const response = player && player.getPlayerResponse && player.getPlayerResponse();
+      const video = document.querySelector('video.html5-main-video');
+      const stats = player && player.getStatsForNerds ? player.getStatsForNerds() : {};
+      const wall = Array.from(document.querySelectorAll('ytd-enforcement-message-view-model')).some((e) => !e.closest('[hidden]'));
+      return JSON.stringify({ status: response && response.playabilityStatus && response.playabilityStatus.status,
+        time: video ? Math.round(video.currentTime * 10) / 10 : null, ready: video ? video.readyState : null, paused: video ? video.paused : null,
+        resolution: stats.resolution, debug: String(stats.debug_info || '').slice(0, 60), wall });
+    })()
+    """
+
+    @Test func watchVideos() async throws {
+        let env = ProcessInfo.processInfo.environment
+        let out = URL(filePath: try #require(env["ELIO_YOUTUBE_PROBE_OUT"]))
+        try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        let videos = (env["ELIO_YOUTUBE_PROBE_VIDEOS"] ?? "xxYNd51Hm6w,jNQXAC9IVRw,dQw4w9WgXcQ").split(separator: ",").map(String.init)
+        var lists: [WKContentRuleList] = []
+        if let rules = env["ELIO_YOUTUBE_PROBE_RULES"] {
+            let store = WKContentRuleListStore(url: out.appending(path: "compiled"))!
+            for file in try FileManager.default.contentsOfDirectory(at: URL(filePath: rules), includingPropertiesForKeys: nil)
+            where file.pathExtension == "json" {
+                let json = try String(contentsOf: file, encoding: .utf8)
+                lists.append(try await store.compileContentRuleList(forIdentifier: file.deletingPathExtension().lastPathComponent, encodedContentRuleList: json)!)
+            }
+        }
+        var summary: [String] = ["rules: \(lists.count) lists, script: \(env["ELIO_YOUTUBE_PROBE_SCRIPT"] != "0")"]
+        for id in videos {
+            let configuration = WKWebViewConfiguration()
+            configuration.websiteDataStore = .nonPersistent()
+            configuration.mediaTypesRequiringUserActionForPlayback = []
+            configuration.applicationNameForUserAgent = "Version/\(ProcessInfo.processInfo.operatingSystemVersion.majorVersion).0 Safari/605.1.15"
+            lists.forEach(configuration.userContentController.add)
+            let trace = YouTubeTrace(file: out.appending(path: "\(id).trace").path)
+            configuration.userContentController.add(trace, contentWorld: .page, name: YouTubeTrace.name)
+            if env["ELIO_YOUTUBE_PROBE_SCRIPT"] != "0" {
+                configuration.userContentController.addUserScript(
+                    WKUserScript(source: ContentBlocker.youTubeScript, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .page))
+            }
+            let webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 1280, height: 860), configuration: configuration)
+            let mute = NSSelectorFromString("_setPageMuted:")
+            typealias Muter = @convention(c) (AnyObject, Selector, Int) -> Void
+            if webView.responds(to: mute) { unsafeBitCast(webView.method(for: mute), to: Muter.self)(webView, mute, 1) }
+            let window = NSWindow(contentRect: webView.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = webView
+            webView.load(URLRequest(url: URL(string: "https://www.youtube.com/watch?v=\(id)")!))
+            var states: [String] = []
+            for _ in 0..<12 {
+                try? await Task.sleep(for: .seconds(3))
+                _ = try? await webView.evaluateJavaScript("document.querySelector('ytd-consent-bump-v2-lightbox button[aria-label*=\"Refuser\"], ytd-consent-bump-v2-lightbox button[aria-label*=\"Reject\"]')?.click()")
+                _ = try? await webView.evaluateJavaScript("document.querySelector('video')?.play()")
+                states.append((try? await webView.evaluateJavaScript(Self.state) as? String) ?? "?")
+            }
+            if let image = try? await webView.takeSnapshot(configuration: nil), let tiff = image.tiffRepresentation,
+               let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
+                try png.write(to: out.appending(path: "\(id).png"))
+            }
+            summary.append("\(id): " + states.joined(separator: " | "))
+            window.close()
+        }
+        try summary.joined(separator: "\n").write(to: out.appending(path: "summary.txt"), atomically: true, encoding: .utf8)
+        print(summary.joined(separator: "\n"))
+    }
+}

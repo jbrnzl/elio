@@ -88,14 +88,15 @@ struct YouTubeAdsTests {
         #expect(try await run("return window.request().params === undefined", in: webView) == "true")
         _ = try await run("window.answer = window.walled(); return 0", in: webView)
         try await wait(for: "window.asks.length === 1", in: webView)
-        #expect(try await run("const ask = window.asks[0]; return [ask.id, ask.start, ask.request.params]", in: webView) == #"["abc",42,"oAEBogYBLg"]"#)
+        #expect(try await run("const ask = window.asks[0]; return [ask.id, ask.start, ask.request.context.client.clientScreen, ask.request.playbackContext.contentPlaybackContext.referer]", in: webView)
+            == #"["abc",42,"CHANNEL","x#reloadxhr"]"#)
         try await wait(for: "window.asks.length === 2", in: webView)
-        #expect(try await run("return window.asks[1].request.params", in: webView) == #""YAHI""#)
+        #expect(try await run("return window.asks[1].request.params", in: webView) == #""oAEBogYBLg""#)
 
         _ = try await run("window.answer = { playabilityStatus: { status: 'OK' }, videoDetails: { videoId: 'abc' } }; return 0", in: webView)
         try await Task.sleep(for: .seconds(3.2))
         #expect(try await run("return window.asks.length", in: webView) == "2")
-        #expect(try await run("return window.request().params", in: webView) == #""YAHI""#)
+        #expect(try await run("return window.request().params", in: webView) == #""oAEBogYBLg""#)
         #expect(try await run("return document.querySelector('ytd-watch-flexy').hasAttribute('player-unavailable')", in: webView) == "false")
         #expect(try await run("return document.querySelector('yt-playability-error-supported-renderers').hidden", in: webView) == "true")
         #expect(try await run("return JSON.stringify({ videoId: 'abc' })", in: webView) == #""{\"videoId\":\"abc\"}""#)
@@ -143,7 +144,7 @@ struct YouTubeAdsTests {
         defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
         let webView = await page(Self.player, walls: YouTubeTrace(file: file.path))
         _ = try await run("window.answer = window.walled(); return 0", in: webView)
-        try await wait(for: "window.asks.length === 4", in: webView, tenths: 130)
+        try await wait(for: "window.asks.length === 5", in: webView, tenths: 160)
         var report = ""
         for _ in 0..<60 where report.isEmpty {
             // A page that is not on screen only keeps its timers going while it is spoken to.
@@ -152,7 +153,7 @@ struct YouTubeAdsTests {
             report = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
         }
         #expect(report.contains(#""walled":true"#) && report.contains("3037019"))
-        #expect(report.components(separatedBy: #""ask":"abc""#).count == 5)
+        #expect(report.components(separatedBy: #""ask":"abc""#).count == 6)
         #expect(try await run("return window.request().params === undefined", in: webView) == "true")
     }
 
@@ -164,7 +165,7 @@ struct YouTubeAdsTests {
         let webView = await page(Self.player)
         _ = try await run("window.answer = { playabilityStatus: { status: 'UNPLAYABLE', errorScreen: { somethingNew: {} } } }; \(Self.drawWall) return 0", in: webView)
         try await wait(for: "window.asks.length === 1", in: webView)
-        #expect(try await run("return [window.asks[0].id, window.asks[0].request.params]", in: webView) == #"["abc","oAEBogYBLg"]"#)
+        #expect(try await run("return [window.asks[0].id, window.asks[0].request.context.client.clientScreen]", in: webView) == #"["abc","CHANNEL"]"#)
     }
 
     @Test func theVideoAskedAgainIsTheOneOfThePage() async throws {
