@@ -150,7 +150,9 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
         let candidates = automatically && all.contains(where: \.sound) ? all.filter(\.sound) : all
         guard let best = candidates.max(by: { $0.score < $1.score }) else { return }
         if automatically { automatic.insert(id) } else { automatic.remove(id) }
-        webView.evaluateJavaScript("elioPiP(true, \(automatically))", in: best.info, in: Self.world)
+        webView.evaluateJavaScript("elioPiP(true, \(automatically))", in: best.info, in: Self.world) { result in
+            PiPMover.note("asked \(Self.describe(webView)) to float \(best.info.isMainFrame ? "in the main frame" : "in a subframe"): \((try? result.get()).map { "\($0)" } ?? "the frame did not answer")")
+        }
     }
 
     func exit(_ webView: WKWebView) {
@@ -185,7 +187,14 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
             exit(current.webView)
         }
         guard let previous, previous !== current, previous !== partner else { return }
-        if floatsOn(previous) { enter(previous.webView, automatically: true) }
+        if floatsOn(previous) { enter(previous.webView, automatically: true) } else { noteStaysPut(previous, "fil left") }
+    }
+
+    private func noteStaysPut(_ session: FilSession, _ why: String) {
+        guard PiPMover.trace != nil else { return }
+        let videos = (frames[ObjectIdentifier(session.webView)] ?? [:]).values
+            .map { "\($0.info.isMainFrame ? "main" : "sub") playing \($0.playing) sound \($0.sound) inPiP \($0.inPiP)" }
+        PiPMover.note("\(why), nothing floats from \(Self.describe(session.webView)): fullscreen \(session.webView.fullscreenState != .notInFullscreen), window shows \(windowShows(session.webView)), muted fil \(session.media.muted), active \(isActive(session.webView)), videos [\(videos.joined(separator: "; "))]")
     }
 
     private func floatsOn(_ session: FilSession) -> Bool {
@@ -208,6 +217,8 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
         // A video in full screen stays there: on a second display it is still being watched.
         } else if let session = shown.first(where: { $0.webView.fullscreenState == .notInFullscreen && !windowShows($0.webView) && floatsOn($0) }) {
             enter(session.webView, automatically: true)
+        } else {
+            shown.forEach { noteStaysPut($0, "Elio left") }
         }
     }
 

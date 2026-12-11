@@ -113,6 +113,50 @@ struct PictureInPictureTests {
         _ = window
     }
 
+    final class Players: NSObject, WKURLSchemeHandler {
+        func webView(_ webView: WKWebView, start task: any WKURLSchemeTask) {
+            let url = task.request.url!
+            let html = url.host() == "player" ? """
+                <!doctype html><video id=inner muted playsinline width=320 height=180></video><script>
+                const c = document.createElement('canvas'); c.width = 64; c.height = 36; const g = c.getContext('2d');
+                setInterval(() => { g.fillStyle = '#' + Math.floor(Math.random() * 4096).toString(16).padStart(3, '0'); g.fillRect(0, 0, 64, 36); }, 50);
+                inner.srcObject = c.captureStream(20); inner.play();
+                </script>
+                """ : "<!doctype html><body style='margin:0'><iframe id=frame width=400 height=260 src='elio-test://player/1'></iframe>"
+            task.didReceive(URLResponse(url: url, mimeType: "text/html", expectedContentLength: html.utf8.count, textEncodingName: "utf-8"))
+            task.didReceive(Data(html.utf8))
+            task.didFinish()
+        }
+        func webView(_ webView: WKWebView, stop task: any WKURLSchemeTask) {}
+    }
+
+    @Test func aPlayerFromAnotherSiteReplacedByAnotherIsForgotten() async throws {
+        let pip = PictureInPicture()
+        let players = Players()
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        configuration.mediaTypesRequiringUserActionForPlayback = []
+        configuration.setURLSchemeHandler(players, forURLScheme: "elio-test")
+        pip.install(in: configuration, store: nil)
+        let webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 1200, height: 900), configuration: configuration)
+        let window = NSWindow(contentRect: webView.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = webView
+        let delegate = PageLoad()
+        webView.navigationDelegate = delegate
+        webView.load(URLRequest(url: URL(string: "elio-test://site/")!))
+        await delegate.wait()
+        await settle { (pip.frames[ObjectIdentifier(webView)]?.values.contains { !$0.info.isMainFrame && $0.playing }) == true }
+        _ = try await webView.evaluateJavaScript("""
+            frame.remove();
+            const next = document.createElement('iframe'); next.width = 400; next.height = 260; next.src = 'elio-test://player/2';
+            document.body.appendChild(next); 1
+            """)
+        try await Task.sleep(for: .seconds(2))
+        let inner = (pip.frames[ObjectIdentifier(webView)] ?? [:]).values.filter { !$0.info.isMainFrame }
+        #expect(inner.count == 1)
+        _ = window
+    }
+
     @Test func releasingForgetsThePage() async throws {
         let pip = PictureInPicture()
         let (webView, window) = makeWebView(pip)
