@@ -368,12 +368,20 @@ final class PictureInPicture: NSObject, WKScriptMessageHandler {
       const token = Math.random().toString(36).slice(2);
       const post = (m) => { try { webkit.messageHandlers.elioPiP.postMessage(Object.assign({ token }, m)); } catch (e) {} };
       const videos = () => Array.from(document.querySelectorAll('video'));
-      const floating = () => document.pictureInPictureElement || videos().find(v => v.webkitPresentationMode === 'picture-in-picture');
+      // After its player swaps or pauses the video, WebKit may still name as floating one that is back in the page.
+      const floats = v => !v.webkitPresentationMode || v.webkitPresentationMode === 'picture-in-picture';
+      const floating = () => [document.pictureInPictureElement, ...videos()].find(v => v instanceof HTMLVideoElement && floats(v) && (v === document.pictureInPictureElement || v.webkitPresentationMode === 'picture-in-picture'));
       // A player empties or drops the video it is done with, an ad at its end; that one floats nothing any more.
       const dead = v => !v.isConnected || !v.srcObject && v.readyState === 0 && (v.networkState === v.NETWORK_EMPTY || v.networkState === v.NETWORK_NO_SOURCE);
       const current = () => { const v = floating(); return v && !dead(v) ? v : null; };
       // A video known to have no sound track is as silent as a muted one; unknown counts as sound.
-      const hasSound = v => v.readyState < 1 || !v.audioTracks || v.audioTracks.length > 0 || v.webkitAudioDecodedByteCount > 0;
+      // A player loading its next episode or resuming starts its counts over: a video heard once still has sound.
+      const heard = new WeakSet();
+      const hasSound = v => {
+        const known = v.readyState < 1 || !v.audioTracks || v.audioTracks.length > 0 || v.webkitAudioDecodedByteCount > 0;
+        if (known && v.readyState >= 1) heard.add(v);
+        return known || heard.has(v);
+      };
       const audible = v => !v.paused && !v.ended && !v.muted && v.volume > 0 && hasSound(v);
       const best = (sound) => {
         let pick = null, top = 0;
