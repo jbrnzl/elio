@@ -629,6 +629,7 @@ enum LinkPolicy {
         controller.addUserScript(WKUserScript(source: clickScript, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: world))
         controller.addUserScript(WKUserScript(source: contextMenuScript, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: world))
         controller.add(ContextLinkWatch.shared, contentWorld: world, name: ContextLinkWatch.name)
+        StillWatching.install(in: controller)
     }
 
     // Posted before WebKit shows its menu: a link it misses, under an overlay or behind role=link, still gets « Ouvrir le lien… ».

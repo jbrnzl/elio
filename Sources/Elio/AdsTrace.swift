@@ -39,6 +39,7 @@ final class AdsTrace: NSObject, WKScriptMessageHandler {
       let walled = false;
       setInterval(() => {
         if (!walled && document.body && /bloqueur de publicit/i.test(document.body.innerText)) { walled = true; say('wall', {}); }
+        if (document.body && /toujours l[àa]\s*\?/i.test(document.body.innerText)) say('still-there', {});
       }, 1000);
       say('page', { url: cut(location.href) });
     })();
