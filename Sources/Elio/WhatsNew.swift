@@ -10,6 +10,11 @@ struct ReleaseNotes: Identifiable {
 // What changed, newest first. Add the next version's entry before running release.sh.
 enum WhatsNew {
     static let releases = [
+        ReleaseNotes(version: "0.46", items: [
+            "Sur TF1+ et 6play, les pubs vidéo sont remplacées par un silence : le lecteur ne bloque plus et ne réclame plus de désactiver le bloqueur.",
+            "Quand TF1+ demande si tu es toujours là, Elio répond « Reprendre » pour toi.",
+            "La vidéo flottante reste à l’écran quand le lecteur se met en pause ou passe à l’épisode suivant.",
+        ]),
         ReleaseNotes(version: "0.45", items: [
             "Chaque espace a ses favoris. Clic droit sur un favori : « Dans tous les espaces » le garde partout, comme tes favoris d’avant.",
             "Un favori glissé sur un autre espace y reste favori.",
