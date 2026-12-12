@@ -75,8 +75,12 @@ extension ContentBlocker {
         const watch = entry && entry.command && entry.command.reelWatchEndpoint;
         return !!(watch && watch.adClientParams && watch.adClientParams.isAd);
       };
+      // Videos asked in a shape that makes YouTube start them muted when the page had not asked for it.
+      const loud = new Set();
       const pruneOne = (value) => {
         for (const key of adKeys) if (key in value) delete value[key];
+        const audio = value.playerConfig && value.playerConfig.audioConfig;
+        if (audio && audio.muteOnStart && value.videoDetails && loud.has(value.videoDetails.videoId)) audio.muteOnStart = false;
         if (Array.isArray(value.entries)) value.entries = value.entries.filter((entry) => !isAd(entry));
       };
       const prune = (value) => {
@@ -184,6 +188,24 @@ extension ContentBlocker {
         (body, context) => { if (context.client && context.client.clientName === 'WEB') context.client.clientScreen = 'CHANNEL'; },
       ];
       const names = ['oaeb', 'eafg', 'yaf4', 'channel'];
+      // Field 15 of a player request's params asks for a muted start, as feed previews do.
+      const muted = (params) => {
+        try {
+          const bytes = atob(decodeURIComponent(params).replace(/-/g, '+').replace(/_/g, '/'));
+          let at = 0;
+          const varint = () => {
+            let value = 0, shift = 0, byte;
+            do { byte = bytes.charCodeAt(at++); value += (byte & 127) * 2 ** shift; shift += 7; } while (byte & 128 && at < bytes.length);
+            return value;
+          };
+          while (at < bytes.length) {
+            const key = varint(), type = key % 8;
+            if (key === 15 * 8) return varint() === 1;
+            if (type === 0) varint(); else if (type === 1) at += 8; else if (type === 2) at += varint(); else if (type === 5) at += 4; else return false;
+          }
+        } catch (e) {}
+        return false;
+      };
       // The shape that got this account past the wall is asked first on the next pages and visits.
       const memory = 'elio-youtube-shape';
       let remembered = -1;
@@ -206,9 +228,13 @@ extension ContentBlocker {
           sent.set(value.videoId, shape);
           if (sent.size > 50) sent.delete(sent.keys().next().value);
         }
+        if (value) loud.delete(value.videoId);
         if (value && shape >= 0) {
           try {
+            const quiet = muted(value.params);
             shapes[shape](value, outer.context);
+            if (!quiet && muted(value.params)) loud.add(value.videoId);
+            if (loud.size > 50) loud.delete(loud.values().next().value);
             const playback = value.playbackContext.contentPlaybackContext;
             if (typeof playback.referer === 'string' && !playback.referer.includes('#reloadxhr')) playback.referer += '#reloadxhr';
           } catch (e) {}
@@ -234,14 +260,7 @@ extension ContentBlocker {
       let drawnSince = 0;
       let bufferingSince = 0;
       let skipped = 0;
-      let voiced = 0;
       const reported = {};
-      const sound = () => {
-        for (const kept of [sessionStorage, localStorage]) {
-          try { return JSON.parse(JSON.parse(kept.getItem('yt-player-volume')).data); } catch (e) {}
-        }
-        return null;
-      };
       // Elio's own world writes down what led to a wall, with what the page itself holds about the video.
       const report = (why, id, more) => {
         const videos = reported[why] || (reported[why] = []);
@@ -275,7 +294,6 @@ extension ContentBlocker {
           drawnSince = 0;
           bufferingSince = 0;
           skipped = 0;
-          voiced = 0;
           hide(remembered >= 0);
         }
         const stats = player && player.getStatsForNerds ? player.getStatsForNerds() : null;
@@ -306,16 +324,6 @@ extension ContentBlocker {
           if (stats && stats.resolution && stats.resolution !== '0x0') {
             if (tries > 0) remember(shape);
             hide(false);
-          }
-        }
-        // A video asked in another shape may start without sound: it gets the sound last set in YouTube's player.
-        if ((tries > 0 || sent.has(id)) && player && player.isMuted && player.getPlayerState && player.getPlayerState() === 1) {
-          if (!voiced) voiced = Date.now();
-          const wanted = sound();
-          if (Date.now() - voiced < 5000 && player.isMuted() && !(wanted && wanted.muted)) {
-            player.unMute();
-            if (wanted && wanted.volume >= 0) player.setVolume(wanted.volume);
-            note({ unmute: id, volume: wanted && wanted.volume });
           }
         }
         // The last ask gets time to be answered, and the player time to take the answer in.

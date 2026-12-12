@@ -19,7 +19,7 @@ struct YouTubeWallProbe {
       const stats = player && player.getStatsForNerds ? player.getStatsForNerds() : {};
       const wall = Array.from(document.querySelectorAll('ytd-enforcement-message-view-model')).some((e) => !e.closest('[hidden]'));
       const playing = Array.from(document.querySelectorAll('video')).map((v) => [Math.round(v.currentTime * 10) / 10, v.readyState, v.paused ? 'paused' : 'playing', v.getBoundingClientRect().width > 0 ? 'shown' : 'hidden'].join(' '));
-      return JSON.stringify({ muted: player && player.isMuted ? player.isMuted() : null, volume: player && player.getVolume ? player.getVolume() : null, elementMuted: video ? video.muted : null, mutedBy: window.probeMutes || 0, kept: [sessionStorage, localStorage].map((s) => s.getItem('yt-player-volume')), path: location.pathname, videos: playing, status: response && response.playabilityStatus && response.playabilityStatus.status,
+      return JSON.stringify({ muted: player && player.isMuted ? player.isMuted() : null, volume: player && player.getVolume ? player.getVolume() : null, elementMuted: video ? video.muted : null, mutedBy: window.probeMutes || 0, first: window.probeFirst || null, everMuted: window.probeEverMuted || null, kept: [sessionStorage, localStorage].map((s) => s.getItem('yt-player-volume')), path: location.pathname, videos: playing, status: response && response.playabilityStatus && response.playabilityStatus.status,
         time: video ? Math.round(video.currentTime * 10) / 10 : null, ready: video ? video.readyState : null, paused: video ? video.paused : null,
         resolution: stats.resolution, debug: String(stats.debug_info || '').slice(0, 60), wall });
     })()
@@ -63,6 +63,31 @@ struct YouTubeWallProbe {
                     source: "try { if (location.hostname.endsWith('youtube.com') && !localStorage.getItem('elio-youtube-shape')) localStorage.setItem('elio-youtube-shape', '\(memory)'); } catch (e) {}",
                     injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .page))
             }
+            configuration.userContentController.addUserScript(WKUserScript(source: """
+                setInterval(() => {
+                  const player = document.getElementById('movie_player');
+                  if (!player || !player.isMuted || !player.getPlayerState) return;
+                  const muted = player.isMuted(), auto = player.isMutedByMutedAutoplay ? player.isMutedByMutedAutoplay() : null;
+                  if (muted) window.probeEverMuted = { auto, state: player.getPlayerState(), at: Math.round(performance.now()) };
+                  if (!window.probeFirst && player.getPlayerState() === 1) window.probeFirst = { muted, auto };
+                }, 20);
+                """, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
+            configuration.userContentController.addUserScript(WKUserScript(source: """
+                window.probeMutes2 = [];
+                const parse = JSON.parse;
+                const walk = (value, path, depth) => {
+                  if (!value || typeof value !== 'object' || depth > 12) return;
+                  for (const key of Object.keys(value)) {
+                    if (/mute|inline|autoplay/i.test(key)) window.probeMutes2.push(path + '.' + key + '=' + String(JSON.stringify(value[key])).slice(0, 80));
+                    walk(value[key], path + '.' + key, depth + 1);
+                  }
+                };
+                JSON.parse = function (text) {
+                  const value = parse.apply(this, arguments);
+                  try { if (typeof text === 'string' && text.includes('playabilityStatus') && window.probeMutes2.length < 400) { window.probeMutes2.push('---'); walk(value, '', 0); } } catch (e) {}
+                  return value;
+                };
+                """, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
             // ELIO_YOUTUBE_PROBE_MUTED=1: the player mutes itself on each video asked again, as reported in Elio Bêta.
             if env["ELIO_YOUTUBE_PROBE_MUTED"] == "1" {
                 configuration.userContentController.addUserScript(WKUserScript(source: """
@@ -85,7 +110,10 @@ struct YouTubeWallProbe {
             }
             if env["ELIO_YOUTUBE_PROBE_SCRIPT"] != "0" {
                 configuration.userContentController.addUserScript(
-                    WKUserScript(source: ContentBlocker.youTubeScript, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .page))
+                    WKUserScript(source: (env["ELIO_YOUTUBE_PROBE_PARAMS"] ?? "").split(separator: ";").reduce(ContentBlocker.youTubeScript) { source, swap in
+                        let pair = swap.split(separator: "=", maxSplits: 1).map(String.init)
+                        return source.replacingOccurrences(of: "'\(pair[0])'", with: "'\(pair[1])'")
+                    }, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .page))
             }
             let webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 1280, height: 860), configuration: configuration)
             let mute = NSSelectorFromString("_setPageMuted:")
@@ -140,6 +168,8 @@ struct YouTubeWallProbe {
                 let stalls = (try? await webView.evaluateJavaScript("document.querySelectorAll('yt-notification-action-renderer, tp-yt-paper-toast').length") as? Int) ?? -1
                 states.append("first frame after \(played.map { String(format: "%.1f s", $0) } ?? "never"), asks \(asks), toasts \(stalls)")
                 states.append((try? await webView.evaluateJavaScript(Self.state) as? String) ?? "?")
+                let keys = (try? await webView.evaluateJavaScript("window.probeMutes2.join('\\n')") as? String) ?? ""
+                try? keys.write(to: out.appending(path: "\(id).keys"), atomically: true, encoding: .utf8)
             }
             for step in 0..<(env["ELIO_YOUTUBE_PROBE_TIMING"] == "1" ? 0 : shorts.map { ($0 + 1) * 4 + 1 } ?? 12) {
                 if from != nil, step == 1 {
