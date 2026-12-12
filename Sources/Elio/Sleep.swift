@@ -31,8 +31,10 @@ extension Store {
     }
 
     func sleep(_ id: UUID) {
-        if let url = sessions[id]?.webView.url, let i = fils.firstIndex(where: { $0.id == id }) {
+        if let webView = sessions[id]?.webView, let url = webView.url, let i = fils.firstIndex(where: { $0.id == id }),
+           fils[i].currentURL != url {
             fils[i].currentURL = url
+            fils[i].follow(pageTitle: Self.shownTitle(of: webView, at: url))
         }
         wakeStates[id] = sessions[id]?.webView.interactionState
         wakeScrolls[id] = sessions[id]?.scrolls
