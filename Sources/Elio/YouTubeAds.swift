@@ -181,7 +181,7 @@ extension ContentBlocker {
         (body) => { body.params = 'oAEBogYBLg'; },
         (body) => { body.params = 'eAFgAQ'; },
         (body) => { body.params = 'YAF4AaIGAS4'; },
-        (body) => { if (body.context.client && body.context.client.clientName === 'WEB') body.context.client.clientScreen = 'CHANNEL'; },
+        (body, context) => { if (context.client && context.client.clientName === 'WEB') context.client.clientScreen = 'CHANNEL'; },
       ];
       const names = ['oaeb', 'eafg', 'yaf4', 'channel'];
       // The shape that got this account past the wall is asked first on the next pages and visits.
@@ -197,17 +197,18 @@ extension ContentBlocker {
       // The shape each video was last asked in, -1 for none.
       const sent = new Map();
       swap(JSON, 'stringify', (stringify, self, args) => {
-        const request = (value) => !!(value && typeof value === 'object' && value.videoId && value.context
+        const request = (value) => !!(value && typeof value === 'object' && value.videoId
             && value.playbackContext && value.playbackContext.contentPlaybackContext);
-        // A click to another video asks for its player inside a larger request.
-        const value = request(args[0]) ? args[0] : args[0] && typeof args[0] === 'object' && request(args[0].playerRequest) ? args[0].playerRequest : null;
+        const outer = args[0] && typeof args[0] === 'object' ? args[0] : null;
+        // A click to another video asks for its player inside a larger request, next to the context.
+        const value = outer && outer.context ? request(outer) ? outer : request(outer.playerRequest) ? outer.playerRequest : null : null;
         if (value) {
           sent.set(value.videoId, shape);
           if (sent.size > 50) sent.delete(sent.keys().next().value);
         }
         if (value && shape >= 0) {
           try {
-            shapes[shape](value);
+            shapes[shape](value, outer.context);
             const playback = value.playbackContext.contentPlaybackContext;
             if (typeof playback.referer === 'string' && !playback.referer.includes('#reloadxhr')) playback.referer += '#reloadxhr';
           } catch (e) {}

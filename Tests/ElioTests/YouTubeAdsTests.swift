@@ -201,6 +201,14 @@ struct YouTubeAdsTests {
         try await wait(for: "window.asks.length === 1", in: webView, tenths: 15)
     }
 
+    @Test func aClickToAnotherVideoIsAskedInTheSameShape() async throws {
+        let webView = await page(Self.player)
+        _ = try await run("window.answer = window.walled(); return 0", in: webView)
+        try await wait(for: "window.asks.length === 1", in: webView)
+        let click = "JSON.parse(JSON.stringify({ context: { client: { clientName: 'WEB' } }, playerRequest: { videoId: 'def', playbackContext: { contentPlaybackContext: {} } } })).playerRequest.params"
+        #expect(try await run("return \(click)", in: webView) == #""oAEBogYBLg""#)
+    }
+
     @Test func theVideoAskedAgainIsTheOneOfThePage() async throws {
         let webView = await page(Self.player)
         _ = try await run("window.answer = { playabilityStatus: { status: 'OK' }, videoDetails: { videoId: 'before' } }; \(Self.drawWall) return 0", in: webView)

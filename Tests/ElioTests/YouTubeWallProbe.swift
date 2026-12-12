@@ -54,6 +54,11 @@ struct YouTubeWallProbe {
             lists.forEach(configuration.userContentController.add)
             let trace = YouTubeTrace(file: out.appending(path: "\(id).trace").path)
             configuration.userContentController.add(trace, contentWorld: .page, name: YouTubeTrace.name)
+            if let memory = env["ELIO_YOUTUBE_PROBE_MEMORY"] {
+                configuration.userContentController.addUserScript(WKUserScript(
+                    source: "try { if (location.hostname.endsWith('youtube.com') && !localStorage.getItem('elio-youtube-shape')) localStorage.setItem('elio-youtube-shape', '\(memory)'); } catch (e) {}",
+                    injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .page))
+            }
             if env["ELIO_YOUTUBE_PROBE_SCRIPT"] != "0" {
                 configuration.userContentController.addUserScript(
                     WKUserScript(source: ContentBlocker.youTubeScript, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .page))
@@ -65,12 +70,38 @@ struct YouTubeWallProbe {
             let window = NSWindow(contentRect: webView.frame, styleMask: [.borderless], backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
             window.contentView = webView
+            if env["ELIO_YOUTUBE_PROBE_BODIES"] == "1" {
+                configuration.userContentController.addUserScript(WKUserScript(source: """
+                  const f = window.fetch;
+                  window.fetch = function (input, init) {
+                    const url = typeof input === 'string' ? input : input && input.url;
+                    if (/youtubei\\/v1\\/(player|get_watch)/.test(url || '')) {
+                      const body = init && init.body;
+                      webkit.messageHandlers.elioYouTube.postMessage(JSON.stringify({ body: url.split('?')[0].slice(-20), type: typeof body, input: typeof input, text: typeof body === 'string' ? body.slice(0, 400) : String(body) }));
+                    }
+                    return f.apply(this, arguments);
+                  };
+                  const st = JSON.stringify;
+                  JSON.stringify = function (value) {
+                    if (value && typeof value === 'object' && (value.playerRequest || value.watchNextRequest)) {
+                      const inner = value.playerRequest || {};
+                      webkit.messageHandlers.elioYouTube.postMessage(st({ outer: Object.keys(value).join(), inner: Object.keys(inner).join(), playback: Object.keys(inner.playbackContext || {}).join() }));
+                    }
+                    return st.apply(this, arguments);
+                  };
+                """, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
+            }
             let shorts = Int(env["ELIO_YOUTUBE_PROBE_SHORTS"] ?? "")
             let from = env["ELIO_YOUTUBE_PROBE_FROM"]
             webView.load(URLRequest(url: URL(string: from ?? (shorts == nil ? "https://www.youtube.com/watch?v=\(id)" : "https://www.youtube.com/shorts/\(id)"))!))
             var states: [String] = []
             let opened = Date()
             var played: Double?
+            if let click = env["ELIO_YOUTUBE_PROBE_CLICK"] {
+                try? await Task.sleep(for: .seconds(8))
+                let link = try? await webView.evaluateJavaScript("(() => { const a = Array.from(document.querySelectorAll('a[href^=\"\(click)\"]')).find((a) => !a.href.includes('\(id)')); a?.click(); return a ? a.getAttribute('href') : 'none'; })()")
+                states.append("CLICK \(link ?? "?")")
+            }
             for _ in 0..<(env["ELIO_YOUTUBE_PROBE_TIMING"] == "1" ? 60 : 0) {
                 try? await Task.sleep(for: .milliseconds(500))
                 let line = (try? await webView.evaluateJavaScript(Self.state) as? String) ?? "?"
