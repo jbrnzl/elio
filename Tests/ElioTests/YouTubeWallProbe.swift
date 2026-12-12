@@ -6,7 +6,7 @@ import WebKit
 
 // Opens real YouTube videos in a fresh, signed-out page and tells whether they play. The page is muted and its window never shown.
 // Run with ELIO_YOUTUBE_PROBE=1 ELIO_YOUTUBE_PROBE_OUT=<folder> [ELIO_YOUTUBE_PROBE_VIDEOS=id,id] [ELIO_YOUTUBE_PROBE_RULES=<Filters folder>]
-//   [ELIO_YOUTUBE_PROBE_SCRIPT=0] [ELIO_YOUTUBE_PROBE_SHORTS=<count>] swift test --filter YouTubeWallProbe
+//   [ELIO_YOUTUBE_PROBE_COOKIES=<copy of a .binarycookies file>] [ELIO_YOUTUBE_PROBE_SCRIPT=0] [ELIO_YOUTUBE_PROBE_SHORTS=<count>] swift test --filter YouTubeWallProbe
 // With ELIO_YOUTUBE_PROBE_SHORTS, each video is opened as a short (an empty id opens the Shorts feed) and that many next shorts follow.
 @MainActor
 @Suite(.enabled(if: ProcessInfo.processInfo.environment["ELIO_YOUTUBE_PROBE"] == "1"))
@@ -39,10 +39,16 @@ struct YouTubeWallProbe {
                 lists.append(try await store.compileContentRuleList(forIdentifier: file.deletingPathExtension().lastPathComponent, encodedContentRuleList: json)!)
             }
         }
+        let store = WKWebsiteDataStore.nonPersistent()
+        if let file = env["ELIO_YOUTUBE_PROBE_COOKIES"] {
+            for cookie in try Self.cookies(in: Data(contentsOf: URL(filePath: file))) where cookie.domain.hasSuffix("youtube.com") || cookie.domain.hasSuffix("google.com") {
+                await store.httpCookieStore.setCookie(cookie)
+            }
+        }
         var summary: [String] = ["rules: \(lists.count) lists, script: \(env["ELIO_YOUTUBE_PROBE_SCRIPT"] != "0")"]
         for id in videos {
             let configuration = WKWebViewConfiguration()
-            configuration.websiteDataStore = .nonPersistent()
+            configuration.websiteDataStore = store
             configuration.mediaTypesRequiringUserActionForPlayback = []
             configuration.applicationNameForUserAgent = "Version/\(ProcessInfo.processInfo.operatingSystemVersion.majorVersion).0 Safari/605.1.15"
             lists.forEach(configuration.userContentController.add)
@@ -63,7 +69,24 @@ struct YouTubeWallProbe {
             let from = env["ELIO_YOUTUBE_PROBE_FROM"]
             webView.load(URLRequest(url: URL(string: from ?? (shorts == nil ? "https://www.youtube.com/watch?v=\(id)" : "https://www.youtube.com/shorts/\(id)"))!))
             var states: [String] = []
-            for step in 0..<(shorts.map { ($0 + 1) * 4 + 1 } ?? 12) {
+            let opened = Date()
+            var played: Double?
+            for _ in 0..<(env["ELIO_YOUTUBE_PROBE_TIMING"] == "1" ? 60 : 0) {
+                try? await Task.sleep(for: .milliseconds(500))
+                let line = (try? await webView.evaluateJavaScript(Self.state) as? String) ?? "?"
+                if played == nil, let data = line.data(using: .utf8), let state = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   let time = state["time"] as? Double, time >= 1, state["paused"] as? Bool == false {
+                    played = Date().timeIntervalSince(opened) - time
+                }
+                if let played, Date().timeIntervalSince(opened) > played + 12 { break }
+            }
+            if env["ELIO_YOUTUBE_PROBE_TIMING"] == "1" {
+                let asks = ((try? String(contentsOf: out.appending(path: "\(id).trace"), encoding: .utf8)) ?? "").components(separatedBy: #""ask""#).count - 1
+                let stalls = (try? await webView.evaluateJavaScript("document.querySelectorAll('yt-notification-action-renderer, tp-yt-paper-toast').length") as? Int) ?? -1
+                states.append("first frame after \(played.map { String(format: "%.1f s", $0) } ?? "never"), asks \(asks), toasts \(stalls)")
+                states.append((try? await webView.evaluateJavaScript(Self.state) as? String) ?? "?")
+            }
+            for step in 0..<(env["ELIO_YOUTUBE_PROBE_TIMING"] == "1" ? 0 : shorts.map { ($0 + 1) * 4 + 1 } ?? 12) {
                 if from != nil, step == 1 {
                     let link = try? await webView.evaluateJavaScript("(() => { const a = document.querySelector('a[href^=\"/shorts/\"]'); a?.click(); return a ? a.getAttribute('href') : 'none'; })()")
                     states.append("CLICK \(link ?? "?")")
@@ -86,5 +109,35 @@ struct YouTubeWallProbe {
         }
         try summary.joined(separator: "\n").write(to: out.appending(path: "summary.txt"), atomically: true, encoding: .utf8)
         print(summary.joined(separator: "\n"))
+    }
+
+    // Safari's cookie file: pages of cookies, each with its fields at offsets from its start.
+    static func cookies(in data: Data) throws -> [HTTPCookie] {
+        let bytes = [UInt8](data)
+        func big(_ at: Int) -> Int { bytes[at..<at + 4].reduce(0) { $0 << 8 | Int($1) } }
+        func little(_ at: Int) -> Int { bytes[at..<at + 4].reversed().reduce(0) { $0 << 8 | Int($1) } }
+        func text(_ at: Int) -> String { String(decoding: bytes[at...].prefix { $0 != 0 }, as: UTF8.self) }
+        guard bytes.count > 8, String(decoding: bytes[0..<4], as: UTF8.self) == "cook" else { return [] }
+        let pages = big(4)
+        var page = 8 + pages * 4
+        var found: [HTTPCookie] = []
+        for index in 0..<pages {
+            let size = big(8 + index * 4)
+            let count = little(page + 4)
+            for slot in 0..<count {
+                let start = page + little(page + 8 + slot * 4)
+                let flags = little(start + 8)
+                let expiry = bytes[start + 40..<start + 48].withUnsafeBytes { $0.loadUnaligned(as: Double.self) }
+                var properties: [HTTPCookiePropertyKey: Any] = [
+                    .domain: text(start + little(start + 16)), .name: text(start + little(start + 20)),
+                    .path: text(start + little(start + 24)), .value: text(start + little(start + 28)),
+                    .expires: Date(timeIntervalSinceReferenceDate: expiry),
+                ]
+                if flags & 1 != 0 { properties[.secure] = "TRUE" }
+                if let cookie = HTTPCookie(properties: properties) { found.append(cookie) }
+            }
+            page += size
+        }
+        return found
     }
 }

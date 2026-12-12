@@ -120,7 +120,7 @@ extension ContentBlocker {
             setTimeout(check, 300);
           }
           note({ answer: url.split('?')[0].slice(-40), http: response.status, walled: marked(text),
-                 status: (text.match(/"playabilityStatus":\{"status":"([A-Z_]+)"/) || [])[1], ads: text !== strip(text), shape, sent });
+                 status: (text.match(/"playabilityStatus":\{"status":"([A-Z_]+)"/) || [])[1], ads: text !== strip(text), shape });
           const clean = strip(text);
           if (clean === text) return response;
           const copy = new Response(clean, response);
@@ -176,31 +176,35 @@ extension ContentBlocker {
       });
 
       // Other shapes of the same request for a video.
-      // Since late November YouTube walls 'YAHI' and starves isInlinePlaybackNoAd of any stream.
+      // Since late November YouTube walls 'YAHI' and starves isInlinePlaybackNoAd of any stream; a walled account gets CHANNEL refused.
       const shapes = [
-        (body) => { if (body.context.client && body.context.client.clientName === 'WEB') body.context.client.clientScreen = 'CHANNEL'; },
         (body) => { body.params = 'oAEBogYBLg'; },
         (body) => { body.params = 'eAFgAQ'; },
         (body) => { body.params = 'YAF4AaIGAS4'; },
+        (body) => { if (body.context.client && body.context.client.clientName === 'WEB') body.context.client.clientScreen = 'CHANNEL'; },
       ];
+      const names = ['oaeb', 'eafg', 'yaf4', 'channel'];
       // The shape that got this account past the wall is asked first on the next pages and visits.
       const memory = 'elio-youtube-shape';
       let remembered = -1;
-      try { remembered = parseInt(localStorage.getItem(memory), 10); } catch (e) {}
-      if (!(remembered >= 0 && remembered < shapes.length)) remembered = -1;
+      try { remembered = names.indexOf(localStorage.getItem(memory)); } catch (e) {}
       const remember = (value) => {
         if (value === remembered) return;
         remembered = value;
-        try { if (value >= 0) localStorage.setItem(memory, String(value)); else localStorage.removeItem(memory); } catch (e) {}
+        try { if (value >= 0) localStorage.setItem(memory, names[value]); else localStorage.removeItem(memory); } catch (e) {}
       };
       let shape = remembered;
-      let sent = -1;
+      // The shape each video was last asked in, -1 for none.
+      const sent = new Map();
       swap(JSON, 'stringify', (stringify, self, args) => {
         const request = (value) => !!(value && typeof value === 'object' && value.videoId && value.context
             && value.playbackContext && value.playbackContext.contentPlaybackContext);
         // A click to another video asks for its player inside a larger request.
         const value = request(args[0]) ? args[0] : args[0] && typeof args[0] === 'object' && request(args[0].playerRequest) ? args[0].playerRequest : null;
-        if (value) sent = shape;
+        if (value) {
+          sent.set(value.videoId, shape);
+          if (sent.size > 50) sent.delete(sent.keys().next().value);
+        }
         if (value && shape >= 0) {
           try {
             shapes[shape](value);
@@ -313,7 +317,9 @@ extension ContentBlocker {
             codecs: stats.codecs, bandwidth: stats.bandwidth_kbps, dropped: stats.dropped_frames } });
         }
         // A player left without a single frame is YouTube's other answer to a blocker.
-        const stuck = starved && navigator.onLine && Date.now() - starvedSince > 4000;
+        const asked = sent.has(id) ? sent.get(id) : -1;
+        // A shape that works streams within a second; the page's own request may take five before it gets a stream or none.
+        const stuck = starved && navigator.onLine && Date.now() - starvedSince > (tries > 0 ? 2500 : asked >= 0 ? 4000 : 2000);
         note({ video: id, status: status.status, reason: status.reason, screen: JSON.stringify(status.errorScreen || null).slice(0, 900),
                walled, drawn, stuck, starved, tries, shape, shown: shown() });
         // A refusal Elio leaves alone is written down too: a wall in a shape it does not know would look like this.
@@ -322,7 +328,7 @@ extension ContentBlocker {
           hide(false);
         }
         // On an account YouTube walls, the page's own first request, which Elio cannot shape, gets no stream: no need to wait for it.
-        const unshaped = tries === 0 && remembered >= 0 && sent < 0 && status.status === 'OK';
+        const unshaped = tries === 0 && remembered >= 0 && asked < 0 && status.status === 'OK';
         if (!walled && !stuck && !unshaped && !(unplayable && tries > 0)) return;
         const asks = !!(player && player.loadVideoById);
         if (tries > shapes.length || !asks) {
@@ -336,7 +342,7 @@ extension ContentBlocker {
         }
         hide(true);
         // The remembered shape goes first, unless it is the one just turned down; the page's own request goes last.
-        if (tries === 0) first = sent >= 0 ? (sent + 1) % shapes.length : Math.max(remembered, 0);
+        if (tries === 0) first = asked >= 0 ? (asked + 1) % shapes.length : Math.max(remembered, 0);
         shape = tries < shapes.length ? (first + tries) % shapes.length : -1;
         tries += 1;
         lastAsk = Date.now();

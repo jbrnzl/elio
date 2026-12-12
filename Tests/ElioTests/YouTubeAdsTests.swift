@@ -88,15 +88,15 @@ struct YouTubeAdsTests {
         #expect(try await run("return window.request().params === undefined", in: webView) == "true")
         _ = try await run("window.answer = window.walled(); return 0", in: webView)
         try await wait(for: "window.asks.length === 1", in: webView)
-        #expect(try await run("const ask = window.asks[0]; return [ask.id, ask.start, ask.request.context.client.clientScreen, ask.request.playbackContext.contentPlaybackContext.referer]", in: webView)
-            == #"["abc",42,"CHANNEL","x#reloadxhr"]"#)
+        #expect(try await run("const ask = window.asks[0]; return [ask.id, ask.start, ask.request.params, ask.request.playbackContext.contentPlaybackContext.referer]", in: webView)
+            == #"["abc",42,"oAEBogYBLg","x#reloadxhr"]"#)
         try await wait(for: "window.asks.length === 2", in: webView)
-        #expect(try await run("return window.asks[1].request.params", in: webView) == #""oAEBogYBLg""#)
+        #expect(try await run("return window.asks[1].request.params", in: webView) == #""eAFgAQ""#)
 
         _ = try await run("window.answer = { playabilityStatus: { status: 'OK' }, videoDetails: { videoId: 'abc' } }; return 0", in: webView)
         try await Task.sleep(for: .seconds(3.2))
         #expect(try await run("return window.asks.length", in: webView) == "2")
-        #expect(try await run("return window.request().params", in: webView) == #""oAEBogYBLg""#)
+        #expect(try await run("return window.request().params", in: webView) == #""eAFgAQ""#)
         #expect(try await run("return document.querySelector('ytd-watch-flexy').hasAttribute('player-unavailable')", in: webView) == "false")
         #expect(try await run("return document.querySelector('yt-playability-error-supported-renderers').hidden", in: webView) == "true")
         #expect(try await run("return JSON.stringify({ videoId: 'abc' })", in: webView) == #""{\"videoId\":\"abc\"}""#)
@@ -166,7 +166,7 @@ struct YouTubeAdsTests {
         let webView = await page(Self.player)
         _ = try await run("window.answer = { playabilityStatus: { status: 'UNPLAYABLE', errorScreen: { somethingNew: {} } } }; \(Self.drawWall) return 0", in: webView)
         try await wait(for: "window.asks.length === 1", in: webView)
-        #expect(try await run("return [window.asks[0].id, window.asks[0].request.context.client.clientScreen]", in: webView) == #"["abc","CHANNEL"]"#)
+        #expect(try await run("return [window.asks[0].id, window.asks[0].request.params]", in: webView) == #"["abc","oAEBogYBLg"]"#)
     }
 
     @Test func aWalledShortIsAskedAgainInItsOwnPlayer() async throws {
@@ -175,7 +175,7 @@ struct YouTubeAdsTests {
         let webView = await page(short, at: "https://www.youtube.com/shorts/abcdefghijk")
         _ = try await run("window.answer = window.walled(); return 0", in: webView)
         try await wait(for: "window.asks.length === 1", in: webView)
-        #expect(try await run("return [window.asks[0].id, window.asks[0].request.context.client.clientScreen]", in: webView) == #"["abcdefghijk","CHANNEL"]"#)
+        #expect(try await run("return [window.asks[0].id, window.asks[0].request.params]", in: webView) == #"["abcdefghijk","oAEBogYBLg"]"#)
     }
 
     @Test func theShapeThatPlayedIsAskedFirstFromThenOn() async throws {
@@ -184,9 +184,9 @@ struct YouTubeAdsTests {
         _ = try await run("document.getElementById('movie_player').getStatsForNerds = () => window.stats || {}; window.answer = window.walled(); return 0", in: webView)
         try await wait(for: "window.asks.length === 1", in: webView)
         _ = try await run("window.answer = { playabilityStatus: { status: 'OK' }, videoDetails: { videoId: 'abc' } }; window.stats = { resolution: '1280x720@30' }; return 0", in: webView)
-        try await wait(for: "localStorage.getItem('elio-youtube-shape') === '0'", in: webView)
+        try await wait(for: "localStorage.getItem('elio-youtube-shape') === 'oaeb'", in: webView)
         let next = await page(Self.player, store: store)
-        #expect(try await run("return window.request().context.client.clientScreen", in: next) == #""CHANNEL""#)
+        #expect(try await run("return window.request().params", in: next) == #""oAEBogYBLg""#)
     }
 
     @Test func theWallStaysOutOfSightWhileAskedAgain() async throws {
