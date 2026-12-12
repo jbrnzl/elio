@@ -209,6 +209,37 @@ struct YouTubeAdsTests {
         #expect(try await run("return \(click)", in: webView) == #""oAEBogYBLg""#)
     }
 
+    static let mutedStart = """
+        const player = document.getElementById('movie_player');
+        window.sound = { muted: true, volume: 0 };
+        player.isMuted = () => window.sound.muted;
+        player.unMute = () => { window.sound.muted = false; };
+        player.setVolume = (volume) => { window.sound.volume = volume; };
+        player.getPlayerState = () => window.asks.length ? 1 : -1;
+        window.answer = window.walled();
+        """
+
+    @Test func aVideoAskedAgainGetsTheSoundSetInThePlayer() async throws {
+        let webView = await page(Self.player)
+        _ = try await run("""
+            sessionStorage.setItem('yt-player-volume', JSON.stringify({ data: JSON.stringify({ volume: 64, muted: false }) }));
+            \(Self.mutedStart) return 0
+            """, in: webView)
+        try await wait(for: "window.sound.muted === false", in: webView)
+        #expect(try await run("return window.sound", in: webView) == #"{"muted":false,"volume":64}"#)
+    }
+
+    @Test func aVideoMutedInThePlayerStaysMuted() async throws {
+        let webView = await page(Self.player)
+        _ = try await run("""
+            localStorage.setItem('yt-player-volume', JSON.stringify({ data: JSON.stringify({ volume: 80, muted: true }) }));
+            \(Self.mutedStart) return 0
+            """, in: webView)
+        try await wait(for: "window.asks.length === 1", in: webView)
+        try await Task.sleep(for: .seconds(1))
+        #expect(try await run("return window.sound.muted", in: webView) == "true")
+    }
+
     @Test func theVideoAskedAgainIsTheOneOfThePage() async throws {
         let webView = await page(Self.player)
         _ = try await run("window.answer = { playabilityStatus: { status: 'OK' }, videoDetails: { videoId: 'before' } }; \(Self.drawWall) return 0", in: webView)

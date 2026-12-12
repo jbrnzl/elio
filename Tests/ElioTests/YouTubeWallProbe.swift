@@ -19,7 +19,7 @@ struct YouTubeWallProbe {
       const stats = player && player.getStatsForNerds ? player.getStatsForNerds() : {};
       const wall = Array.from(document.querySelectorAll('ytd-enforcement-message-view-model')).some((e) => !e.closest('[hidden]'));
       const playing = Array.from(document.querySelectorAll('video')).map((v) => [Math.round(v.currentTime * 10) / 10, v.readyState, v.paused ? 'paused' : 'playing', v.getBoundingClientRect().width > 0 ? 'shown' : 'hidden'].join(' '));
-      return JSON.stringify({ path: location.pathname, videos: playing, status: response && response.playabilityStatus && response.playabilityStatus.status,
+      return JSON.stringify({ muted: player && player.isMuted ? player.isMuted() : null, volume: player && player.getVolume ? player.getVolume() : null, elementMuted: video ? video.muted : null, mutedBy: window.probeMutes || 0, kept: [sessionStorage, localStorage].map((s) => s.getItem('yt-player-volume')), path: location.pathname, videos: playing, status: response && response.playabilityStatus && response.playabilityStatus.status,
         time: video ? Math.round(video.currentTime * 10) / 10 : null, ready: video ? video.readyState : null, paused: video ? video.paused : null,
         resolution: stats.resolution, debug: String(stats.debug_info || '').slice(0, 60), wall });
     })()
@@ -49,7 +49,11 @@ struct YouTubeWallProbe {
         for id in videos {
             let configuration = WKWebViewConfiguration()
             configuration.websiteDataStore = store
-            configuration.mediaTypesRequiringUserActionForPlayback = []
+            switch env["ELIO_YOUTUBE_PROBE_AUTOPLAY"] {
+            case "default": break
+            case "gesture": configuration.mediaTypesRequiringUserActionForPlayback = .all
+            default: configuration.mediaTypesRequiringUserActionForPlayback = []
+            }
             configuration.applicationNameForUserAgent = "Version/\(ProcessInfo.processInfo.operatingSystemVersion.majorVersion).0 Safari/605.1.15"
             lists.forEach(configuration.userContentController.add)
             let trace = YouTubeTrace(file: out.appending(path: "\(id).trace").path)
@@ -58,6 +62,26 @@ struct YouTubeWallProbe {
                 configuration.userContentController.addUserScript(WKUserScript(
                     source: "try { if (location.hostname.endsWith('youtube.com') && !localStorage.getItem('elio-youtube-shape')) localStorage.setItem('elio-youtube-shape', '\(memory)'); } catch (e) {}",
                     injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .page))
+            }
+            // ELIO_YOUTUBE_PROBE_MUTED=1: the player mutes itself on each video asked again, as reported in Elio Bêta.
+            if env["ELIO_YOUTUBE_PROBE_MUTED"] == "1" {
+                configuration.userContentController.addUserScript(WKUserScript(source: """
+                    let muted = null;
+                    const mute = (player) => {
+                      const kept = [sessionStorage, localStorage].map((store) => store.getItem('yt-player-volume'));
+                      player.mute();
+                      window.probeMutes = (window.probeMutes || 0) + 1;
+                      [sessionStorage, localStorage].forEach((store, i) => kept[i] === null ? store.removeItem('yt-player-volume') : store.setItem('yt-player-volume', kept[i]));
+                    };
+                    setInterval(() => {
+                      const player = document.getElementById('movie_player');
+                      const id = new URLSearchParams(location.search).get('v');
+                      if (!player || !player.getPlayerState || player.getPlayerState() !== 1 || muted === id) return;
+                      muted = id;
+                      mute(player);
+                      setTimeout(() => mute(player), 1500);
+                    }, 50);
+                    """, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .page))
             }
             if env["ELIO_YOUTUBE_PROBE_SCRIPT"] != "0" {
                 configuration.userContentController.addUserScript(

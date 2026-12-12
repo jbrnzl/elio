@@ -234,7 +234,14 @@ extension ContentBlocker {
       let drawnSince = 0;
       let bufferingSince = 0;
       let skipped = 0;
+      let voiced = 0;
       const reported = {};
+      const sound = () => {
+        for (const kept of [sessionStorage, localStorage]) {
+          try { return JSON.parse(JSON.parse(kept.getItem('yt-player-volume')).data); } catch (e) {}
+        }
+        return null;
+      };
       // Elio's own world writes down what led to a wall, with what the page itself holds about the video.
       const report = (why, id, more) => {
         const videos = reported[why] || (reported[why] = []);
@@ -268,6 +275,7 @@ extension ContentBlocker {
           drawnSince = 0;
           bufferingSince = 0;
           skipped = 0;
+          voiced = 0;
           hide(remembered >= 0);
         }
         const stats = player && player.getStatsForNerds ? player.getStatsForNerds() : null;
@@ -298,6 +306,16 @@ extension ContentBlocker {
           if (stats && stats.resolution && stats.resolution !== '0x0') {
             if (tries > 0) remember(shape);
             hide(false);
+          }
+        }
+        // A video asked in another shape may start without sound: it gets the sound last set in YouTube's player.
+        if ((tries > 0 || sent.has(id)) && player && player.isMuted && player.getPlayerState && player.getPlayerState() === 1) {
+          if (!voiced) voiced = Date.now();
+          const wanted = sound();
+          if (Date.now() - voiced < 5000 && player.isMuted() && !(wanted && wanted.muted)) {
+            player.unMute();
+            if (wanted && wanted.volume >= 0) player.setVolume(wanted.volume);
+            note({ unmute: id, volume: wanted && wanted.volume });
           }
         }
         // The last ask gets time to be answered, and the player time to take the answer in.
