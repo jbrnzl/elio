@@ -33,9 +33,9 @@ struct YouTubeAdsTests {
     """
 
     private func page(_ html: String = "", at address: String = "https://www.youtube.com/watch?v=abc&t=42", trace: YouTubeTrace? = nil,
-                      walls: YouTubeTrace? = nil) async -> WKWebView {
+                      walls: YouTubeTrace? = nil, store: WKWebsiteDataStore = .nonPersistent()) async -> WKWebView {
         let configuration = WKWebViewConfiguration()
-        configuration.websiteDataStore = .nonPersistent()
+        configuration.websiteDataStore = store
         if let trace { configuration.userContentController.add(trace, contentWorld: .page, name: YouTubeTrace.name) }
         if let walls {
             configuration.userContentController.add(walls, contentWorld: YouTubeTrace.world, name: YouTubeTrace.wallName)
@@ -154,6 +154,7 @@ struct YouTubeAdsTests {
         }
         #expect(report.contains(#""walled":true"#) && report.contains("3037019"))
         #expect(report.components(separatedBy: #""ask":"abc""#).count == 6)
+        #expect(try await run("return localStorage.getItem('elio-youtube-shape')", in: webView) == "null")
         #expect(try await run("return window.request().params === undefined", in: webView) == "true")
     }
 
@@ -175,6 +176,29 @@ struct YouTubeAdsTests {
         _ = try await run("window.answer = window.walled(); return 0", in: webView)
         try await wait(for: "window.asks.length === 1", in: webView)
         #expect(try await run("return [window.asks[0].id, window.asks[0].request.context.client.clientScreen]", in: webView) == #"["abcdefghijk","CHANNEL"]"#)
+    }
+
+    @Test func theShapeThatPlayedIsAskedFirstFromThenOn() async throws {
+        let store = WKWebsiteDataStore.nonPersistent()
+        let webView = await page(Self.player, store: store)
+        _ = try await run("document.getElementById('movie_player').getStatsForNerds = () => window.stats || {}; window.answer = window.walled(); return 0", in: webView)
+        try await wait(for: "window.asks.length === 1", in: webView)
+        _ = try await run("window.answer = { playabilityStatus: { status: 'OK' }, videoDetails: { videoId: 'abc' } }; window.stats = { resolution: '1280x720@30' }; return 0", in: webView)
+        try await wait(for: "localStorage.getItem('elio-youtube-shape') === '0'", in: webView)
+        let next = await page(Self.player, store: store)
+        #expect(try await run("return window.request().context.client.clientScreen", in: next) == #""CHANNEL""#)
+    }
+
+    @Test func theWallStaysOutOfSightWhileAskedAgain() async throws {
+        let webView = await page(Self.player)
+        _ = try await run("window.answer = window.walled(); \(Self.drawWall) return 0", in: webView)
+        try await wait(for: "window.asks.length === 1", in: webView)
+        #expect(try await run("return getComputedStyle(document.querySelector('ytd-enforcement-message-view-model')).visibility", in: webView) == #""hidden""#)
+    }
+
+    @Test func aWalledFirstAnswerIsAskedAgainBeforeThePlayerTakesItIn() async throws {
+        let webView = await page(Self.player + "<script>window.ytInitialPlayerResponse = { ...window.walled(), videoDetails: { videoId: 'abc' } }; document.getElementById('movie_player').getPlayerResponse = () => null;</script>")
+        try await wait(for: "window.asks.length === 1", in: webView, tenths: 15)
     }
 
     @Test func theVideoAskedAgainIsTheOneOfThePage() async throws {
