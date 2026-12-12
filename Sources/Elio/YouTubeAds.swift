@@ -120,7 +120,7 @@ extension ContentBlocker {
             setTimeout(check, 300);
           }
           note({ answer: url.split('?')[0].slice(-40), http: response.status, walled: marked(text),
-                 status: (text.match(/"playabilityStatus":\{"status":"([A-Z_]+)"/) || [])[1], ads: text !== strip(text), shape });
+                 status: (text.match(/"playabilityStatus":\{"status":"([A-Z_]+)"/) || [])[1], ads: text !== strip(text), shape, sent });
           const clean = strip(text);
           if (clean === text) return response;
           const copy = new Response(clean, response);
@@ -196,11 +196,12 @@ extension ContentBlocker {
       let shape = remembered;
       let sent = -1;
       swap(JSON, 'stringify', (stringify, self, args) => {
-        const value = args[0];
-        const asking = !!(value && typeof value === 'object' && value.videoId && value.context
+        const request = (value) => !!(value && typeof value === 'object' && value.videoId && value.context
             && value.playbackContext && value.playbackContext.contentPlaybackContext);
-        if (asking) sent = shape;
-        if (asking && shape >= 0) {
+        // A click to another video asks for its player inside a larger request.
+        const value = request(args[0]) ? args[0] : args[0] && typeof args[0] === 'object' && request(args[0].playerRequest) ? args[0].playerRequest : null;
+        if (value) sent = shape;
+        if (value && shape >= 0) {
           try {
             shapes[shape](value);
             const playback = value.playbackContext.contentPlaybackContext;
@@ -228,8 +229,6 @@ extension ContentBlocker {
       let drawnSince = 0;
       let bufferingSince = 0;
       let skipped = 0;
-      // A shape that got a video past the wall is kept for the next ones; one tried on a slow start is not.
-      let kept = false;
       const reported = {};
       // Elio's own world writes down what led to a wall, with what the page itself holds about the video.
       const report = (why, id, more) => {
@@ -292,7 +291,7 @@ extension ContentBlocker {
           const left = drawnWall();
           if (left) left.hidden = true;
           if (stats && stats.resolution && stats.resolution !== '0x0') {
-            if (kept) remember(shape); else shape = remembered;
+            if (tries > 0) remember(shape);
             hide(false);
           }
         }
@@ -309,7 +308,7 @@ extension ContentBlocker {
         const buffering = !!(state && state.isBuffering) && status.status === 'OK';
         if (!buffering) bufferingSince = 0; else if (!bufferingSince) bufferingSince = Date.now();
         if (buffering && navigator.onLine && Date.now() - bufferingSince > 8000) {
-          report('stalls', id, { shape, kept, tries, skipped, stats: stats && {
+          report('stalls', id, { shape, tries, skipped, stats: stats && {
             debug: String(stats.debug_info || '').slice(0, 200), health: stats.buffer_health_seconds, resolution: stats.resolution,
             codecs: stats.codecs, bandwidth: stats.bandwidth_kbps, dropped: stats.dropped_frames } });
         }
@@ -322,7 +321,9 @@ extension ContentBlocker {
           report('unplayable, left alone', id);
           hide(false);
         }
-        if (!walled && !stuck && !(unplayable && tries > 0)) return;
+        // On an account YouTube walls, the page's own first request, which Elio cannot shape, gets no stream: no need to wait for it.
+        const unshaped = tries === 0 && remembered >= 0 && sent < 0 && status.status === 'OK';
+        if (!walled && !stuck && !unshaped && !(unplayable && tries > 0)) return;
         const asks = !!(player && player.loadVideoById);
         if (tries > shapes.length || !asks) {
           if (walled && (asks || Date.now() - drawnSince > 8000)) {
@@ -342,7 +343,6 @@ extension ContentBlocker {
         starvedSince = 0;
         const start = (response && response.playerConfig && response.playerConfig.playbackStartConfig
           && response.playerConfig.playbackStartConfig.startSeconds) || parseInt(query.get('t'), 10) || 0;
-        kept = walled;
         note({ ask: id, start, tries, shape });
         player.loadVideoById(id, start);
       };
