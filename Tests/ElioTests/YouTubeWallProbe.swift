@@ -6,7 +6,8 @@ import WebKit
 
 // Opens real YouTube videos in a fresh, signed-out page and tells whether they play. The page is muted and its window never shown.
 // Run with ELIO_YOUTUBE_PROBE=1 ELIO_YOUTUBE_PROBE_OUT=<folder> [ELIO_YOUTUBE_PROBE_VIDEOS=id,id] [ELIO_YOUTUBE_PROBE_RULES=<Filters folder>]
-//   [ELIO_YOUTUBE_PROBE_SCRIPT=0] swift test --filter YouTubeWallProbe
+//   [ELIO_YOUTUBE_PROBE_SCRIPT=0] [ELIO_YOUTUBE_PROBE_SHORTS=<count>] swift test --filter YouTubeWallProbe
+// With ELIO_YOUTUBE_PROBE_SHORTS, each video is opened as a short (an empty id opens the Shorts feed) and that many next shorts follow.
 @MainActor
 @Suite(.enabled(if: ProcessInfo.processInfo.environment["ELIO_YOUTUBE_PROBE"] == "1"))
 struct YouTubeWallProbe {
@@ -17,7 +18,8 @@ struct YouTubeWallProbe {
       const video = document.querySelector('video.html5-main-video');
       const stats = player && player.getStatsForNerds ? player.getStatsForNerds() : {};
       const wall = Array.from(document.querySelectorAll('ytd-enforcement-message-view-model')).some((e) => !e.closest('[hidden]'));
-      return JSON.stringify({ status: response && response.playabilityStatus && response.playabilityStatus.status,
+      const playing = Array.from(document.querySelectorAll('video')).map((v) => [Math.round(v.currentTime * 10) / 10, v.readyState, v.paused ? 'paused' : 'playing', v.getBoundingClientRect().width > 0 ? 'shown' : 'hidden'].join(' '));
+      return JSON.stringify({ path: location.pathname, videos: playing, status: response && response.playabilityStatus && response.playabilityStatus.status,
         time: video ? Math.round(video.currentTime * 10) / 10 : null, ready: video ? video.readyState : null, paused: video ? video.paused : null,
         resolution: stats.resolution, debug: String(stats.debug_info || '').slice(0, 60), wall });
     })()
@@ -27,7 +29,7 @@ struct YouTubeWallProbe {
         let env = ProcessInfo.processInfo.environment
         let out = URL(filePath: try #require(env["ELIO_YOUTUBE_PROBE_OUT"]))
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
-        let videos = (env["ELIO_YOUTUBE_PROBE_VIDEOS"] ?? "xxYNd51Hm6w,jNQXAC9IVRw,dQw4w9WgXcQ").split(separator: ",").map(String.init)
+        let videos = (env["ELIO_YOUTUBE_PROBE_VIDEOS"] ?? "xxYNd51Hm6w,jNQXAC9IVRw,dQw4w9WgXcQ").split(separator: ",", omittingEmptySubsequences: false).map(String.init)
         var lists: [WKContentRuleList] = []
         if let rules = env["ELIO_YOUTUBE_PROBE_RULES"] {
             let store = WKContentRuleListStore(url: out.appending(path: "compiled"))!
@@ -57,12 +59,22 @@ struct YouTubeWallProbe {
             let window = NSWindow(contentRect: webView.frame, styleMask: [.borderless], backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
             window.contentView = webView
-            webView.load(URLRequest(url: URL(string: "https://www.youtube.com/watch?v=\(id)")!))
+            let shorts = Int(env["ELIO_YOUTUBE_PROBE_SHORTS"] ?? "")
+            let from = env["ELIO_YOUTUBE_PROBE_FROM"]
+            webView.load(URLRequest(url: URL(string: from ?? (shorts == nil ? "https://www.youtube.com/watch?v=\(id)" : "https://www.youtube.com/shorts/\(id)"))!))
             var states: [String] = []
-            for _ in 0..<12 {
+            for step in 0..<(shorts.map { ($0 + 1) * 4 + 1 } ?? 12) {
+                if from != nil, step == 1 {
+                    let link = try? await webView.evaluateJavaScript("(() => { const a = document.querySelector('a[href^=\"/shorts/\"]'); a?.click(); return a ? a.getAttribute('href') : 'none'; })()")
+                    states.append("CLICK \(link ?? "?")")
+                }
+                if let shorts, step > 1, step % 4 == 1, step / 4 <= shorts {
+                    let next = try? await webView.evaluateJavaScript("(() => { const b = document.querySelector('#navigation-button-down button'); b?.click(); return b ? 'button' : Array.from(document.querySelectorAll('button[aria-label]'), (e) => e.getAttribute('aria-label')).join(';').slice(0, 300); })()")
+                    states.append("NEXT \(next ?? "?")")
+                }
                 try? await Task.sleep(for: .seconds(3))
-                _ = try? await webView.evaluateJavaScript("document.querySelector('ytd-consent-bump-v2-lightbox button[aria-label*=\"Refuser\"], ytd-consent-bump-v2-lightbox button[aria-label*=\"Reject\"]')?.click()")
-                _ = try? await webView.evaluateJavaScript("document.querySelector('video')?.play()")
+                _ = try? await webView.evaluateJavaScript("Array.from(document.querySelectorAll('ytd-consent-bump-v2-lightbox button, form button')).find((b) => /tout refuser|reject all/i.test(b.textContent))?.click()")
+                if shorts == nil { _ = try? await webView.evaluateJavaScript("document.querySelector('video')?.play()") }
                 states.append((try? await webView.evaluateJavaScript(Self.state) as? String) ?? "?")
             }
             if let image = try? await webView.takeSnapshot(configuration: nil), let tiff = image.tiffRepresentation,

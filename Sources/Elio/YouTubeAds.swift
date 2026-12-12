@@ -214,8 +214,10 @@ extension ContentBlocker {
         document.dispatchEvent(new CustomEvent('elio-youtube-wall', { detail: recent.join('\n') }));
       };
       const check = () => {
-        if (!/^\/(watch|embed\/)/.test(location.pathname)) return;
-        const player = document.getElementById('movie_player');
+        if (!/^\/(watch|embed\/|shorts\/)/.test(location.pathname)) return;
+        // A short opened first is walled like a video, in a player of its own.
+        const short = (location.pathname.match(/^\/shorts\/([\w-]{11})/) || [])[1];
+        const player = (short && document.getElementById('shorts-player')) || document.getElementById('movie_player');
         const response = player && player.getPlayerResponse && player.getPlayerResponse();
         if (!response && !drawnWall()) {
           note({ page: location.pathname, player: !!player, first: initial && initial.playabilityStatus && initial.playabilityStatus.status, shown: shown() });
@@ -223,7 +225,7 @@ extension ContentBlocker {
         }
         const query = new URLSearchParams(location.search);
         const details = (response && response.videoDetails) || {};
-        const id = (location.pathname === '/watch' && query.get('v')) || details.videoId;
+        const id = short || (location.pathname === '/watch' && query.get('v')) || details.videoId;
         if (!id) return;
         if (id !== video) {
           video = id;

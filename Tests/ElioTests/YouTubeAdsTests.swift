@@ -168,6 +168,15 @@ struct YouTubeAdsTests {
         #expect(try await run("return [window.asks[0].id, window.asks[0].request.context.client.clientScreen]", in: webView) == #"["abc","CHANNEL"]"#)
     }
 
+    @Test func aWalledShortIsAskedAgainInItsOwnPlayer() async throws {
+        let short = Self.player.replacingOccurrences(of: #"id="movie_player""#, with: #"id="shorts-player""#)
+            .replacingOccurrences(of: "getElementById('movie_player')", with: "getElementById('shorts-player')")
+        let webView = await page(short, at: "https://www.youtube.com/shorts/abcdefghijk")
+        _ = try await run("window.answer = window.walled(); return 0", in: webView)
+        try await wait(for: "window.asks.length === 1", in: webView)
+        #expect(try await run("return [window.asks[0].id, window.asks[0].request.context.client.clientScreen]", in: webView) == #"["abcdefghijk","CHANNEL"]"#)
+    }
+
     @Test func theVideoAskedAgainIsTheOneOfThePage() async throws {
         let webView = await page(Self.player)
         _ = try await run("window.answer = { playabilityStatus: { status: 'OK' }, videoDetails: { videoId: 'before' } }; \(Self.drawWall) return 0", in: webView)
