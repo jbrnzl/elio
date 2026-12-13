@@ -860,7 +860,14 @@ final class Store {
         guard let url = s.webView.url, let i = fils.firstIndex(where: { $0.id == s.filID }),
               fils[i].currentURL != url else { return }
         fils[i].currentURL = url
+        fils[i].follow(pageTitle: Self.shownTitle(of: s.webView, at: url))
         save()
+    }
+
+    // A page left before it finished, or one without a title, must not keep the last page's title.
+    static func shownTitle(of webView: WKWebView, at url: URL) -> String {
+        if !webView.isLoading, let title = webView.title, !title.isEmpty { return title }
+        return url.host() ?? url.absoluteString
     }
 
     // Single-page sites like GitHub change document.title without a new navigation.
