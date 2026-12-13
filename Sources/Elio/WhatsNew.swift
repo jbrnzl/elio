@@ -10,6 +10,10 @@ struct ReleaseNotes: Identifiable {
 // What changed, newest first. Add the next version's entry before running release.sh.
 enum WhatsNew {
     static let releases = [
+        ReleaseNotes(version: "0.47", items: [
+            "YouTube ne bloque plus les vidéos avec l’écran sur les bloqueurs de publicité : elles démarrent directement, avec le son.",
+            "Le premier Short YouTube se lit comme les suivants.",
+        ]),
         ReleaseNotes(version: "0.46", items: [
             "Sur TF1+ et 6play, les pubs vidéo sont remplacées par un silence : le lecteur ne bloque plus et ne réclame plus de désactiver le bloqueur.",
             "Quand TF1+ demande si tu es toujours là, Elio répond « Reprendre » pour toi.",
