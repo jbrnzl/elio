@@ -92,7 +92,7 @@ struct FriseView: View {
             Text(entry.title)
                 .font(.system(size: 14, weight: .medium))
                 .lineLimit(2)
-            Text([entry.url.host(), store.filTitle(entry.filID).map { "fil « \($0) »" }].compactMap { $0 }.joined(separator: " · "))
+            Text([entry.url.host(), store.filTitle(entry.filID).map { "onglet « \($0) »" }].compactMap { $0 }.joined(separator: " · "))
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)

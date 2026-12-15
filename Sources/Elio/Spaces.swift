@@ -413,7 +413,7 @@ extension Store {
     private func recordClose(_ id: UUID) {
         guard sidebarStepStart == nil else { return }
         let before = sidebarSnapshot
-        registerSidebarStep("Fermer le fil", undo: { store in
+        registerSidebarStep("Fermer l’onglet", undo: { store in
             store.apply(before)
             store.recentlyClosed.removeAll { $0 == id }
             store.activate(id)
@@ -446,7 +446,7 @@ extension Store {
             store.recentlyClosed.removeAll(where: ids.contains)
         }, redo: { $0.closeSpace(spaceID) }) : nil
         let name = spaces[s].name
-        showToast(ids.count == 1 ? "Le fil de \(name) est fermé." : "Les \(ids.count) fils de \(name) sont fermés.",
+        showToast(ids.count == 1 ? "L’onglet de \(name) est fermé." : "Les \(ids.count) onglets de \(name) sont fermés.",
                   actionTitle: "Rouvrir", for: .seconds(10)) { [weak self] in
             guard let self else { return }
             if let step { undoSidebarStep(step) { reopenSpace(spaceID, ids: ids, layout: layout) } } else { reopenSpace(spaceID, ids: ids, layout: layout) }
@@ -544,7 +544,7 @@ extension Store {
             }
             if !open { recentlyClosed.append(id) }
             save()
-            showToast(open ? "« \(fils[i].title) » redevient un fil." : "« \(fils[i].title) » n’est plus épinglé.")
+            showToast(open ? "« \(fils[i].title) » redevient un onglet." : "« \(fils[i].title) » n’est plus épinglé.")
         }
     }
 
@@ -723,7 +723,7 @@ extension Store {
         split = nil
         if fils[i].kind == .thread {
             withAnimation(Self.rowClose) { fils[i].archived = true }
-            showToast("Fil fermé. ⌘Z pour le rouvrir.")
+            showToast("Onglet fermé. ⌘Z pour le rouvrir.")
         }
         recentlyClosed.append(id)
         rewindPin(id)

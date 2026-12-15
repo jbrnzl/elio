@@ -51,7 +51,7 @@ struct CloseSpaceTests {
         #expect(store.sidebarEntries.isEmpty && store.threads.isEmpty)
         #expect(store.activeID == nil)
         #expect(store.sessions[thread.id] == nil && store.sessions[elsewhere.id] != nil)
-        #expect(store.toast?.text == "Les 3 fils de Travail sont fermés.")
+        #expect(store.toast?.text == "Les 3 onglets de Travail sont fermés.")
     }
 
     @Test func rouvrirBringsItAllBack() {

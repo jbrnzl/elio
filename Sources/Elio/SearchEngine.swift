@@ -97,21 +97,21 @@ struct GeneralSettings: View {
                 }
             }
             Section {
-                Picker("Fermer les fils inutilisés après", selection: $autoArchive) {
+                Picker("Fermer les onglets inutilisés après", selection: $autoArchive) {
                     ForEach(Store.autoArchiveChoices, id: \.1) { Text($0.0).tag($0.1) }
                 }
                 Picker("À la réouverture", selection: $reopen) {
                     Text("Repartir de zéro").tag(ReopenMode.fresh.rawValue)
-                    Text("Retrouver mes fils").tag(ReopenMode.restore.rawValue)
+                    Text("Retrouver mes onglets").tag(ReopenMode.restore.rawValue)
                 }
-                Text("Les épingles et les favoris restent toujours. Un fil fermé se retrouve dans l’historique et la recherche, et Elio propose de rouvrir ceux de ta dernière session.")
+                Text("Les épingles et les favoris restent toujours. Un onglet fermé se retrouve dans l’historique et la recherche, et Elio propose de rouvrir ceux de ta dernière session.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
             if PictureInPicture.isSupported {
                 Section {
                     Toggle("Image dans l’image automatique", isOn: $autoPiP)
-                    Text("Une vidéo qui joue continue dans une petite fenêtre quand tu changes de fil ou d’app, et revient dans la page à ton retour.")
+                    Text("Une vidéo qui joue continue dans une petite fenêtre quand tu changes d’onglet ou d’app, et revient dans la page à ton retour.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     if moveAllowed {

@@ -10,9 +10,9 @@ struct FilsGridView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 26) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Tes fils")
+                        Text("Tes onglets")
                             .font(.system(size: 26, weight: .semibold))
-                        Text("Clique un fil pour y entrer.")
+                        Text("Clique un onglet pour l’ouvrir.")
                             .foregroundStyle(.secondary)
                     }
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 250), spacing: 28)], alignment: .leading, spacing: 32) {
@@ -69,7 +69,7 @@ private struct FilCard: View {
             Button("Copier l’adresse") { store.copyURL(fil.id) }
             Button("Dupliquer") { store.duplicate(fil.id) }
             Divider()
-            Button("Supprimer le fil", role: .destructive) { store.delete(fil.id) }
+            Button("Supprimer l’onglet", role: .destructive) { store.delete(fil.id) }
         }
     }
 
@@ -119,7 +119,7 @@ private struct NewFilCard: View {
                 RoundedRectangle(cornerRadius: 12)
                     .strokeBorder(.tertiary, style: StrokeStyle(lineWidth: 1.5, dash: [6, 5]))
                     .overlay {
-                        Label("Nouveau fil", systemImage: "plus")
+                        Label("Nouvel onglet", systemImage: "plus")
                             .foregroundStyle(.secondary)
                     }
                     .aspectRatio(ratio, contentMode: .fit)

@@ -31,9 +31,9 @@ struct DockView: View {
     var body: some View {
         HStack(spacing: 6) {
             Button { store.toggleCouche(.newFil) } label: {
-                Label("Nouveau fil", systemImage: "plus")
+                Label("Nouvel onglet", systemImage: "plus")
             }
-            Text("\(Store.count(store.threads.count, "fil")) · pince ou échap pour revenir")
+            Text("\(Store.count(store.threads.count, "onglet")) · pince ou échap pour revenir")
                 .foregroundStyle(.secondary)
         }
         .font(.system(size: 13))
@@ -279,7 +279,7 @@ struct PageActions: View {
                                                                  set: { _ in store.toggleBlocking() }))
         }
         Divider()
-        Button("Vue des fils") { store.openFils() }
+        Button("Vue des onglets") { store.openFils() }
         Button("Historique") { store.openFrise() }
         if store.splitPartner != nil {
             Divider()

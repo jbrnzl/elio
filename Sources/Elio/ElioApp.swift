@@ -195,7 +195,7 @@ struct ElioCommands: Commands {
             Button("Nouvelle fenêtre privée") { openWindow(id: "private") }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
             if let store {
-                Button("Nouveau fil") { store.toggleCouche(.newFil) }
+                Button("Nouvel onglet") { store.toggleCouche(.newFil) }
                     .keyboardShortcut("t")
                 Divider()
                 Menu("Importer depuis") {
@@ -221,13 +221,13 @@ struct ElioCommands: Commands {
                     .keyboardShortcut("b", modifiers: [.command, .shift])
                 Button("Épingler ou désépingler la page") { store.togglePin() }
                     .keyboardShortcut("d")
-                Button("Dupliquer le fil") { store.duplicate() }
+                Button("Dupliquer l’onglet") { store.duplicate() }
                     .disabled(store.activeFil == nil)
                 Button("Fermer la page") { store.closeActive() }
-                Button("Rouvrir le dernier fil fermé (⌘Z)") { store.reopenClosed() }
-                Button("Fil ouvert suivant") { store.cycleFils(backwards: false) }
+                Button("Rouvrir le dernier onglet fermé (⌘Z)") { store.reopenClosed() }
+                Button("Onglet suivant") { store.cycleFils(backwards: false) }
                     .keyboardShortcut(.tab, modifiers: .control)
-                Button("Fil ouvert précédent") { store.cycleFils(backwards: true) }
+                Button("Onglet précédent") { store.cycleFils(backwards: true) }
                     .keyboardShortcut(.tab, modifiers: [.control, .shift])
                 Divider()
                 Button("Espace précédent") { store.stepSpace(-1) }
@@ -289,7 +289,7 @@ struct ElioCommands: Commands {
                     .keyboardShortcut("k")
                 Button("Changer de page") { store.editURL() }
                     .keyboardShortcut("l")
-                Button("Vue des fils") { store.toggleFils() }
+                Button("Vue des onglets") { store.toggleFils() }
                     .keyboardShortcut("f", modifiers: [.command, .shift])
                 Button("Historique") { store.toggleFrise() }
                     .keyboardShortcut("y")

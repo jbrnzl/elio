@@ -52,7 +52,7 @@ extension Store {
         let ids = expiredFils(now: now)
         guard !ids.isEmpty else { return }
         ids.forEach(archive)
-        showToast(ids.count == 1 ? "1 fil inutilisé fermé automatiquement." : "\(ids.count) fils inutilisés fermés automatiquement.",
+        showToast(ids.count == 1 ? "1 onglet inutilisé fermé automatiquement." : "\(ids.count) onglets inutilisés fermés automatiquement.",
                   actionTitle: "Rouvrir", for: .seconds(8)) { [weak self] in self?.unarchive(ids) }
     }
 
@@ -102,7 +102,7 @@ extension Store {
         Task {
             try? await Task.sleep(for: Self.reopenOfferDelay)
             guard onboardingStep == nil, lastSession != nil else { return }
-            showToast(count == 1 ? "Rouvrir le fil de ta dernière session ?" : "Rouvrir les \(count) fils de ta dernière session ?",
+            showToast(count == 1 ? "Rouvrir l’onglet de ta dernière session ?" : "Rouvrir les \(count) onglets de ta dernière session ?",
                       actionTitle: "Rouvrir", for: Self.reopenOfferDuration) { [weak self] in self?.reopenLastSession() }
         }
     }
@@ -122,7 +122,7 @@ extension Store {
     var lastSessionRow: CoucheRow? {
         guard let count = lastSession?.ids.count else { return nil }
         return CoucheRow(id: "last-session", icon: "arrow.counterclockwise",
-                         title: count == 1 ? "Rouvrir le fil de ma dernière session" : "Rouvrir les \(count) fils de ma dernière session",
+                         title: count == 1 ? "Rouvrir l’onglet de ma dernière session" : "Rouvrir les \(count) onglets de ma dernière session",
                          detail: "Fermés quand tu as quitté Elio", badge: "Session", action: .reopenSession)
     }
 }

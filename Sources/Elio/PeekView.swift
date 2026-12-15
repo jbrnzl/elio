@@ -50,7 +50,7 @@ extension Store {
         guard let peek else { return }
         let session = peek.session
         let url = session.webView.url ?? session.url
-        let title = session.webView.title.flatMap { $0.isEmpty ? nil : $0 } ?? url?.host() ?? "Nouveau fil"
+        let title = session.webView.title.flatMap { $0.isEmpty ? nil : $0 } ?? url?.host() ?? "Nouvel onglet"
         let source = fils.first { $0.id == peek.sourceID }
         var fil = Fil(id: session.filID, title: title, currentURL: url,
                       spaceID: source?.inEverySpace == false ? source?.spaceID ?? activeSpaceID : activeSpaceID)
@@ -109,7 +109,7 @@ struct PeekView: View {
                     StaysPut {
                         VStack(spacing: 10) {
                             PeekButton(icon: "xmark", help: "Fermer (Échap)") { store.closePeek() }
-                            PeekButton(icon: "arrow.up.left.and.arrow.down.right", help: "Ouvrir dans un nouveau fil (⌘↩)") { store.promotePeek() }
+                            PeekButton(icon: "arrow.up.left.and.arrow.down.right", help: "Ouvrir dans un nouvel onglet (⌘↩)") { store.promotePeek() }
                         }
                         .environment(\.colorScheme, .dark)
                     }

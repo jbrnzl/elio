@@ -139,7 +139,7 @@ struct ClearDataConfirmation: ViewModifier {
             Button("Effacer", role: .destructive, action: clear)
             Button("Annuler", role: .cancel) {}
         } message: {
-            Text("Les cookies, le stockage des sites et le cache de tous les espaces seront supprimés : tu seras déconnecté des sites. Tes fils, ton historique et tes mots de passe restent.")
+            Text("Les cookies, le stockage des sites et le cache de tous les espaces seront supprimés : tu seras déconnecté des sites. Tes onglets, ton historique et tes mots de passe restent.")
         }
     }
 }

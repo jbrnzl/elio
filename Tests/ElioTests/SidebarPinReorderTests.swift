@@ -166,7 +166,7 @@ struct SidebarPinReorderTests {
     @Test func threadsStillReorder() async {
         let t2 = Fil(title: "T2", currentURL: nil, spaceID: space.id)
         store.fils.append(t2)
-        // Below the pins, the Fils line and « Nouveau fil »: T1 at y 273, T2 at y 313.
+        // Below the pins, the Fils line and « Nouvel onglet »: T1 at y 273, T2 at y 313.
         await glide(from: CGPoint(x: 100, y: 331), to: CGPoint(x: 100, y: 277))
         #expect(store.threads.map(\.id) == [t2.id, t1.id])
     }

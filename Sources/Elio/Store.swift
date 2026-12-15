@@ -354,7 +354,7 @@ final class Store {
             if !isPrivate, let moved = extensions.moving(id) { movedTabs.append(moved) }
             if other.split?.otherID == id { other.split = nil }
             guard other.activeID == id else { continue }
-            let title = other.filTitle(id) ?? "Ce fil"
+            let title = other.filTitle(id) ?? "Cet onglet"
             let shown = onScreen.union([id])
             if let next = other.fallback(excluding: shown.union([id])) { other.activate(next) } else { other.activeID = nil }
             other.showToast("« \(title) » est passé dans l’autre fenêtre.", actionTitle: "Ramener") { [weak other] in other?.activate(id) }
@@ -607,7 +607,7 @@ final class Store {
         fils.insert(fil, at: index)
         _ = session(for: fil.id)
         save()
-        showToast("Ouvert dans un nouveau fil : \(fil.title)", actionTitle: "Y aller") { [weak self] in
+        showToast("Ouvert dans un nouvel onglet : \(fil.title)", actionTitle: "Y aller") { [weak self] in
             self?.activate(fil.id)
         }
     }
@@ -946,7 +946,7 @@ final class Store {
 
     func openHistory(_ entry: HistoryEntry) {
         guard fils.contains(where: { $0.id == entry.filID }) else {
-            showToast("Le fil de cette page a été supprimé.")
+            showToast("L’onglet de cette page a été supprimé.")
             return
         }
         activate(entry.filID)
@@ -1284,10 +1284,10 @@ final class Store {
         let q = coucheQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         let typed = coucheTyped.trimmingCharacters(in: .whitespacesAndNewlines)
         let address = Self.isAddress(q)
-        let targetFil = inNewFil ? "dans un nouveau fil" : activeFil.map { "dans le fil « \($0.title) »" }
+        let targetFil = inNewFil ? "dans un nouvel onglet" : activeFil.map { "dans l’onglet « \($0.title) »" }
         if let bang = coucheBang {
             return [CoucheRow(id: "bang", icon: "magnifyingglass", title: q.isEmpty ? "Ouvrir \(bang.name)" : "Chercher « \(q) » sur \(bang.name)",
-                              detail: inNewFil ? "Dans un nouveau fil" : nil, badge: "↩", action: .open(bang.address(for: q)))]
+                              detail: inNewFil ? "Dans un nouvel onglet" : nil, badge: "↩", action: .open(bang.address(for: q)))]
         }
         // « yt », « you », « wik »… offer their site search, reached with Tab; Enter still searches the words themselves.
         let bangHint = Bang.matching(typed).map {
@@ -1310,7 +1310,7 @@ final class Store {
                 rows += fil.visits.reversed().filter { $0.url != current }.prefix(5).map { visitRow($0, in: fil) }
             }
             rows += threads.filter { $0.id != activeID }.prefix(3).map(filRow)
-            rows.append(CoucheRow(id: "fils", icon: "square.grid.2x2", title: "Voir tous mes fils", badge: "⇧⌘F", action: .fils))
+            rows.append(CoucheRow(id: "fils", icon: "square.grid.2x2", title: "Voir tous mes onglets", badge: "⇧⌘F", action: .fils))
             if !history.isEmpty { rows.append(historyRow) }
             rows += splitRows(q) + pipRows(q)
             return rows
@@ -1413,7 +1413,7 @@ final class Store {
                                   badge: "Réglage", action: .toggleBlocking), at: 0)
         }
         rows.insert(contentsOf: clearDataRows(words), at: 0)
-        if !inNewFil { rows.append(CoucheRow(id: "new", icon: "plus", title: "Nouveau fil « \(q) »", badge: "Créer", action: .newFil(q))) }
+        if !inNewFil { rows.append(CoucheRow(id: "new", icon: "plus", title: "Nouvel onglet « \(q) »", badge: "Créer", action: .newFil(q))) }
         rows.insert(contentsOf: splitRows(q) + duplicateRows(q), at: 0)
         return rows
     }
@@ -1422,7 +1422,7 @@ final class Store {
         let words = ["dupliquer", "duplicate", "cloner", "copie", "doubler"]
         guard activeFil != nil, Self.fold(query).split(separator: " ").contains(where: { word in word.count >= 3 && words.contains { $0.hasPrefix(word) } })
         else { return [] }
-        return [CoucheRow(id: "duplicate", icon: "plus.square.on.square", title: "Dupliquer le fil", detail: "Même page, même historique", action: .duplicate)]
+        return [CoucheRow(id: "duplicate", icon: "plus.square.on.square", title: "Dupliquer l’onglet", detail: "Même page, même historique", action: .duplicate)]
     }
 
     private func visitRow(_ visit: Visit, in fil: Fil) -> CoucheRow {
@@ -1430,7 +1430,7 @@ final class Store {
         let when = Self.relative.localizedString(for: visit.date, relativeTo: .now)
         let detail = fil.id == activeID ? "\(host) · \(when)" : "\(fil.title) · \(host)"
         return CoucheRow(id: "v-\(visit.id)", icon: "clock.arrow.circlepath", title: visit.title, detail: detail,
-                         badge: fil.id == activeID ? nil : "Autre fil", action: .visit(visit, fil.id), site: visit.url)
+                         badge: fil.id == activeID ? nil : "Autre onglet", action: .visit(visit, fil.id), site: visit.url)
     }
 
     private func filRow(_ fil: Fil) -> CoucheRow {
@@ -1445,7 +1445,7 @@ final class Store {
         }
         return CoucheRow(id: "f-\(fil.id)", icon: "square.stack", title: fil.title,
                          detail: "\(Self.count(fil.visits.count, "page")) · \(Self.relative.localizedString(for: fil.updatedAt, relativeTo: .now))",
-                         badge: awake.contains(fil.id) ? "Ouvert" : "Fil", action: .fil(fil.id), site: fil.currentURL ?? fil.homeURL)
+                         badge: awake.contains(fil.id) ? "Ouvert" : "Onglet", action: .fil(fil.id), site: fil.currentURL ?? fil.homeURL)
     }
 
     private static let commandFillers: Set = ["un", "une", "le", "la", "les", "l", "de", "des", "du", "d", "mon", "ma", "mes",

@@ -26,7 +26,7 @@ struct CoucheView: View {
                     .raised(true, radius: 8)
                     .transition(.scale(scale: 0.8).combined(with: .opacity))
                 }
-                TextField(store.coucheBang.map { "Chercher sur \($0.name)" } ?? (newFil ? "Sur quoi porte ce nouveau fil ?" : "Que veux-tu faire ?"),
+                TextField(store.coucheBang.map { "Chercher sur \($0.name)" } ?? (newFil ? "Adresse ou recherche pour le nouvel onglet" : "Que veux-tu faire ?"),
                           text: $store.coucheQuery)
                     .textFieldStyle(.plain)
                     .font(.system(size: 19))
@@ -75,7 +75,7 @@ struct CoucheView: View {
                 Text("échap fermer")
                 Spacer()
                 if let fil = store.activeFil, !newFil {
-                    Text("Fil « \(fil.title) »").lineLimit(1)
+                    Text("Onglet « \(fil.title) »").lineLimit(1)
                 }
             }
             .font(.system(size: 11.5))

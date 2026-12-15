@@ -61,7 +61,7 @@ struct SidebarView: View {
                                         Image(systemName: "plus")
                                             .font(.system(size: 16, weight: .light))
                                             .frame(width: 16)
-                                        Text("Nouveau fil")
+                                        Text("Nouvel onglet")
                                     }
                                     .font(rowFont)
                                     .foregroundStyle(.primary.opacity(0.78))
@@ -671,7 +671,7 @@ struct SpaceMenu: View {
             let ending = (folders > 0 ? "supprimé" : "supprimée") + (pins + folders > 1 ? "s" : "")
             details.append(list.prefix(1).uppercased() + list.dropFirst() + (pins + folders > 1 ? " seront " : " sera ") + ending + ".")
         }
-        if threads > 0 { details.append(threads == 1 ? "Son fil ouvert sera fermé, mais restera dans l’historique." : "Ses \(threads) fils ouverts seront fermés, mais resteront dans l’historique.") }
+        if threads > 0 { details.append(threads == 1 ? "Son onglet ouvert sera fermé, mais restera dans l’historique." : "Ses \(threads) onglets ouverts seront fermés, mais resteront dans l’historique.") }
         alert.informativeText = details.isEmpty ? "Cet espace est vide." : details.joined(separator: " ")
         alert.alertStyle = .warning
         alert.addButton(withTitle: "Supprimer").hasDestructiveAction = true
@@ -987,7 +987,7 @@ private struct ItemRow: View {
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(IconButtonStyle(width: 24, height: 24))
-                .help(fil.kind == .pin ? "Mettre en veille" : "Fermer le fil")
+                .help(fil.kind == .pin ? "Mettre en veille" : "Fermer l’onglet")
             }
         }
         .font(rowFont)
@@ -1031,7 +1031,7 @@ private struct FilNameField: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        TextField("Nom du fil", text: $name)
+        TextField("Nom de l’onglet", text: $name)
             .textFieldStyle(.plain)
             .fontWeight(.medium)
             .focused($focused)
@@ -1138,7 +1138,7 @@ private struct ItemMenu: View {
             Button(session.media.muted ? "Réactiver le son" : "Couper le son") { store.toggleSound(fil.id) }
         }
         Divider()
-        Button(fil.kind == .pin ? "Mettre en veille" : "Fermer le fil") { store.archive(fil.id) }
+        Button(fil.kind == .pin ? "Mettre en veille" : "Fermer l’onglet") { store.archive(fil.id) }
         Button("Supprimer", role: .destructive) { store.delete(fil.id) }
     }
 }
@@ -1149,7 +1149,7 @@ func confirmCloseSpace(_ space: Space, store: Store) {
     let count = store.closableFils(in: space.id).count
     guard count > 0 else { return }
     let alert = NSAlert()
-    alert.messageText = count == 1 ? "Fermer le fil de \(space.name) ?" : "Fermer les \(count) fils de \(space.name) ?"
+    alert.messageText = count == 1 ? "Fermer l’onglet de \(space.name) ?" : "Fermer les \(count) onglets de \(space.name) ?"
     alert.informativeText = "Épingles et dossiers compris. L’espace reste. « Rouvrir » ou ⌘Z les ramène."
     alert.addButton(withTitle: "Tout fermer")
     alert.addButton(withTitle: "Annuler").keyEquivalent = "\u{1b}"

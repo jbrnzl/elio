@@ -83,7 +83,7 @@ struct ContextMenuTests {
         menu.items = [open, download]
 
         web.adapt(menu)
-        #expect(open.title == "Ouvrir le lien dans un nouveau fil")
+        #expect(open.title == "Ouvrir le lien dans un nouvel onglet")
         #expect(open.target === web)
         #expect(download.target === target && download.title == "Télécharger le fichier lié")
         #expect(web.takeMenuTarget() == nil)

@@ -114,7 +114,7 @@ struct AutoArchiveTests {
         relaunched.fils = s.fils
         relaunched.loadLastSession()
         #expect(relaunched.lastSession == Store.LastSession(ids: [reading.id, other.id], activeID: reading.id))
-        #expect(relaunched.lastSessionRow?.title == "Rouvrir les 2 fils de ma dernière session")
+        #expect(relaunched.lastSessionRow?.title == "Rouvrir les 2 onglets de ma dernière session")
         relaunched.lastSession?.activeID = nil
         relaunched.reopenLastSession()
         #expect(relaunched.fils.allSatisfy { !$0.archived })

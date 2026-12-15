@@ -75,7 +75,7 @@ struct LinkMenuTests {
         let menu = try #require(MenuSpy.menus.last)
         web.adapt(menu)
         let item = try #require(menu.items.first { $0.identifier?.rawValue == "WKMenuItemIdentifierOpenLinkInNewWindow" })
-        #expect(item.title == "Ouvrir le lien dans un nouveau fil")
+        #expect(item.title == "Ouvrir le lien dans un nouvel onglet")
 
         let before = store.fils.count
         menu.performActionForItem(at: menu.index(of: item))
@@ -97,7 +97,7 @@ struct LinkMenuTests {
         let ids = menu.items.map { $0.isSeparatorItem ? "---" : $0.identifier?.rawValue.replacingOccurrences(of: "WKMenuItemIdentifier", with: "") ?? "" }
         #expect(ids == ["OpenLinkInNewWindow", PageWebView.besideItem, "OpenLink", "---", "DownloadLinkedFile", "CopyLink", "---",
                         PageWebView.translatePageItem, "ShareMenu"])
-        #expect(menu.items[0].title == "Ouvrir le lien dans un nouveau fil")
+        #expect(menu.items[0].title == "Ouvrir le lien dans un nouvel onglet")
     }
 
     // The right-click as WebKit builds it, with the link the page reported when the menu came up.
@@ -127,9 +127,9 @@ struct LinkMenuTests {
         """
         let (_, _, menu, reported) = try await rightClick(html, ready: "document.images[0]?.complete === true")
         #expect(reported?.absoluteString == "https://elio.test/photo")
-        #expect(firstTwo(menu) == ["\(PageWebView.openLinkItem) Ouvrir le lien dans un nouveau fil", "\(PageWebView.besideItem) Ouvrir le lien en vue partagée"])
+        #expect(firstTwo(menu) == ["\(PageWebView.openLinkItem) Ouvrir le lien dans un nouvel onglet", "\(PageWebView.besideItem) Ouvrir le lien en vue partagée"])
         #expect(menu.items.contains { $0.identifier?.rawValue == "WKMenuItemIdentifierCopyImage" })
-        #expect(menu.items.filter { $0.title == "Ouvrir le lien dans un nouveau fil" }.count == 1)
+        #expect(menu.items.filter { $0.title == "Ouvrir le lien dans un nouvel onglet" }.count == 1)
     }
 
     @Test func aLinkUnderAnOverlayStillOpensInANewFil() async throws {
@@ -141,7 +141,7 @@ struct LinkMenuTests {
         let (store, web, menu, reported) = try await rightClick(html, ready: "document.links.length === 1")
         #expect(reported?.absoluteString == "https://elio.test/under")
         #expect(!menu.items.contains { $0.identifier?.rawValue == PageWebView.openLinkItem })
-        #expect(firstTwo(menu) == ["\(PageWebView.newFilItem) Ouvrir le lien dans un nouveau fil", "\(PageWebView.besideItem) Ouvrir le lien en vue partagée"])
+        #expect(firstTwo(menu) == ["\(PageWebView.newFilItem) Ouvrir le lien dans un nouvel onglet", "\(PageWebView.besideItem) Ouvrir le lien en vue partagée"])
         let before = store.fils.count
         menu.performActionForItem(at: 0)
         #expect(store.fils.count == before + 1)
@@ -167,7 +167,7 @@ struct LinkMenuTests {
         """
         let (_, _, menu, reported) = try await rightClick(html, ready: "!!document.querySelector('[role=link]')")
         #expect(reported?.absoluteString == "https://elio.test/aria")
-        #expect(firstTwo(menu) == ["\(PageWebView.newFilItem) Ouvrir le lien dans un nouveau fil", "\(PageWebView.besideItem) Ouvrir le lien en vue partagée"])
+        #expect(firstTwo(menu) == ["\(PageWebView.newFilItem) Ouvrir le lien dans un nouvel onglet", "\(PageWebView.besideItem) Ouvrir le lien en vue partagée"])
     }
 
     @Test func plainTextOffersNoLink() async throws {

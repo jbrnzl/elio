@@ -87,7 +87,7 @@ extension Store {
             .max { $0.value < $1.value }?.key
             ?? shownItems.first { $0.id != activeID }?.id
         guard let partner else {
-            showToast("Ouvre un deuxième fil pour le mettre à côté.")
+            showToast("Ouvre un deuxième onglet pour le mettre à côté.")
             return
         }
         openBeside(partner)
@@ -162,7 +162,7 @@ extension Store {
                 : folded.split(separator: " ").contains(where: { word in word.count >= 3 && words.contains { $0.hasPrefix(word) } })
         else { return [] }
         return [split == nil
-            ? CoucheRow(id: "split", icon: "rectangle.split.2x1", title: "Vue partagée", detail: "Deux fils côte à côte · ⌥↩ ouvre à côté",
+            ? CoucheRow(id: "split", icon: "rectangle.split.2x1", title: "Vue partagée", detail: "Deux onglets côte à côte · ⌥↩ ouvre à côté",
                         badge: "⌥⌘N", action: .split)
             : CoucheRow(id: "split", icon: "rectangle", title: "Quitter la vue partagée", badge: "⌥⌘N", action: .split)]
     }

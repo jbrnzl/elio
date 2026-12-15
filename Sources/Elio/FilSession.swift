@@ -474,10 +474,10 @@ final class PageWebView: WKWebView {
         defer { contextLink = nil }
         for item in menu.items where item.identifier.map({ Self.newWindowItems.contains($0.rawValue) }) == true {
             guard let action = item.action else { continue }
-            item.title = item.identifier?.rawValue == Self.openLinkItem ? "Ouvrir le lien dans un nouveau fil"
-                : item.identifier?.rawValue == "WKMenuItemIdentifierOpenImageInNewWindow" ? "Ouvrir l’image dans un nouveau fil"
-                : item.identifier?.rawValue == "WKMenuItemIdentifierOpenMediaInNewWindow" ? "Ouvrir la vidéo dans un nouveau fil"
-                : "Ouvrir le cadre dans un nouveau fil"
+            item.title = item.identifier?.rawValue == Self.openLinkItem ? "Ouvrir le lien dans un nouvel onglet"
+                : item.identifier?.rawValue == "WKMenuItemIdentifierOpenImageInNewWindow" ? "Ouvrir l’image dans un nouvel onglet"
+                : item.identifier?.rawValue == "WKMenuItemIdentifierOpenMediaInNewWindow" ? "Ouvrir la vidéo dans un nouvel onglet"
+                : "Ouvrir le cadre dans un nouvel onglet"
             forwards[ObjectIdentifier(item)] = (item.target, action)
             item.target = self
             item.action = #selector(openInNewFilFromMenu(_:))
@@ -491,7 +491,7 @@ final class PageWebView: WKWebView {
             forwards[ObjectIdentifier(beside)] = forward
             menu.insertItem(beside, at: menu.index(of: link) + 1)
         } else if let link = contextLink, link.at.timeIntervalSinceNow > -2 {
-            for (title, id) in [("Ouvrir le lien dans un nouveau fil", Self.newFilItem), ("Ouvrir le lien en vue partagée", Self.besideItem)] {
+            for (title, id) in [("Ouvrir le lien dans un nouvel onglet", Self.newFilItem), ("Ouvrir le lien en vue partagée", Self.besideItem)] {
                 let item = NSMenuItem(title: title, action: #selector(openFoundLink(_:)), keyEquivalent: "")
                 item.identifier = NSUserInterfaceItemIdentifier(id)
                 item.target = self
