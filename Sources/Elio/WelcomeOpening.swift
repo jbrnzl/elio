@@ -71,7 +71,7 @@ struct WelcomePage: View {
                 .padding(.top, 30)
 
                 Group {
-                    Text("Pas de barre d’onglets ni de barre d’adresse : la page occupe toute la fenêtre.\nLes outils apparaissent quand tu en as besoin.")
+                    Text("Pas d’onglets ni de barre d’adresse : la page occupe toute la fenêtre.\nLes outils apparaissent quand tu en as besoin.")
                         .font(.system(size: 15))
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
