@@ -143,7 +143,8 @@ final class Store {
     var sidebarPinned = UserDefaults.standard.bool(forKey: "sidebarPinned") {
         didSet {
             if !isPrivate { UserDefaults.standard.set(sidebarPinned, forKey: "sidebarPinned") }
-            if sidebarPinned { onboard(.sidebarRevealed) }
+            // Kept open or let hide again: either way the user found the sidebar.
+            onboard(.sidebarRevealed)
         }
     }
     var pointerAtLeftEdge = false
@@ -393,7 +394,7 @@ final class Store {
 
     func beginOnboardingTasks() {
         OpeningIntro.dismiss()
-        withAnimation(.spring(duration: 0.5, bounce: 0.15)) { onboardingStep = .newFil }
+        withAnimation(.spring(duration: 0.5, bounce: 0.15)) { onboardingStep = .newTab }
     }
 
     func finishOnboarding() {
@@ -423,7 +424,7 @@ final class Store {
             }
             withAnimation(.spring(duration: 0.45, bounce: 0.2)) {
                 onboardingCompleted = false
-                onboardingStep = step.next(aiAvailable: LocalAI.canOffer)
+                onboardingStep = step.next(aiAvailable: OnboardingStep.aiReady)
             }
             let queued = pendingOnboardingEvents
             pendingOnboardingEvents = []
@@ -1181,13 +1182,17 @@ final class Store {
         switch action {
         case .open(let text):
             closeFils(to: activeID)
+            // Without a tab, open makes one: that is the new tab step, not a page changed in place.
+            let inPlace = activeID != nil
             open(text)
+            if inPlace { onboard(.pageOpened) }
         case .newFil(let text):
             closeFils(to: nil)
             newFil(text)
         case .visit(let visit, let id):
             closeFils(to: id)
             openVisit(visit, in: id)
+            onboard(.pageOpened)
         case .visitInNewFil(let visit):
             closeFils(to: nil)
             addFil(title: visit.title.isEmpty ? (visit.url.host() ?? visit.url.absoluteString) : visit.title, url: visit.url)

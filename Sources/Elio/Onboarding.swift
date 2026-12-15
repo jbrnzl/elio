@@ -2,11 +2,20 @@ import AppKit
 import SwiftUI
 
 enum OnboardingEvent {
-    case filCreated, dockRevealed, sidebarRevealed, coucheOpened, coucheClosed, filsOpened, filsClosed, friseOpened, friseClosed, answerShown
+    case filCreated, pageOpened, dockRevealed, sidebarRevealed, coucheOpened, coucheClosed, filsOpened, filsClosed, friseOpened, friseClosed, answerShown
+}
+
+// What the card shows depends on what is on screen: the layer the user opened, and the sidebar kept open or not.
+struct OnboardingScene {
+    var layer: CoucheMode?
+    var sidebarPinned = false
 }
 
 enum OnboardingStep: Int, CaseIterable {
-    case welcome, newFil, dock, sidebar, couche, closeCouche, fils, backFromFils, frise, closeFrise, ask, done
+    case welcome, newTab, changePage, sidebar, tabs, closeTabs, history, closeHistory, ask, done
+
+    // The summary step only when Apple's model can answer now: otherwise it would end on an error.
+    static var aiReady: Bool { LocalAI.canOffer && LocalAI.shortStatus == nil }
 
     static func tasks(aiAvailable: Bool) -> [OnboardingStep] {
         allCases.filter { $0 != .welcome && $0 != .done && (aiAvailable || $0 != .ask) }
@@ -20,100 +29,106 @@ enum OnboardingStep: Int, CaseIterable {
     var expects: OnboardingEvent? {
         switch self {
         case .welcome, .done: nil
-        case .newFil: .filCreated
-        case .dock: .dockRevealed
+        case .newTab: .filCreated
+        case .changePage: .pageOpened
         case .sidebar: .sidebarRevealed
-        case .couche: .coucheOpened
-        case .closeCouche: .coucheClosed
-        case .fils: .filsOpened
-        case .backFromFils: .filsClosed
-        case .frise: .friseOpened
-        case .closeFrise: .friseClosed
+        case .tabs: .filsOpened
+        case .closeTabs: .filsClosed
+        case .history: .friseOpened
+        case .closeHistory: .friseClosed
         case .ask: .answerShown
         }
     }
 
-    var title: String {
+    // The layer in which the step goes on: ⌘T for a new tab, ⌘L for the page, either for the rest.
+    private func goesOn(in layer: CoucheMode?) -> Bool {
         switch self {
-        case .welcome, .done: ""
-        case .newFil: "Ouvre un fil"
-        case .dock: "Monte la souris tout en haut"
-        case .sidebar: "Pousse la souris contre le bord gauche"
-        case .couche: "Change de page avec ⌘L"
-        case .closeCouche: "Referme ⌘L"
-        case .fils: "Affiche tous tes fils"
-        case .backFromFils: "Referme la vue des fils"
-        case .frise: "Ouvre l’historique"
-        case .closeFrise: "Referme l’historique"
-        case .ask: "Fais résumer la page"
+        case .newTab: layer == .newFil
+        case .changePage: layer == .normal
+        case .history, .ask: layer != nil
+        default: false
         }
     }
 
-    var detail: String {
+    func title(_ scene: OnboardingScene) -> String {
+        if goesOn(in: scene.layer) {
+            switch self {
+            case .newTab, .changePage: return "Tape une adresse ou une recherche, puis Entrée"
+            case .history: return "Tape « historique », puis Entrée"
+            case .ask: return "Choisis « Résumer cette page »"
+            default: break
+            }
+        }
         switch self {
-        case .welcome, .done: ""
-        case .newFil: "Tape un sujet ou une adresse, puis Entrée. Les pages que tu visiteras sur ce sujet resteront dans ce fil."
-        case .dock: "La barre du haut apparaît : retour, nom de la page, vue des fils et historique. Elle se cache dès que tu redescends."
-        case .sidebar: "La barre latérale glisse : tes espaces, tes épingles et tes fils. ⌘S la garde ouverte, ⌃1…⌃9 change d’espace."
-        case .couche: "Tape une adresse, une recherche ou le nom d’une page déjà vue : elle s’ouvre dans ce fil."
-        case .closeCouche: "Refais le même raccourci : la barre se ferme et tu retrouves ta page."
-        case .fils: "Tes sujets en cours, côte à côte, avec un aperçu de chacun."
-        case .backFromFils: "Refais ⇧⌘F pour revenir à ta page, ou clique un fil pour l’ouvrir."
-        case .frise: "Toutes les pages vues aujourd’hui, empilées. Fais défiler pour remonter dans la journée."
-        case .closeFrise: "Refais ⌘Y pour revenir au présent, ou clique la page du dessus pour la rouvrir."
-        case .ask: "Dans ⌘L, choisis « Résumer cette page ». Le résumé est fait sur ton Mac, rien n’est envoyé en ligne."
+        case .welcome, .done: return ""
+        case .newTab: return "Ouvre un nouvel onglet"
+        case .changePage: return "Change de page avec ⌘L"
+        case .sidebar: return scene.sidebarPinned ? "Ta barre latérale est ouverte" : "Pousse la souris contre le bord gauche"
+        case .tabs: return "Affiche tous tes onglets"
+        case .closeTabs: return "Reviens à ta page"
+        case .history: return "Cherche dans ⌘K"
+        case .closeHistory: return "Referme l’historique"
+        case .ask: return "Fais résumer la page"
         }
     }
 
-    var keys: [String] {
+    func detail(_ scene: OnboardingScene) -> String {
+        if goesOn(in: scene.layer) {
+            switch self {
+            case .newTab: return "Par exemple « lemonde.fr » ou « recette de crêpes ». La page s’ouvre dans un nouvel onglet."
+            case .changePage: return "Ce que tu tapes remplace l’adresse de la page : elle change dans cet onglet, sans en ouvrir un autre."
+            case .history: return "La première ligne ouvre l’historique. Ici, ⌘K trouve aussi tes onglets ouverts, les pages déjà vues et les commandes d’Elio."
+            case .ask: return "Clique cette ligne, ou descends dessus avec ↓ puis Entrée. Le résumé est fait sur ton Mac, rien n’est envoyé en ligne."
+            default: break
+            }
+        }
         switch self {
-        case .welcome, .done, .dock: []
-        case .newFil: ["⌘", "T"]
-        case .sidebar: ["⌘", "S"]
-        case .couche, .closeCouche, .ask: ["⌘", "L"]
-        case .fils, .backFromFils: ["⇧", "⌘", "F"]
-        case .frise, .closeFrise: ["⌘", "Y"]
+        case .welcome, .done: return ""
+        case .newTab: return "Tape une adresse ou une recherche, puis Entrée. Tes onglets se rangent dans la barre latérale."
+        case .changePage: return "L’adresse de la page s’affiche, prête à être remplacée. Un clic sur l’adresse fait pareil."
+        case .sidebar:
+            return scene.sidebarPinned
+                ? "Tes onglets, tes épingles et tes espaces. ⌘S la laisse se cacher : elle revient quand tu pousses la souris contre le bord gauche."
+                : "La barre latérale glisse : tes onglets, tes épingles et tes espaces. ⌘S la garde ouverte, ⌃1…⌃9 change d’espace."
+        case .tabs: return "Tous les onglets de l’espace, côte à côte, avec un aperçu de chacun."
+        case .closeTabs: return "Appuie sur Échap, ou clique un onglet pour l’ouvrir."
+        case .history: return "Ouvre ⌘K et tape « historique ». ⌘Y y mène aussi directement."
+        case .closeHistory: return "Les pages vues, de la plus récente à la plus ancienne. Fais défiler pour remonter, puis Échap pour revenir."
+        case .ask: return "Ouvre ⌘K : « Résumer cette page » fait un résumé sur ton Mac, sans rien envoyer en ligne."
         }
     }
 
-    // Once ⌘T or ⌘L is open, the step says what to do in it.
-    func liveTitle(layerOpen: Bool) -> String {
-        guard layerOpen else { return title }
+    func keys(_ scene: OnboardingScene) -> [String] {
+        if goesOn(in: scene.layer) { return self == .ask ? [] : ["↩"] }
         switch self {
-        case .newFil: return "Tape un sujet, puis Entrée"
-        case .ask: return "Choisis « Résumer cette page »"
-        default: return title
+        case .welcome, .done: return []
+        case .newTab: return ["⌘", "T"]
+        case .changePage: return ["⌘", "L"]
+        case .sidebar: return scene.sidebarPinned ? ["⌘", "S"] : []
+        case .tabs: return ["⇧", "⌘", "F"]
+        case .closeTabs, .closeHistory: return ["échap"]
+        case .history, .ask: return ["⌘", "K"]
         }
-    }
-
-    func liveDetail(layerOpen: Bool) -> String {
-        guard layerOpen else { return detail }
-        switch self {
-        case .newFil: return "Par exemple « recette de crêpes » ou « lemonde.fr ». Ton fil s’ouvre sur cette recherche."
-        case .ask: return "C’est la première ligne : clique dessus ou appuie sur Entrée."
-        default: return detail
-        }
-    }
-
-    func liveKeys(layerOpen: Bool) -> [String] {
-        layerOpen && (self == .newFil || self == .ask) ? ["↩"] : keys
     }
 
     // Steps done with the pointer show where it goes instead of keys.
-    var pointerSymbol: String? {
+    func pointerSymbol(_ scene: OnboardingScene) -> String? {
         switch self {
-        case .dock: "rectangle.topthird.inset.filled"
-        case .sidebar: "sidebar.left"
+        case .sidebar where !scene.sidebarPinned: "sidebar.left"
+        case .ask where goesOn(in: scene.layer): "cursorarrow.click"
         default: nil
         }
     }
 
-    var gesture: String? {
+    func gesture(_ scene: OnboardingScene) -> String? {
+        if goesOn(in: scene.layer) { return nil }
         switch self {
-        case .dock: "souris en haut"
-        case .sidebar: "ou bord gauche"
-        case .frise: "ou bouton horloge en haut"
-        default: nil
+        case .changePage: return "ou clic sur l’adresse"
+        case .sidebar: return scene.sidebarPinned ? "pour la laisser se cacher" : "ou ⌘S"
+        case .closeTabs: return "ou ⇧⌘F"
+        case .history: return "ou ⌘Y"
+        case .closeHistory: return "ou ⌘Y"
+        default: return nil
         }
     }
 }
@@ -140,8 +155,9 @@ struct OnboardingCard: View {
     let step: OnboardingStep
 
     var body: some View {
-        let tasks = OnboardingStep.tasks(aiAvailable: LocalAI.canOffer)
+        let tasks = OnboardingStep.tasks(aiAvailable: OnboardingStep.aiReady)
         let position = tasks.firstIndex(of: step) ?? 0
+        let scene = OnboardingScene(layer: store.coucheVisible ? store.coucheMode : nil, sidebarPinned: store.sidebarPinned)
 
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 14) {
@@ -160,9 +176,9 @@ struct OnboardingCard: View {
                 .frame(width: 32, height: 32)
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(step.liveTitle(layerOpen: store.coucheVisible))
+                    Text(step.title(scene))
                         .font(.system(size: 14, weight: .semibold))
-                    Text(step.liveDetail(layerOpen: store.coucheVisible))
+                    Text(step.detail(scene))
                         .font(.system(size: 12.5))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -170,16 +186,16 @@ struct OnboardingCard: View {
                 Spacer(minLength: 6)
                 VStack(alignment: .trailing, spacing: 4) {
                     HStack(spacing: 4) {
-                        if let symbol = step.pointerSymbol {
+                        if let symbol = step.pointerSymbol(scene) {
                             Image(systemName: symbol)
                                 .font(.system(size: 15))
                                 .frame(width: 34, height: 28)
                                 .background(Color.raised, in: .rect(cornerRadius: 7, style: .continuous))
                                 .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5))
                         }
-                        ForEach(step.liveKeys(layerOpen: store.coucheVisible), id: \.self) { KeyCap(key: $0) }
+                        ForEach(step.keys(scene), id: \.self) { KeyCap(key: $0) }
                     }
-                    if let gesture = step.gesture {
+                    if let gesture = step.gesture(scene) {
                         Text(gesture)
                             .font(.system(size: 11))
                             .foregroundStyle(.tertiary)
@@ -222,23 +238,23 @@ struct OnboardingDoneView: View {
     var body: some View {
         IntroScaffold(
             title: "C’est prêt",
-            subtitle: "Voici l’essentiel à garder en tête. Pour refaire cette visite, tape « aide » dans ⌘L.",
+            subtitle: "Voici l’essentiel à garder en tête. Pour refaire cette visite, tape « aide » dans ⌘K, ou passe par le menu Aide.",
             page: nil,
             primary: ("Commencer à naviguer", { store.finishOnboarding() })
         ) {
             VStack(alignment: .leading, spacing: 14) {
                 Grid(horizontalSpacing: 10, verticalSpacing: 10) {
                     GridRow {
-                        GestureTile(keys: ["⌘", "L"], title: "Aller quelque part", detail: "Dans ce fil, ou ⌘T dans un nouveau")
+                        GestureTile(keys: ["⌘", "T"], title: "Nouvel onglet", detail: "Une adresse ou une recherche")
+                        GestureTile(keys: ["⌘", "L"], title: "Changer de page", detail: "Dans l’onglet ouvert, ou clic sur l’adresse")
+                    }
+                    GridRow {
+                        GestureTile(keys: ["⌘", "K"], title: "Tout retrouver", detail: "Onglets, pages déjà vues, commandes")
                         GestureTile(symbol: "sidebar.left", keys: ["⌘", "S"], title: "Barre latérale", detail: "Souris contre le bord gauche")
                     }
                     GridRow {
-                        GestureTile(symbol: "rectangle.topthird.inset.filled", title: "Barre du haut", detail: "Souris tout en haut de la page")
-                        GestureTile(symbol: "arrow.uturn.backward", title: "Refermer", detail: "Même raccourci qu’à l’ouverture")
-                    }
-                    GridRow {
+                        GestureTile(keys: ["⇧", "⌘", "F"], title: "Tous les onglets", detail: "⌘Y pour l’historique, Échap pour revenir")
                         GestureTile(keys: ["⌃", "1…9"], title: "Changer d’espace", detail: "Ou ⌥⌘← → pour passer au suivant")
-                        GestureTile(keys: ["⌘", "N"], title: "Nouvelle fenêtre", detail: "⇧⌘N pour une fenêtre privée")
                     }
                 }
                 if !store.isDefaultBrowser {
