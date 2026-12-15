@@ -289,8 +289,6 @@ struct ElioCommands: Commands {
                     .keyboardShortcut("k")
                 Button("Changer de page") { store.editURL() }
                     .keyboardShortcut("l")
-                Button("Vue des onglets") { store.toggleFils() }
-                    .keyboardShortcut("f", modifiers: [.command, .shift])
                 Button("Historique") { store.toggleFrise() }
                     .keyboardShortcut("y")
                 Divider()

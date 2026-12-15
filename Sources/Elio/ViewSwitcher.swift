@@ -1,12 +1,11 @@
 import SwiftUI
 
 enum BrowseView: CaseIterable {
-    case page, fils, frise
+    case page, frise
 
     var title: String {
         switch self {
         case .page: "Page"
-        case .fils: "Onglets"
         case .frise: "Historique"
         }
     }
@@ -14,7 +13,6 @@ enum BrowseView: CaseIterable {
     var symbol: String {
         switch self {
         case .page: "macwindow"
-        case .fils: "square.grid.2x2"
         case .frise: "clock.arrow.trianglehead.counterclockwise.rotate.90"
         }
     }
@@ -22,35 +20,19 @@ enum BrowseView: CaseIterable {
     var shortcut: String {
         switch self {
         case .page: "échap"
-        case .fils: "⇧⌘F"
         case .frise: "⌘Y"
         }
     }
 }
 
 extension Store {
-    var currentView: BrowseView { showFrise ? .frise : showFils ? .fils : .page }
+    var currentView: BrowseView { showFrise ? .frise : .page }
 
     func show(_ view: BrowseView) {
         guard view != currentView else { return }
         switch view {
-        case .page:
-            if showFrise { closeFrise() } else { closeFils(to: activeID) }
-        case .fils:
-            if showFrise {
-                // Straight from one overview to the other: no zoom out of a page that is not on screen.
-                withAnimation(.easeInOut(duration: 0.25)) {
-                    showFrise = false
-                    showFils = true
-                }
-                onboard(.friseClosed)
-                onboard(.filsOpened)
-            } else {
-                openFils()
-            }
-        case .frise:
-            if showFils { onboard(.filsClosed) }
-            openFrise()
+        case .page: closeFrise()
+        case .frise: openFrise()
         }
     }
 }

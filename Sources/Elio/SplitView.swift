@@ -142,16 +142,13 @@ extension Store {
         switch action {
         case .fil(let id):
             closeCouche()
-            if showFils { closeFils(to: activeID) }
             return openBeside(id)
         case .open(let text), .newFil(let text): target = Self.url(from: text)
-        case .visit(let visit, _), .visitInNewFil(let visit): target = visit.url
         default: return run(action)
         }
         closeCouche()
         coucheQuery = ""
         coucheBang = nil
-        if showFils { closeFils(to: activeID) }
         if let target { openBeside(target) }
     }
 
@@ -198,23 +195,23 @@ struct PageView: View {
                 .allowsHitTesting(false)
                 .transition(.opacity)
             }
-            if session.offlineURL != nil, !store.showFils, !store.showFrise {
+            if session.offlineURL != nil, !store.showFrise {
                 OfflineView(session: session)
                     .transition(.opacity)
             }
-            if let error = session.loadError, session.offlineURL == nil, !store.showFils, !store.showFrise {
+            if let error = session.loadError, session.offlineURL == nil, !store.showFrise {
                 LoadErrorView(session: session, error: error).transition(.opacity)
             }
             ReaderOverlay(session: session)
                 .clipShape(shape)
-            if focused && store.findVisible && store.peek?.sourceID != session.filID && !store.showFils && !store.showFrise {
+            if focused && store.findVisible && store.peek?.sourceID != session.filID && !store.showFrise {
                 StaysPut { FindBar().environment(store) }
                     .padding(.top, barHeight + 14)
                     .padding(.trailing, 16)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
-            if let peek = store.peek, peek.sourceID == session.filID, !store.showFils, !store.showFrise {
+            if let peek = store.peek, peek.sourceID == session.filID, !store.showFrise {
                 PeekView(peek: peek)
                     // Another window asked for meanwhile is another page: the view must not keep the first one.
                     .id(peek.session.filID)
@@ -319,7 +316,7 @@ struct SplitPages: View {
         if let clicks = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown], handler: { [weak store] event in
             MainActor.assumeIsolated {
                 guard let store, let webView = store.splitPartner?.webView, let window = event.window, window === webView.window,
-                      !store.coucheVisible, !store.showFils, !store.showFrise,
+                      !store.coucheVisible, !store.showFrise,
                       let hit = window.contentView?.hitTest(event.locationInWindow), hit === webView || hit.isDescendant(of: webView)
                 else { return }
                 store.focusSplitPartner()

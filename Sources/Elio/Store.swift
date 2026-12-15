@@ -39,8 +39,6 @@ final class Store {
     var coucheBang: Bang?
     var coucheCompletion: CoucheCompletion?
     var coucheSelection = 0
-    var showFils = false
-    var flipping = false
     var snapshots: [UUID: NSImage] {
         get { library.snapshots }
         set { library.snapshots = newValue }
@@ -383,7 +381,6 @@ final class Store {
     func startOnboarding() {
         closeCouche()
         closeAnswer()
-        showFils = false
         showFrise = false
         onboardingCompleted = false
         pendingOnboardingEvents = []
@@ -542,8 +539,6 @@ final class Store {
         closeCouche()
         closeAnswer()
         showFrise = false
-        showFils = false
-        flipping = false
         addFil(title: url.host() ?? url.lastPathComponent, url: url)
         if window?.isMiniaturized == true { window?.deminiaturize(nil) }
         window?.makeKeyAndOrderFront(nil)
@@ -670,7 +665,7 @@ final class Store {
     }
 
     var dockShown: Bool {
-        guard let session = activeSession, !showFils else { return true }
+        guard let session = activeSession else { return true }
         return !scrolledAway || pointerNearBottom || session.offlineURL != nil || toast != nil || extensions.openPopup != nil
     }
 
@@ -699,7 +694,7 @@ final class Store {
     // Scrolling down a page folds the bar; scrolling back up brings it back.
     func noteScroll(_ event: NSEvent) {
         let delta = event.scrollingDeltaY
-        guard delta != 0, abs(delta) > abs(event.scrollingDeltaX), peek == nil, !coucheVisible, !showFils,
+        guard delta != 0, abs(delta) > abs(event.scrollingDeltaX), peek == nil, !coucheVisible,
               !(sidebarVisible && event.locationInWindow.x < sidebarWidth) else { return }
         // A mouse wheel counts lines, not points.
         let next = Self.scrollFold(travel: scrollTravel, delta: event.hasPreciseScrollingDeltas ? delta : delta * 16, away: scrolledAway)
@@ -710,12 +705,6 @@ final class Store {
         guard let id = activeID else { return newFil(input) }
         guard let url = Self.url(from: input) else { return }
         session(for: id).load(url)
-    }
-
-    func openVisit(_ visit: Visit, in filID: UUID) {
-        activate(filID)
-        let s = session(for: filID)
-        if s.webView.url != visit.url { s.load(visit.url) }
     }
 
     func activate(_ id: UUID) {
@@ -747,7 +736,7 @@ final class Store {
     }
 
     func cycleFils(backwards: Bool, holding: Bool = NSEvent.modifierFlags.contains(.control)) {
-        guard !showFils, !showFrise else { return }
+        guard !showFrise else { return }
         if switcher == nil {
             let here = spaceItems.map(\.id)
             let elsewhere = fils.filter { !$0.archived && !here.contains($0.id) }.map(\.id)
@@ -905,8 +894,6 @@ final class Store {
     func openFrise(at entryID: UUID? = nil) {
         closeCouche()
         closeAnswer()
-        showFils = false
-        flipping = false
         historyQuery = ""
         refreshHistory()
         friseIndex = entryID.flatMap { id in historyShown.firstIndex { $0.id == id } } ?? max(0, historyShown.count - 1)
@@ -1180,22 +1167,11 @@ final class Store {
         coucheQuery = ""
         switch action {
         case .open(let text):
-            closeFils(to: activeID)
             open(text)
         case .newFil(let text):
-            closeFils(to: nil)
             newFil(text)
-        case .visit(let visit, let id):
-            closeFils(to: id)
-            openVisit(visit, in: id)
-        case .visitInNewFil(let visit):
-            closeFils(to: nil)
-            addFil(title: visit.title.isEmpty ? (visit.url.host() ?? visit.url.absoluteString) : visit.title, url: visit.url)
-            onboard(.filCreated)
         case .fil(let id):
-            if showFils { closeFils(to: id) } else { activate(id) }
-        case .fils:
-            openFils()
+            activate(id)
         case .frise:
             openFrise()
         case .ask(let question):
@@ -1275,7 +1251,6 @@ final class Store {
         guard inNewFil else { return action }
         switch action {
         case .open(let text): return .newFil(text)
-        case .visit(let visit, _): return .visitInNewFil(visit)
         default: return action
         }
     }
@@ -1305,12 +1280,7 @@ final class Store {
                 rows.append(CoucheRow(id: "summary", icon: "sparkles", title: "Résumer cette page", detail: aiStatus ?? "Sur ton Mac, sans connexion", badge: "Local", action: .summarize))
             }
             if let row = readerRow { rows.append(row) }
-            if let fil = activeFil {
-                let current = activeSession?.url
-                rows += fil.visits.reversed().filter { $0.url != current }.prefix(5).map { visitRow($0, in: fil) }
-            }
             rows += threads.filter { $0.id != activeID }.prefix(3).map(filRow)
-            rows.append(CoucheRow(id: "fils", icon: "square.grid.2x2", title: "Voir tous mes onglets", badge: "⇧⌘F", action: .fils))
             if !history.isEmpty { rows.append(historyRow) }
             rows += splitRows(q) + pipRows(q)
             return rows
@@ -1336,22 +1306,10 @@ final class Store {
         rows.insert(contentsOf: open.map(filRow), at: 1)
         let suggested = Set(open.map(\.id))
         let matches = { (text: String) in words.allSatisfy(Self.fold(text).contains) }
-        var found = 0
-        for fil in fils {
-            for visit in fil.visits.reversed() where found < 6 && matches(visit.title + " " + visit.url.absoluteString)
-                && !(suggested.contains(fil.id) && visit.url == fil.currentURL) {
-                rows.append(visitRow(visit, in: fil))
-                found += 1
-            }
-        }
         rows += fils.filter { $0.id != activeID && !$0.archived && !suggested.contains($0.id) && matches($0.title) }.prefix(8).map(filRow)
         let siteRows = sites.map { site in
             CoucheRow(id: "site-\(site.site)", icon: "clock", title: site.title.isEmpty ? site.site : site.title,
                       detail: site.site, badge: nil, action: .open(site.url.absoluteString), site: site.url)
-        }
-        rows.removeAll { row in
-            guard case .visit(let visit, _) = row.action else { return false }
-            return sites.contains { SiteRanking.key($0.url) == SiteRanking.key(visit.url) }
         }
         rows.insert(contentsOf: siteRows, at: (rows.firstIndex { $0.id == bangHint?.id } ?? 0) + 1)
         let first = Self.openFilsFirst(typed: typed, in: fils, except: activeID, awake: awake)
@@ -1425,14 +1383,6 @@ final class Store {
         return [CoucheRow(id: "duplicate", icon: "plus.square.on.square", title: "Dupliquer l’onglet", detail: "Même page, même historique", action: .duplicate)]
     }
 
-    private func visitRow(_ visit: Visit, in fil: Fil) -> CoucheRow {
-        let host = visit.url.host() ?? ""
-        let when = Self.relative.localizedString(for: visit.date, relativeTo: .now)
-        let detail = fil.id == activeID ? "\(host) · \(when)" : "\(fil.title) · \(host)"
-        return CoucheRow(id: "v-\(visit.id)", icon: "clock.arrow.circlepath", title: visit.title, detail: detail,
-                         badge: fil.id == activeID ? nil : "Autre onglet", action: .visit(visit, fil.id), site: visit.url)
-    }
-
     private func filRow(_ fil: Fil) -> CoucheRow {
         if fil.kind == .pin {
             let space = fil.inEverySpace ? nil : spaces.first { $0.id == fil.spaceID }
@@ -1444,7 +1394,8 @@ final class Store {
                              badge: fil.isFavorite ? "Favori" : "Épingle", action: .fil(fil.id), site: page)
         }
         return CoucheRow(id: "f-\(fil.id)", icon: "square.stack", title: fil.title,
-                         detail: "\(Self.count(fil.visits.count, "page")) · \(Self.relative.localizedString(for: fil.updatedAt, relativeTo: .now))",
+                         detail: [(fil.currentURL ?? fil.homeURL)?.host(), Self.relative.localizedString(for: fil.updatedAt, relativeTo: .now)]
+                            .compactMap { $0 }.joined(separator: " · "),
                          badge: awake.contains(fil.id) ? "Ouvert" : "Onglet", action: .fil(fil.id), site: fil.currentURL ?? fil.homeURL)
     }
 
@@ -1491,42 +1442,6 @@ final class Store {
 
     static func count(_ n: Int, _ word: String) -> String {
         "\(n) \(word)\(n > 1 ? "s" : "")"
-    }
-
-    // MARK: Vue des fils
-
-    func toggleFils() {
-        if showFils { closeFils(to: activeID) } else { openFils() }
-    }
-
-    func openFils() {
-        guard !showFils else { return }
-        closeCouche()
-        showFrise = false
-        onboard(.filsOpened)
-        Task {
-            if let id = activeID { await snapshot(id) }
-            flipping = true
-            try? await Task.sleep(for: .milliseconds(20))
-            withAnimation(Self.springy) {
-                showFils = true
-                flipping = false
-            }
-        }
-    }
-
-    func closeFils(to id: UUID?) {
-        guard showFils else { return }
-        onboard(.filsClosed)
-        if let id { activate(id) }
-        withAnimation(Self.springy) {
-            showFils = false
-            flipping = id.flatMap { snapshots[$0] } != nil
-        }
-        Task {
-            try? await Task.sleep(for: .milliseconds(560))
-            flipping = false
-        }
     }
 
     // MARK: Snapshots

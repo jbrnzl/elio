@@ -24,26 +24,6 @@ struct ToastView: View {
     }
 }
 
-// The threads view keeps its own small bar at the bottom.
-struct DockView: View {
-    @Environment(Store.self) private var store
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Button { store.toggleCouche(.newFil) } label: {
-                Label("Nouvel onglet", systemImage: "plus")
-            }
-            Text("\(Store.count(store.threads.count, "onglet")) · pince ou échap pour revenir")
-                .foregroundStyle(.secondary)
-        }
-        .font(.system(size: 13))
-        .buttonStyle(.plain)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .glassEffect(.regular.interactive(), in: .capsule)
-    }
-}
-
 // The bar runs across the top of the page; in split view it spans both sides and acts on the focused one.
 struct TopDock: View {
     @Environment(Store.self) private var store
@@ -279,7 +259,6 @@ struct PageActions: View {
                                                                  set: { _ in store.toggleBlocking() }))
         }
         Divider()
-        Button("Vue des onglets") { store.openFils() }
         Button("Historique") { store.openFrise() }
         if store.splitPartner != nil {
             Divider()

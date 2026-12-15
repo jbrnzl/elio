@@ -57,7 +57,7 @@ extension Store {
     var shownItems: [Fil] { spaceItems(shownOnly: true) }
 
     // Pinned, the sidebar holds the downloads; otherwise the bar over the page does, when it is there.
-    var downloadsInBar: Bool { !sidebarPinned && !barInSidebar && !showFils && peek == nil }
+    var downloadsInBar: Bool { !sidebarPinned && !barInSidebar && peek == nil }
 
     var sidebarVisible: Bool { sidebarPinned || pointerAtLeftEdge || sidebarHovered || (downloadsOpen && !downloadsInBar) }
 
@@ -82,8 +82,6 @@ extension Store {
         let from = spaces.firstIndex { $0.id == activeSpaceID } ?? 0
         spaceSlidesForward = forward ?? ((spaces.firstIndex { $0.id == id } ?? 0) > from)
         closeCouche()
-        showFils = false
-        flipping = false
         if let current = spaces.firstIndex(where: { $0.id == activeSpaceID }) { spaces[current].lastActiveID = activeID }
         withAnimation(.spring(duration: 0.4, bounce: 0.08)) {
             activeSpaceID = id
@@ -375,11 +373,7 @@ extension Store {
     func select(_ id: UUID) {
         closeCouche()
         closeFrise()
-        if showFils {
-            closeFils(to: id)
-        } else {
-            activate(id)
-        }
+        activate(id)
     }
 
     func pointer(_ inside: Bool, onFil id: UUID) {
@@ -758,12 +752,12 @@ extension Store {
         showToast("Lien copié")
     }
 
-    var findShown: Bool { findVisible && navigatedSession != nil && !showFils && !showFrise }
+    var findShown: Bool { findVisible && navigatedSession != nil && !showFrise }
 
     // ⌘F never closes the bar: pressed again, it takes the focus back and selects the query.
-    // Over the fils, the frise or an empty fil it shows nothing, so it must not leave the bar marked open.
+    // Over the frise or an empty tab it shows nothing, so it must not leave the bar marked open.
     func openFind() {
-        guard navigatedSession != nil, !showFils, !showFrise else { return }
+        guard navigatedSession != nil, !showFrise else { return }
         if !findVisible { withAnimation(.snappy(duration: 0.25)) { findVisible = true } }
         findFocusRequest += 1
     }

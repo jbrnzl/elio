@@ -3,15 +3,14 @@ import Translation
 
 struct RootView: View {
     @Environment(Store.self) private var store
-    @Namespace private var ns
     @State private var monitor = EventMonitor()
 
     // Pinned sidebar: the window turns into sidebar material and the page sits on it as a rounded card.
-    private var docked: Bool { store.sidebarPinned && !store.showFils && !store.showFrise }
+    private var docked: Bool { store.sidebarPinned && !store.showFrise }
 
     // The window's own buttons and drag corner only show with the sidebar or when the pointer asks for them.
     private var windowChromeVisible: Bool {
-        store.sidebarVisible || store.pointerNearWindowControls || store.showFils || store.showFrise
+        store.sidebarVisible || store.pointerNearWindowControls || store.showFrise
             || store.onboardingStep == .welcome || store.onboardingStep == .done
     }
 
@@ -53,9 +52,9 @@ struct RootView: View {
                                 .id(session.filID)
                         }
                     }
-                    .opacity(store.showFils || store.showFrise || store.flipping ? 0 : 1)
-                    .allowsHitTesting(!store.showFils && !store.showFrise)
-                } else if !store.showFils && !store.showFrise {
+                    .opacity(store.showFrise ? 0 : 1)
+                    .allowsHitTesting(!store.showFrise)
+                } else if !store.showFrise {
                     EmptyStart()
                 }
             }
@@ -78,23 +77,7 @@ struct RootView: View {
             }
             .animation(.spring(duration: 0.3, bounce: 0.1), value: docked)
 
-            if store.flipping, let id = store.activeID, let image = store.snapshots[id] {
-                Image(nsImage: image)
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .clipped()
-                    .matchedGeometryEffect(id: id, in: ns)
-                    .allowsHitTesting(false)
-            }
-
-            if store.showFils {
-                FilsGridView(ns: ns)
-                    .padding(.leading, store.sidebarPinned && store.onboardingStep != .welcome ? store.sidebarWidth : 0)
-                    .transition(.opacity)
-            }
-
-            if store.showFils || store.showFrise {
+            if store.showFrise {
                 ViewSwitcher()
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                     .padding(.top, 12)
@@ -117,25 +100,21 @@ struct RootView: View {
                         ToastView(toast: toast)
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
-                    // The threads view keeps its bar at the bottom: the view switcher holds the top.
-                    if store.showFils {
-                        DockView()
-                    }
                 }
                 .padding(.leading, pageInset)
                 .padding(.horizontal, 12)
                 .padding(.bottom, 14)
 
-                if !store.showFils && store.peek == nil && !store.barInSidebar {
+                if store.peek == nil && !store.barInSidebar {
                     TopDock(docked: docked, insets: EdgeInsets(top: 0, leading: pageInsets.leading, bottom: 0, trailing: pageInsets.trailing))
                         .transition(.opacity.combined(with: .offset(y: -TopDock.height)))
                 }
             }
 
             let logins = LoginAssistant.shared
-            if logins.offer != nil || logins.saveOffer != nil, !store.showFils, !store.showFrise, !store.coucheVisible {
+            if logins.offer != nil || logins.saveOffer != nil, !store.showFrise, !store.coucheVisible {
                 StaysPut { LoginOfferPill(assistant: logins).environment(store) }
-                    .padding(.top, 10 + (store.showFils ? 0 : split && !store.barInSidebar ? TopDock.height : store.barHeight))
+                    .padding(.top, 10 + (split && !store.barInSidebar ? TopDock.height : store.barHeight))
                     .padding(.leading, pageInset)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                     .transition(.move(edge: .top).combined(with: .opacity))

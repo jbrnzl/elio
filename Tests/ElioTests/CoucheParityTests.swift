@@ -55,18 +55,15 @@ struct CoucheParityTests {
         for (a, b) in zip(normal.filter { $0.id != "new" }, newFil) {
             switch (a.action, b.action) {
             case (.open(let x), .newFil(let y)): #expect(x == y)
-            case (.visit(let x, let id), .visitInNewFil(let y)):
-                #expect(id == docs.id || id == other.id)
-                #expect(x == y)
             case (.fil(let x), .fil(let y)): #expect(x == y)
             case (.bang(let x), .bang(let y)): #expect(x == y)
             case (.feedback(let x), .feedback(let y)): #expect(x == y)
-            case (.split, .split), (.ask, .ask), (.reader, .reader), (.fils, .fils), (.frise, .frise): break
+            case (.split, .split), (.ask, .ask), (.reader, .reader), (.frise, .frise): break
             default: Issue.record("\(a.id): \(a.action) became \(b.action)")
             }
         }
         #expect(normal.contains { if case .open = $0.action { true } else { false } })
-        #expect(normal.contains { if case .visit = $0.action { true } else { false } })
+        #expect(normal.contains { if case .fil = $0.action { true } else { false } })
     }
 
     @Test func bangSearchOpensANewFil() {

@@ -413,10 +413,6 @@ final class EventMonitor {
                     }
                     return true
                 }
-                if store.showFils && code == 53 {
-                    store.closeFils(to: store.activeID)
-                    return true
-                }
                 if code == 53, store.activeSession?.reader != nil {
                     store.toggleReader()
                     return true

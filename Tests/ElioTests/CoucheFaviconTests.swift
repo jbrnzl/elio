@@ -40,13 +40,6 @@ struct CoucheFaviconTests {
         #expect(rows.first { $0.id == "f-\(pin.id)" }?.site == pin.currentURL)
     }
 
-    @Test func visitsCarryTheirAddressInANewFilToo() {
-        let url = URL(string: "https://swift.org/blog")!
-        store.fils[0].visits = [Visit(url: url, title: "Blog", date: .now)]
-        store.coucheMode = .newFil
-        #expect(store.coucheRows.first { $0.id.hasPrefix("v-") }?.site == url)
-    }
-
     @Test func actionsKeepTheirSymbol() {
         store.coucheQuery = "swift"
         #expect(store.coucheRows.first?.site == nil)

@@ -5,7 +5,7 @@ struct ReaderOverlay: View {
     let session: FilSession?
 
     var body: some View {
-        if let session, let page = session.reader, !store.showFils, !store.showFrise {
+        if let session, let page = session.reader, !store.showFrise {
             ReaderView(session: session, page: page)
                 .transition(.opacity)
         }

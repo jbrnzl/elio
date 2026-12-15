@@ -43,13 +43,11 @@ struct FindShortcutTests {
         #expect(store.findShown)
     }
 
-    @Test(arguments: [true, false])
-    func pressOverTheFilsOrFriseDoesNotSwallowTheNextOne(fils: Bool) {
+    @Test func pressOverTheFriseDoesNotSwallowTheNextOne() {
         addSession()
-        if fils { store.showFils = true } else { store.showFrise = true }
+        store.showFrise = true
         store.openFind()
         #expect(!store.findVisible)
-        store.showFils = false
         store.showFrise = false
         store.openFind()
         #expect(store.findShown)
@@ -58,10 +56,10 @@ struct FindShortcutTests {
     @Test func hiddenBarShowsAgainOnTheNextPress() {
         addSession()
         store.openFind()
-        store.showFils = true
+        store.showFrise = true
         #expect(!store.findShown)
         store.openFind()
-        store.showFils = false
+        store.showFrise = false
         store.openFind()
         #expect(store.findShown)
     }
