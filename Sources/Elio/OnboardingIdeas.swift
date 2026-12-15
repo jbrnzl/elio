@@ -21,7 +21,7 @@ private enum Idea: CaseIterable {
 
     var detail: String {
         switch self {
-        case .tabs: "Pousse la souris contre le bord gauche : tes onglets, tes épingles et tes espaces apparaissent. ⇧⌘F les montre tous côte à côte, avec un aperçu."
+        case .tabs: "Pousse la souris contre le bord gauche : tes onglets, tes épingles et tes espaces apparaissent. ⌘S garde la barre latérale ouverte."
         case .couche: "⌘L change l’adresse de la page, ⌘T ouvre un nouvel onglet. ⌘K retrouve un onglet ouvert, une page déjà vue ou une commande d’Elio."
         case .frise: "L’historique empile les pages vues, de la plus récente à la plus ancienne. Fais défiler pour remonter, clique pour rouvrir."
         }
@@ -29,7 +29,7 @@ private enum Idea: CaseIterable {
 
     var shortcut: String {
         switch self {
-        case .tabs: "⇧⌘F"
+        case .tabs: "⌘S"
         case .couche: "⌘K"
         case .frise: "⌘Y"
         }
@@ -141,27 +141,35 @@ private let sceneTabs: [(String, String, Color)] = [
     ("Week-end à Lisbonne", "routard.com", Color(red: 0.85, green: 0.89, blue: 0.94)),
 ]
 
+// The sidebar slides in at the left edge: the tabs in a column, the page of the selected one beside them.
 private struct TabsScene: View {
     var body: some View {
         Beat(period: 1.4) { tick in
             let selected = tick % sceneTabs.count
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 18), GridItem(.flexible(), spacing: 18)], spacing: 16) {
-                ForEach(sceneTabs.indices, id: \.self) { i in
-                    VStack(alignment: .leading, spacing: 3) {
-                        MiniPage(tint: sceneTabs[i].2)
-                            .frame(height: 78)
-                            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .strokeBorder(.primary.opacity(i == selected ? 0.85 : 0), lineWidth: 2))
-                            .offset(y: i == selected ? -3 : 0)
-                            .shadow(color: .black.opacity(i == selected ? 0.14 : 0), radius: 10, y: 6)
-                        Text(sceneTabs[i].0)
-                            .font(.system(size: 11.5, weight: .semibold))
-                            .padding(.top, 5)
-                        Text(sceneTabs[i].1)
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(.secondary)
+            HStack(alignment: .top, spacing: 14) {
+                VStack(alignment: .leading, spacing: 3) {
+                    ForEach(sceneTabs.indices, id: \.self) { i in
+                        HStack(spacing: 8) {
+                            RoundedRectangle(cornerRadius: 3).fill(sceneTabs[i].2).frame(width: 14, height: 14)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(sceneTabs[i].0)
+                                    .font(.system(size: 11.5, weight: i == selected ? .semibold : .regular))
+                                    .lineLimit(1)
+                                Text(sceneTabs[i].1)
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 8)
+                        .frame(height: 38)
+                        .background(Color.raised.opacity(i == selected ? 1 : 0), in: .rect(cornerRadius: 8, style: .continuous))
+                        .shadow(color: .black.opacity(i == selected ? 0.08 : 0), radius: 1.5, y: 1)
                     }
                 }
+                .frame(width: 190)
+                MiniPage(tint: sceneTabs[selected].2, lines: 6)
             }
             .padding(24)
         }
@@ -171,7 +179,7 @@ private struct TabsScene: View {
 private struct CoucheScene: View {
     private let query = "vélo électrique"
     private let results = [("magnifyingglass", "Chercher « vélo électrique »", "Direct"),
-                           ("clock.arrow.circlepath", "Vélo à assistance électrique — Wikipédia", "Autre onglet"),
+                           ("clock.arrow.circlepath", "Vélo à assistance électrique — Wikipédia", "Déjà vu"),
                            ("square.on.square", "Vélo électrique — comparatif", "Onglet")]
 
     var body: some View {

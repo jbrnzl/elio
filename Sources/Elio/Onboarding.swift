@@ -12,7 +12,7 @@ struct OnboardingScene {
 }
 
 enum OnboardingStep: Int, CaseIterable {
-    case welcome, newTab, changePage, sidebar, tabs, closeTabs, history, closeHistory, ask, done
+    case welcome, newTab, changePage, sidebar, history, closeHistory, ask, done
 
     // The summary step only when Apple's model can answer now: otherwise it would end on an error.
     static var aiReady: Bool { LocalAI.canOffer && LocalAI.shortStatus == nil }
@@ -32,8 +32,6 @@ enum OnboardingStep: Int, CaseIterable {
         case .newTab: .filCreated
         case .changePage: .pageOpened
         case .sidebar: .sidebarRevealed
-        case .tabs: .filsOpened
-        case .closeTabs: .filsClosed
         case .history: .friseOpened
         case .closeHistory: .friseClosed
         case .ask: .answerShown
@@ -64,8 +62,6 @@ enum OnboardingStep: Int, CaseIterable {
         case .newTab: return "Ouvre un nouvel onglet"
         case .changePage: return "Change de page avec ⌘L"
         case .sidebar: return scene.sidebarPinned ? "Ta barre latérale est ouverte" : "Pousse la souris contre le bord gauche"
-        case .tabs: return "Affiche tous tes onglets"
-        case .closeTabs: return "Reviens à ta page"
         case .history: return "Cherche dans ⌘K"
         case .closeHistory: return "Referme l’historique"
         case .ask: return "Fais résumer la page"
@@ -90,8 +86,6 @@ enum OnboardingStep: Int, CaseIterable {
             return scene.sidebarPinned
                 ? "Tes onglets, tes épingles et tes espaces. ⌘S la laisse se cacher : elle revient quand tu pousses la souris contre le bord gauche."
                 : "La barre latérale glisse : tes onglets, tes épingles et tes espaces. ⌘S la garde ouverte, ⌃1…⌃9 change d’espace."
-        case .tabs: return "Tous les onglets de l’espace, côte à côte, avec un aperçu de chacun."
-        case .closeTabs: return "Appuie sur Échap, ou clique un onglet pour l’ouvrir."
         case .history: return "Ouvre ⌘K et tape « historique ». ⌘Y y mène aussi directement."
         case .closeHistory: return "Les pages vues, de la plus récente à la plus ancienne. Fais défiler pour remonter, puis Échap pour revenir."
         case .ask: return "Ouvre ⌘K : « Résumer cette page » fait un résumé sur ton Mac, sans rien envoyer en ligne."
@@ -105,8 +99,7 @@ enum OnboardingStep: Int, CaseIterable {
         case .newTab: return ["⌘", "T"]
         case .changePage: return ["⌘", "L"]
         case .sidebar: return scene.sidebarPinned ? ["⌘", "S"] : []
-        case .tabs: return ["⇧", "⌘", "F"]
-        case .closeTabs, .closeHistory: return ["échap"]
+        case .closeHistory: return ["échap"]
         case .history, .ask: return ["⌘", "K"]
         }
     }
@@ -125,7 +118,6 @@ enum OnboardingStep: Int, CaseIterable {
         switch self {
         case .changePage: return "ou clic sur l’adresse"
         case .sidebar: return scene.sidebarPinned ? "pour la laisser se cacher" : "ou ⌘S"
-        case .closeTabs: return "ou ⇧⌘F"
         case .history: return "ou ⌘Y"
         case .closeHistory: return "ou ⌘Y"
         default: return nil
@@ -253,7 +245,7 @@ struct OnboardingDoneView: View {
                         GestureTile(symbol: "sidebar.left", keys: ["⌘", "S"], title: "Barre latérale", detail: "Souris contre le bord gauche")
                     }
                     GridRow {
-                        GestureTile(keys: ["⇧", "⌘", "F"], title: "Tous les onglets", detail: "⌘Y pour l’historique, Échap pour revenir")
+                        GestureTile(keys: ["⌘", "Y"], title: "Historique", detail: "Toutes les pages vues, Échap pour revenir")
                         GestureTile(keys: ["⌃", "1…9"], title: "Changer d’espace", detail: "Ou ⌥⌘← → pour passer au suivant")
                     }
                 }

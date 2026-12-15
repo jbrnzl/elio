@@ -52,16 +52,8 @@ struct OnboardingTests {
         // The sidebar found, at the edge or with ⌘S, whether it was kept open or not.
         let pinned = store.sidebarPinned
         store.sidebarPinned.toggle()
-        await advance(to: .tabs)
-        store.sidebarPinned = pinned
-
-        // ⇧⌘F, then Escape.
-        store.toggleFils()
-        await advance(to: .closeTabs)
-        await until { store.showFils }
-        #expect(store.showFils)
-        store.closeFils(to: store.activeID)
         await advance(to: .history)
+        store.sidebarPinned = pinned
 
         // ⌘K, « historique », Enter.
         #expect(OnboardingStep.history.keys(scene()) == ["⌘", "K"])
