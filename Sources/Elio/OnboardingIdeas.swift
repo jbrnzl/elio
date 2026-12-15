@@ -1,11 +1,11 @@
 import SwiftUI
 
 private enum Idea: CaseIterable {
-    case fils, couche, frise
+    case tabs, couche, frise
 
     var name: String {
         switch self {
-        case .fils: "Les fils"
+        case .tabs: "Les onglets"
         case .couche: "Aller n’importe où"
         case .frise: "L’historique"
         }
@@ -13,24 +13,24 @@ private enum Idea: CaseIterable {
 
     var title: String {
         switch self {
-        case .fils: "Un fil par sujet, à la place des onglets"
-        case .couche: "⌘L pour aller n’importe où"
+        case .tabs: "Tes onglets, rangés sur le côté"
+        case .couche: "⌘L pour la page, ⌘K pour tout le reste"
         case .frise: "Ta journée, en images"
         }
     }
 
     var detail: String {
         switch self {
-        case .fils: "Chaque recherche ouvre un fil qui garde toutes les pages visitées sur ce sujet. Pour y revenir, tu rouvres le fil : tout y est."
-        case .couche: "Tape une adresse, une recherche ou quelques mots d’une page déjà vue : elle s’ouvre dans le fil en cours. ⌘T fait pareil dans un nouveau fil."
+        case .tabs: "Pousse la souris contre le bord gauche : tes onglets, tes épingles et tes espaces apparaissent. ⇧⌘F les montre tous côte à côte, avec un aperçu."
+        case .couche: "⌘L change l’adresse de la page, ⌘T ouvre un nouvel onglet. ⌘K retrouve un onglet ouvert, une page déjà vue ou une commande d’Elio."
         case .frise: "L’historique empile les pages vues, de la plus récente à la plus ancienne. Fais défiler pour remonter, clique pour rouvrir."
         }
     }
 
     var shortcut: String {
         switch self {
-        case .fils: "⇧⌘F"
-        case .couche: "⌘L"
+        case .tabs: "⇧⌘F"
+        case .couche: "⌘K"
         case .frise: "⌘Y"
         }
     }
@@ -39,7 +39,7 @@ private enum Idea: CaseIterable {
 struct IdeasPage: View {
     let position: (index: Int, count: Int)
     let next: () -> Void
-    @State private var idea = Idea.fils
+    @State private var idea = Idea.tabs
 
     var body: some View {
         IntroScaffold(
@@ -73,7 +73,7 @@ struct IdeasPage: View {
 
                 Group {
                     switch idea {
-                    case .fils: FilsScene()
+                    case .tabs: TabsScene()
                     case .couche: CoucheScene()
                     case .frise: FriseScene()
                     }
@@ -134,30 +134,30 @@ private struct MiniPage: View {
     }
 }
 
-private let sceneThreads: [(String, String, Color)] = [
-    ("Canapé 3 places", "7 pages", Color(red: 0.94, green: 0.89, blue: 0.83)),
-    ("Vélo électrique", "12 pages", Color(red: 0.86, green: 0.91, blue: 0.87)),
-    ("Jardin potager", "4 pages", Color(red: 0.91, green: 0.88, blue: 0.80)),
-    ("Week-end à Lisbonne", "9 pages", Color(red: 0.85, green: 0.89, blue: 0.94)),
+private let sceneTabs: [(String, String, Color)] = [
+    ("Canapé 3 places", "maisonsdumonde.com", Color(red: 0.94, green: 0.89, blue: 0.83)),
+    ("Vélo électrique — comparatif", "lesnumeriques.com", Color(red: 0.86, green: 0.91, blue: 0.87)),
+    ("Jardin potager en mai", "rustica.fr", Color(red: 0.91, green: 0.88, blue: 0.80)),
+    ("Week-end à Lisbonne", "routard.com", Color(red: 0.85, green: 0.89, blue: 0.94)),
 ]
 
-private struct FilsScene: View {
+private struct TabsScene: View {
     var body: some View {
         Beat(period: 1.4) { tick in
-            let selected = tick % sceneThreads.count
+            let selected = tick % sceneTabs.count
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 18), GridItem(.flexible(), spacing: 18)], spacing: 16) {
-                ForEach(sceneThreads.indices, id: \.self) { i in
+                ForEach(sceneTabs.indices, id: \.self) { i in
                     VStack(alignment: .leading, spacing: 3) {
-                        MiniPage(tint: sceneThreads[i].2)
+                        MiniPage(tint: sceneTabs[i].2)
                             .frame(height: 78)
                             .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
                                 .strokeBorder(.primary.opacity(i == selected ? 0.85 : 0), lineWidth: 2))
                             .offset(y: i == selected ? -3 : 0)
                             .shadow(color: .black.opacity(i == selected ? 0.14 : 0), radius: 10, y: 6)
-                        Text(sceneThreads[i].0)
+                        Text(sceneTabs[i].0)
                             .font(.system(size: 11.5, weight: .semibold))
                             .padding(.top, 5)
-                        Text(sceneThreads[i].1)
+                        Text(sceneTabs[i].1)
                             .font(.system(size: 10.5))
                             .foregroundStyle(.secondary)
                     }
@@ -171,8 +171,8 @@ private struct FilsScene: View {
 private struct CoucheScene: View {
     private let query = "vélo électrique"
     private let results = [("magnifyingglass", "Chercher « vélo électrique »", "Direct"),
-                           ("clock.arrow.circlepath", "Vélo à assistance électrique — Wikipédia", "Déjà vu"),
-                           ("square.stack", "Vélo électrique", "Fil")]
+                           ("clock.arrow.circlepath", "Vélo à assistance électrique — Wikipédia", "Autre onglet"),
+                           ("square.on.square", "Vélo électrique — comparatif", "Onglet")]
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 0.09)) { context in
