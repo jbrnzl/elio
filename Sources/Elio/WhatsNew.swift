@@ -10,6 +10,9 @@ struct ReleaseNotes: Identifiable {
 // What changed, newest first. Add the next version's entry before running release.sh.
 enum WhatsNew {
     static let releases = [
+        ReleaseNotes(version: "0.49", items: [
+            "La visite guidée apprend ⌘L et ⌘Y : l’Historique s’ouvre avec ⌘Y, le résumé de la page apparaît quand on efface l’adresse affichée par ⌘L, et taper « aide » dans ⌘L relance la visite.",
+        ]),
         ReleaseNotes(version: "0.48", items: [
             "Les fils s’appellent désormais des onglets, partout dans Elio. ⌘T ouvre un nouvel onglet sans demander de quoi il parle.",
             "La grille des onglets (⇧⌘F) disparaît : la barre latérale et l’Historique suffisent. Dans ⌘K, un onglet affiche son site, et les pages déjà visitées se retrouvent par l’Historique.",
