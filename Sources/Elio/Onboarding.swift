@@ -9,6 +9,7 @@ enum OnboardingEvent {
 struct OnboardingScene {
     var layer: CoucheMode?
     var sidebarPinned = false
+    var query = ""
 }
 
 enum OnboardingStep: Int, CaseIterable {
@@ -38,22 +39,25 @@ enum OnboardingStep: Int, CaseIterable {
         }
     }
 
-    // The layer in which the step goes on: ⌘T for a new tab, ⌘L for the page, either for the rest.
+    // The layer in which the step goes on: ⌘T for a new tab, ⌘L for the page and its summary.
     private func goesOn(in layer: CoucheMode?) -> Bool {
         switch self {
         case .newTab: layer == .newFil
-        case .changePage: layer == .normal
-        case .history, .ask: layer != nil
+        case .changePage, .ask: layer == .normal
         default: false
         }
+    }
+
+    // ⌘L shows the page's address: the summary is offered once it is erased.
+    private func erasing(_ scene: OnboardingScene) -> Bool {
+        self == .ask && goesOn(in: scene.layer) && !scene.query.isEmpty
     }
 
     func title(_ scene: OnboardingScene) -> String {
         if goesOn(in: scene.layer) {
             switch self {
             case .newTab, .changePage: return "Tape une adresse ou une recherche, puis Entrée"
-            case .history: return "Tape « historique », puis Entrée"
-            case .ask: return "Choisis « Résumer cette page »"
+            case .ask: return erasing(scene) ? "Efface l’adresse" : "Choisis « Résumer cette page »"
             default: break
             }
         }
@@ -62,7 +66,7 @@ enum OnboardingStep: Int, CaseIterable {
         case .newTab: return "Ouvre un nouvel onglet"
         case .changePage: return "Change de page avec ⌘L"
         case .sidebar: return scene.sidebarPinned ? "Ta barre latérale est ouverte" : "Pousse la souris contre le bord gauche"
-        case .history: return "Cherche dans ⌘K"
+        case .history: return "Ouvre l’historique"
         case .closeHistory: return "Referme l’historique"
         case .ask: return "Fais résumer la page"
         }
@@ -73,8 +77,10 @@ enum OnboardingStep: Int, CaseIterable {
             switch self {
             case .newTab: return "Par exemple « lemonde.fr » ou « recette de crêpes ». La page s’ouvre dans un nouvel onglet."
             case .changePage: return "Ce que tu tapes remplace l’adresse de la page : elle change dans cet onglet, sans en ouvrir un autre."
-            case .history: return "La première ligne ouvre l’historique. Ici, ⌘K trouve aussi tes onglets ouverts, les pages déjà vues et les commandes d’Elio."
-            case .ask: return "Clique cette ligne, ou descends dessus avec ↓ puis Entrée. Le résumé est fait sur ton Mac, rien n’est envoyé en ligne."
+            case .ask:
+                return erasing(scene)
+                    ? "Appuie sur ⌫ : sans adresse, ⌘L propose ce que tu peux faire de la page."
+                    : "Clique cette ligne, ou descends dessus avec ↓ puis Entrée. Le résumé est fait sur ton Mac, rien n’est envoyé en ligne."
             default: break
             }
         }
@@ -86,21 +92,22 @@ enum OnboardingStep: Int, CaseIterable {
             return scene.sidebarPinned
                 ? "Tes onglets, tes épingles et tes espaces. ⌘S la laisse se cacher : elle revient quand tu pousses la souris contre le bord gauche."
                 : "La barre latérale glisse : tes onglets, tes épingles et tes espaces. ⌘S la garde ouverte, ⌃1…⌃9 change d’espace."
-        case .history: return "Ouvre ⌘K et tape « historique ». ⌘Y y mène aussi directement."
-        case .closeHistory: return "Les pages vues, de la plus récente à la plus ancienne. Fais défiler pour remonter, puis Échap pour revenir."
-        case .ask: return "Ouvre ⌘K : « Résumer cette page » fait un résumé sur ton Mac, sans rien envoyer en ligne."
+        case .history: return "Toutes les pages que tu as vues, de la plus récente à la plus ancienne, avec un aperçu."
+        case .closeHistory: return "Fais défiler pour remonter dans le temps, clique une page pour la rouvrir, ou Échap pour revenir."
+        case .ask: return "Ouvre ⌘L et efface l’adresse avec ⌫ : « Résumer cette page » apparaît. Le résumé est fait sur ton Mac."
         }
     }
 
     func keys(_ scene: OnboardingScene) -> [String] {
-        if goesOn(in: scene.layer) { return self == .ask ? [] : ["↩"] }
+        if goesOn(in: scene.layer) { return self == .ask ? (erasing(scene) ? ["⌫"] : []) : ["↩"] }
         switch self {
         case .welcome, .done: return []
         case .newTab: return ["⌘", "T"]
         case .changePage: return ["⌘", "L"]
         case .sidebar: return scene.sidebarPinned ? ["⌘", "S"] : []
+        case .history: return ["⌘", "Y"]
         case .closeHistory: return ["échap"]
-        case .history, .ask: return ["⌘", "K"]
+        case .ask: return ["⌘", "L"]
         }
     }
 
@@ -108,7 +115,7 @@ enum OnboardingStep: Int, CaseIterable {
     func pointerSymbol(_ scene: OnboardingScene) -> String? {
         switch self {
         case .sidebar where !scene.sidebarPinned: "sidebar.left"
-        case .ask where goesOn(in: scene.layer): "cursorarrow.click"
+        case .ask where goesOn(in: scene.layer) && !erasing(scene): "cursorarrow.click"
         default: nil
         }
     }
@@ -118,7 +125,6 @@ enum OnboardingStep: Int, CaseIterable {
         switch self {
         case .changePage: return "ou clic sur l’adresse"
         case .sidebar: return scene.sidebarPinned ? "pour la laisser se cacher" : "ou ⌘S"
-        case .history: return "ou ⌘Y"
         case .closeHistory: return "ou ⌘Y"
         default: return nil
         }
@@ -149,7 +155,7 @@ struct OnboardingCard: View {
     var body: some View {
         let tasks = OnboardingStep.tasks(aiAvailable: OnboardingStep.aiReady)
         let position = tasks.firstIndex(of: step) ?? 0
-        let scene = OnboardingScene(layer: store.coucheVisible ? store.coucheMode : nil, sidebarPinned: store.sidebarPinned)
+        let scene = OnboardingScene(layer: store.coucheVisible ? store.coucheMode : nil, sidebarPinned: store.sidebarPinned, query: store.coucheQuery)
 
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 14) {
@@ -230,7 +236,7 @@ struct OnboardingDoneView: View {
     var body: some View {
         IntroScaffold(
             title: "C’est prêt",
-            subtitle: "Voici l’essentiel à garder en tête. Pour refaire cette visite, tape « aide » dans ⌘K, ou passe par le menu Aide.",
+            subtitle: "Voici l’essentiel à garder en tête. Pour refaire cette visite, tape « aide » dans ⌘L, ou passe par le menu Aide.",
             page: nil,
             primary: ("Commencer à naviguer", { store.finishOnboarding() })
         ) {
@@ -241,7 +247,7 @@ struct OnboardingDoneView: View {
                         GestureTile(keys: ["⌘", "L"], title: "Changer de page", detail: "Dans l’onglet ouvert, ou clic sur l’adresse")
                     }
                     GridRow {
-                        GestureTile(keys: ["⌘", "K"], title: "Tout retrouver", detail: "Onglets, pages déjà vues, commandes")
+                        GestureTile(keys: ["⌘", "D"], title: "Épingler la page", detail: "Elle reste dans la barre latérale")
                         GestureTile(symbol: "sidebar.left", keys: ["⌘", "S"], title: "Barre latérale", detail: "Souris contre le bord gauche")
                     }
                     GridRow {

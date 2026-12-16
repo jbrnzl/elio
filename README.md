@@ -5,14 +5,14 @@ A frameless macOS web browser. No tab bar, no address bar: the page fills the wi
 ## v0.1
 
 - **Page and bar**: the page is a card beside a dark glass sidebar. A bar across its top holds the sidebar button, back, the address (click it to edit, point at it to copy the link or to turn the built-in ad blocking off or on for the site with the shield, which stays in view while the site's ads are let through), reload and extensions. It folds into a thin strip with the site's name once you have scrolled down a little (40 points), and comes back when you scroll up or move the pointer to the top. Drag the window from the bar's empty space or the top of the sidebar. While the sidebar stays open the bar lives in it instead: its buttons sit beside the window's, the address and extensions in a field under them, and nothing covers the page. Espaces › Barre d’adresse keeps it in one place (over the page, or in the sidebar) or leaves it automatic; `⇧⌘B` flips it.
-- **Intent layer** (`⌘K` / `⌘L`): one field to open an address, search, find a page you already visited or an open tab, or start a new tab. It never opens empty: without typing, it suggests your other open tabs.
+- **Intent layer** (`⌘L`, or `⌘T` for a new tab): one field to open an address, search, find a page you already visited or an open tab, or start a new tab. It never opens empty: without typing, it suggests your other open tabs.
 - **Tabs**: each tab keeps its own web view and history, and is saved between launches.
 - **Historique** (`⌘Y`, or « historique » in the intent layer): every page you visited, either stacked in depth with a snapshot (scroll, arrow keys or the slider go back in time) or as a list grouped by day (Aujourd’hui, Hier, then dates) with favicon, title, site and time. The toggle at the top right switches views and is remembered. Typing filters by title, address and the saved text of pages read, ignoring accents and case; ↑↓ move, Return reopens the page in its tab, Escape clears the search then closes.
 - **Local AI** (Apple Foundation Models, on-device): "Résumer cette page" and "Demander à Elio" in the intent layer answer from the current page and pages you already visited, with numbered sources. Elio searches the saved text of every page you read, across all tabs and spaces (the last 2,000 pages, kept after they leave the history), ranks the passages on the Mac and fits the best ones in the model's context. Clicking a source reopens the page; right-click to see it in the history. Deleting a tab forgets its texts. Nothing leaves the Mac.
 - **Reader mode** (`⇧⌘R`, or « Mode lecture » in the intent layer): the page as clean text, with its title, images and links, in Elio's style. "Résumer" summarizes it in place. `⇧⌘R` or Escape goes back to the page.
 - **Offline mode**: when the network is down, a page that fails to load shows what your saved pages say about it instead of an error, and reloads by itself when the connection is back.
 
-- **Guided tour**: on first launch, a short tour has you do each gesture for real (new tab, intent layer, history, local AI) and checks it off. Replay it from the Help menu, or type « aide » in the intent layer.
+- **Guided tour**: on first launch, a short tour has you do each gesture for real (new tab, changing page with `⌘L`, sidebar, history, local AI) and checks it off. Replay it from the Help menu, or type « aide » in the intent layer.
 
 - **Default browser**: Elio registers as a web browser. Pick it from the Elio menu ("Définir comme navigateur par défaut…") or type « navigateur » in the intent layer; macOS asks you to confirm. Links opened from other apps land in a new tab.
 
@@ -38,7 +38,7 @@ A frameless macOS web browser. No tab bar, no address bar: the page fills the wi
 
 | Shortcut | Action |
 | --- | --- |
-| `⌘K` / `⌘L` | Intent layer |
+| `⌘L` | Intent layer, on the page's address |
 | `⌘T` | Intent layer, with the same rows as `⌘L`; what opens a page opens it in a new tab |
 | `⌘S` | Keep the sidebar open |
 | `⇧⌘B` | Address bar over the page or in the sidebar |

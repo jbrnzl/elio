@@ -14,7 +14,7 @@ private enum Idea: CaseIterable {
     var title: String {
         switch self {
         case .tabs: "Tes onglets, rangés sur le côté"
-        case .couche: "⌘L pour la page, ⌘K pour tout le reste"
+        case .couche: "⌘L pour changer de page, ⌘T pour un nouvel onglet"
         case .frise: "Ta journée, en images"
         }
     }
@@ -22,7 +22,7 @@ private enum Idea: CaseIterable {
     var detail: String {
         switch self {
         case .tabs: "Pousse la souris contre le bord gauche : tes onglets, tes épingles et tes espaces apparaissent. ⌘S garde la barre latérale ouverte."
-        case .couche: "⌘L change l’adresse de la page, ⌘T ouvre un nouvel onglet. ⌘K retrouve un onglet ouvert, une page déjà vue ou une commande d’Elio."
+        case .couche: "Tape une adresse, une recherche ou quelques mots d’un onglet ouvert ou d’une page déjà vue : Elio te propose où aller."
         case .frise: "L’historique empile les pages vues, de la plus récente à la plus ancienne. Fais défiler pour remonter, clique pour rouvrir."
         }
     }
@@ -30,7 +30,7 @@ private enum Idea: CaseIterable {
     var shortcut: String {
         switch self {
         case .tabs: "⌘S"
-        case .couche: "⌘K"
+        case .couche: "⌘L"
         case .frise: "⌘Y"
         }
     }
