@@ -10,6 +10,11 @@ struct ReleaseNotes: Identifiable {
 // What changed, newest first. Add the next version's entry before running release.sh.
 enum WhatsNew {
     static let releases = [
+        ReleaseNotes(version: "0.48", items: [
+            "Les fils s’appellent désormais des onglets, partout dans Elio. ⌘T ouvre un nouvel onglet sans demander de quoi il parle.",
+            "La grille des onglets (⇧⌘F) disparaît : la barre latérale et l’Historique suffisent. Dans ⌘K, un onglet affiche son site, et les pages déjà visitées se retrouvent par l’Historique.",
+            "La visite guidée est réécrite autour des onglets, avec des étapes qui font ce qu’elles annoncent.",
+        ]),
         ReleaseNotes(version: "0.47", items: [
             "YouTube ne bloque plus les vidéos avec l’écran sur les bloqueurs de publicité : elles démarrent directement, avec le son.",
             "Le premier Short YouTube se lit comme les suivants.",
