@@ -83,7 +83,7 @@ The first download asks macOS for access to your Downloads folder; Elio waits un
 
 ## Distribution
 
-Builds are signed with the personal Apple team `8U28828DZ7` only; `scripts/signing-identity.sh` refuses any other team's certificate. Updates ship through [Sparkle](https://sparkle-project.org): the app checks `https://github.com/jbrnzl/elio-releases/releases/latest/download/appcast.xml` every hour and installs new versions by itself.
+Builds are signed with the personal Apple team `8U28828DZ7` only; `scripts/signing-identity.sh` refuses any other team's certificate. Updates ship through [Sparkle](https://sparkle-project.org): the app checks `https://github.com/jbrnzl/elio/releases/latest/download/appcast.xml` every hour and installs new versions by itself. Copies up to 0.49 check [`jbrnzl/elio-releases`](https://github.com/jbrnzl/elio-releases) instead, which also holds the earlier versions: archive it when the time comes, but never delete it.
 
 One-time setup:
 
@@ -91,4 +91,4 @@ One-time setup:
 2. Notarization credentials: `xcrun notarytool store-credentials elio --apple-id <apple id> --team-id 8U28828DZ7` (with an app-specific password).
 3. The Sparkle signing key, already in the login keychain (account `fr.johann.elio`). Back it up with `.build/artifacts/sparkle/Sparkle/bin/generate_keys --account fr.johann.elio -x <file>`: without it, installed copies can no longer be updated.
 
-Then, from a clean commit: `./release.sh [version]` builds, notarizes, signs the update and publishes it as a GitHub release on `jbrnzl/elio-releases`. Testers download `Elio.dmg` once, open Elio from it and click Install; later versions arrive automatically.
+Then, from a clean, up-to-date `main`: `./release.sh [version]` builds, notarizes, signs the update, pushes `main` and publishes a GitHub release on `jbrnzl/elio`, and on `jbrnzl/elio-releases` too until that repository is archived. Testers download `Elio.dmg` once, open Elio from it and click Install; later versions arrive automatically.
