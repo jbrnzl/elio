@@ -2,6 +2,20 @@
 
 A frameless macOS web browser. No tab bar, no address bar: the page fills the window, and the browser shows up as a layer when you call it.
 
+[![Download Elio for Mac](https://img.shields.io/badge/Download_Elio_for_Mac-5B39C9?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/jbrnzl/elio/releases/latest/download/Elio.dmg)
+
+For Macs with an Apple chip (M1 or later) and macOS 26 or later.
+
+## Install
+
+1. Click the purple button above. A file called `Elio.dmg` appears in your Downloads.
+2. Open it and double-click Elio.
+3. Click **Install**. Elio moves itself into your Applications folder and opens.
+
+The first time, your Mac may ask whether you want to open an app downloaded from the internet. Click **Open**: Elio is checked by Apple. After that, Elio updates itself.
+
+Not sure your Mac can run it? Click the Apple menu in the top-left corner of your screen, then **About This Mac**. You need a chip whose name starts with **Apple M** and **macOS 26** or later.
+
 ## v0.1
 
 - **Page and bar**: the page is a card beside a dark glass sidebar. A bar across its top holds the sidebar button, back, the address (click it to edit, point at it to copy the link or to turn the built-in ad blocking off or on for the site with the shield, which stays in view while the site's ads are let through), reload and extensions. It folds into a thin strip with the site's name once you have scrolled down a little (40 points), and comes back when you scroll up or move the pointer to the top. Drag the window from the bar's empty space or the top of the sidebar. While the sidebar stays open the bar lives in it instead: its buttons sit beside the window's, the address and extensions in a field under them, and nothing covers the page. Espaces › Barre d’adresse keeps it in one place (over the page, or in the sidebar) or leaves it automatic; `⇧⌘B` flips it.
@@ -83,7 +97,7 @@ The first download asks macOS for access to your Downloads folder; Elio waits un
 
 ## Distribution
 
-Builds are signed with the personal Apple team `8U28828DZ7` only; `scripts/signing-identity.sh` refuses any other team's certificate. Updates ship through [Sparkle](https://sparkle-project.org): the app checks `https://github.com/jbrnzl/elio-releases/releases/latest/download/appcast.xml` every hour and installs new versions by itself.
+Builds are signed with the personal Apple team `8U28828DZ7` only; `scripts/signing-identity.sh` refuses any other team's certificate. Updates ship through [Sparkle](https://sparkle-project.org): the app checks `https://github.com/jbrnzl/elio/releases/latest/download/appcast.xml` every hour and installs new versions by itself. Copies up to 0.49 check [`jbrnzl/elio-releases`](https://github.com/jbrnzl/elio-releases) instead, which also holds the earlier versions: archive it when the time comes, but never delete it.
 
 One-time setup:
 
@@ -91,4 +105,4 @@ One-time setup:
 2. Notarization credentials: `xcrun notarytool store-credentials elio --apple-id <apple id> --team-id 8U28828DZ7` (with an app-specific password).
 3. The Sparkle signing key, already in the login keychain (account `fr.johann.elio`). Back it up with `.build/artifacts/sparkle/Sparkle/bin/generate_keys --account fr.johann.elio -x <file>`: without it, installed copies can no longer be updated.
 
-Then, from a clean commit: `./release.sh [version]` builds, notarizes, signs the update and publishes it as a GitHub release on `jbrnzl/elio-releases`. Testers download `Elio.dmg` once, open Elio from it and click Install; later versions arrive automatically.
+Then, from a clean, up-to-date `main`: `./release.sh [version]` builds, notarizes, signs the update, pushes `main` and publishes a GitHub release on `jbrnzl/elio`, and on `jbrnzl/elio-releases` too until that repository is archived. Testers download `Elio.dmg` once, open Elio from it and click Install; later versions arrive automatically.

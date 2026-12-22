@@ -9,7 +9,7 @@ if [[ $RELEASE == 1 ]]; then
     NAME="Elio"
     BUNDLE_ID=fr.johann.elio
     ICON=AppIcon
-    EXTRA_KEYS="<key>SUFeedURL</key><string>https://github.com/jbrnzl/elio-releases/releases/latest/download/appcast.xml</string>
+    EXTRA_KEYS="<key>SUFeedURL</key><string>https://github.com/jbrnzl/elio/releases/latest/download/appcast.xml</string>
     <key>SUPublicEDKey</key><string>rBreQn5BYi3JvFFw7o04jnx8rYEgT7o2BFYcVF9fGwM=</string>
     <key>SUEnableAutomaticChecks</key><true/>
     <key>SUAutomaticallyUpdate</key><true/>
